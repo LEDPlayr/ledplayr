@@ -346,6 +346,232 @@
         }
       }
     },
+    "/api/config/audio/default": {
+      "post": {
+        "tags": [
+          "Config"
+        ],
+        "summary": "Set default audio device",
+        "description": "Set the specified audio device as the default output device",
+        "operationId": "set_default_audio_device",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetDefaultAudio"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Default audio device set successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid device name or device not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/config/audio/devices": {
+      "get": {
+        "tags": [
+          "Config"
+        ],
+        "summary": "List available audio devices",
+        "description": "Returns a list of available audio output devices",
+        "operationId": "list_audio_devices",
+        "responses": {
+          "200": {
+            "description": "List of audio devices",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AudioDevice"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/config/bluetooth/connect": {
+      "post": {
+        "tags": [
+          "Config"
+        ],
+        "summary": "Connect to a Bluetooth device",
+        "description": "Connect to the specified Bluetooth device by MAC address",
+        "operationId": "connect_bluetooth_device",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BluetoothConnect"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Device connected successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid MAC address or device not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/config/bluetooth/devices": {
+      "get": {
+        "tags": [
+          "Config"
+        ],
+        "summary": "List available Bluetooth devices",
+        "description": "Returns a list of discoverable Bluetooth devices",
+        "operationId": "list_bluetooth_devices",
+        "responses": {
+          "200": {
+            "description": "List of Bluetooth devices",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BluetoothDevice"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/config/bluetooth/disconnect": {
+      "post": {
+        "tags": [
+          "Config"
+        ],
+        "summary": "Disconnect from a Bluetooth device",
+        "description": "Disconnect from the specified Bluetooth device by MAC address",
+        "operationId": "disconnect_bluetooth_device",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BluetoothConnect"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Device disconnected successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid MAC address or device not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/config/timezone": {
       "get": {
         "tags": [
@@ -2297,9 +2523,69 @@
           "stop"
         ]
       },
+      "AudioDevice": {
+        "type": "object",
+        "required": [
+          "name",
+          "is_default"
+        ],
+        "properties": {
+          "is_default": {
+            "type": "boolean",
+            "description": "Whether this is the default device"
+          },
+          "name": {
+            "type": "string",
+            "description": "Device name"
+          }
+        }
+      },
       "BinaryFile": {
         "type": "string",
         "format": "binary"
+      },
+      "BluetoothConnect": {
+        "type": "object",
+        "required": [
+          "mac_address"
+        ],
+        "properties": {
+          "mac_address": {
+            "type": "string",
+            "description": "MAC address of device to connect"
+          }
+        }
+      },
+      "BluetoothDevice": {
+        "type": "object",
+        "required": [
+          "mac_address",
+          "connected"
+        ],
+        "properties": {
+          "connected": {
+            "type": "boolean",
+            "description": "Whether device is currently connected"
+          },
+          "device_type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Device type (if detectable)"
+          },
+          "mac_address": {
+            "type": "string",
+            "description": "Device MAC address"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Device name (if available)"
+          }
+        }
       },
       "Button": {
         "type": "object",
@@ -3310,6 +3596,18 @@
             "example": {
               "sp": "xLights"
             }
+          }
+        }
+      },
+      "SetDefaultAudio": {
+        "type": "object",
+        "required": [
+          "device_name"
+        ],
+        "properties": {
+          "device_name": {
+            "type": "string",
+            "description": "Name of device to set as default"
           }
         }
       },

@@ -373,6 +373,46 @@ pub struct Schedule {
     pub sunday: bool,
 }
 
+#[derive(Serialize, Deserialize, utoipa::ToSchema)]
+pub struct TimeAndTimezone {
+    /// Current server time in RFC3339 format
+    pub time: String,
+    /// Current server timezone name (e.g., "Europe/London")
+    pub timezone: String,
+}
+
+#[derive(Serialize, Deserialize, utoipa::ToSchema)]
+pub struct BluetoothDevice {
+    /// Device MAC address
+    pub mac_address: String,
+    /// Device name (if available)
+    pub name: Option<String>,
+    /// Whether device is currently connected
+    pub connected: bool,
+    /// Device type (if detectable)
+    pub device_type: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, utoipa::ToSchema)]
+pub struct BluetoothConnect {
+    /// MAC address of device to connect
+    pub mac_address: String,
+}
+
+#[derive(Serialize, Deserialize, utoipa::ToSchema)]
+pub struct AudioDevice {
+    /// Device name
+    pub name: String,
+    /// Whether this is the default device
+    pub is_default: bool,
+}
+
+#[derive(Serialize, Deserialize, utoipa::ToSchema)]
+pub struct SetDefaultAudio {
+    /// Name of device to set as default
+    pub device_name: String,
+}
+
 fn boolean<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
     Ok(match serde::de::Deserialize::deserialize(deserializer)? {
         Value::Bool(b) => b,

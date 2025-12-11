@@ -41,6 +41,8 @@ pub struct Config {
     pub log: Option<LogConfig>,
     pub scheduler: Option<SchedulerConfig>,
     pub buttons: Option<Vec<ButtonConfig>>,
+    pub bluetooth: Option<BluetoothConfig>,
+    pub audio: Option<AudioConfig>,
 }
 
 fn default_uuid() -> String {
@@ -71,4 +73,15 @@ pub struct ButtonConfig {
     pub id: i32,
     pub device: String,
     pub baudrate: Option<u32>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct BluetoothConfig {
+    pub enabled: Option<bool>,
+    pub auto_connect: Option<Vec<String>>, // MAC addresses
+}
+
+#[derive(Debug, Deserialize)]
+pub struct AudioConfig {
+    pub default_device: Option<String>,
 }

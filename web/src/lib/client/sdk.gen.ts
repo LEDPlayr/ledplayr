@@ -1,5 +1,8 @@
 import type { Client, Options as Options2, TDataShape } from "./client";
 import type {
+  ConnectBluetoothDeviceData,
+  ConnectBluetoothDeviceErrors,
+  ConnectBluetoothDeviceResponses,
   DelButtonData,
   DelButtonErrors,
   DelButtonResponses,
@@ -18,6 +21,9 @@ import type {
   DelSequenceData,
   DelSequenceErrors,
   DelSequenceResponses,
+  DisconnectBluetoothDeviceData,
+  DisconnectBluetoothDeviceErrors,
+  DisconnectBluetoothDeviceResponses,
   DownloadMeshData,
   DownloadMeshErrors,
   DownloadMeshResponses,
@@ -63,6 +69,12 @@ import type {
   GetTestPatternData,
   GetTestPatternErrors,
   GetTestPatternResponses,
+  ListAudioDevicesData,
+  ListAudioDevicesErrors,
+  ListAudioDevicesResponses,
+  ListBluetoothDevicesData,
+  ListBluetoothDevicesErrors,
+  ListBluetoothDevicesResponses,
   ListButtonsData,
   ListButtonsErrors,
   ListButtonsResponses,
@@ -111,6 +123,9 @@ import type {
   RunTestData,
   RunTestErrors,
   RunTestResponses,
+  SetDefaultAudioDeviceData,
+  SetDefaultAudioDeviceErrors,
+  SetDefaultAudioDeviceResponses,
   SetTimezoneData,
   SetTimezoneErrors,
   SetTimezoneResponses,
@@ -266,6 +281,97 @@ export const uploadOutputs = <ThrowOnError extends boolean = false>(
 ) =>
   (options.client ?? client).post<UploadOutputsResponses, UploadOutputsErrors, ThrowOnError>({
     url: "/api/channel/output/universeOutputs",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Set default audio device
+ *
+ * Set the specified audio device as the default output device
+ */
+export const setDefaultAudioDevice = <ThrowOnError extends boolean = false>(
+  options: Options<SetDefaultAudioDeviceData, ThrowOnError>,
+) =>
+  (options.client ?? client).post<
+    SetDefaultAudioDeviceResponses,
+    SetDefaultAudioDeviceErrors,
+    ThrowOnError
+  >({
+    url: "/api/config/audio/default",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * List available audio devices
+ *
+ * Returns a list of available audio output devices
+ */
+export const listAudioDevices = <ThrowOnError extends boolean = false>(
+  options?: Options<ListAudioDevicesData, ThrowOnError>,
+) =>
+  (options?.client ?? client).get<
+    ListAudioDevicesResponses,
+    ListAudioDevicesErrors,
+    ThrowOnError
+  >({ url: "/api/config/audio/devices", ...options });
+
+/**
+ * Connect to a Bluetooth device
+ *
+ * Connect to the specified Bluetooth device by MAC address
+ */
+export const connectBluetoothDevice = <ThrowOnError extends boolean = false>(
+  options: Options<ConnectBluetoothDeviceData, ThrowOnError>,
+) =>
+  (options.client ?? client).post<
+    ConnectBluetoothDeviceResponses,
+    ConnectBluetoothDeviceErrors,
+    ThrowOnError
+  >({
+    url: "/api/config/bluetooth/connect",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * List available Bluetooth devices
+ *
+ * Returns a list of discoverable Bluetooth devices
+ */
+export const listBluetoothDevices = <ThrowOnError extends boolean = false>(
+  options?: Options<ListBluetoothDevicesData, ThrowOnError>,
+) =>
+  (options?.client ?? client).get<
+    ListBluetoothDevicesResponses,
+    ListBluetoothDevicesErrors,
+    ThrowOnError
+  >({ url: "/api/config/bluetooth/devices", ...options });
+
+/**
+ * Disconnect from a Bluetooth device
+ *
+ * Disconnect from the specified Bluetooth device by MAC address
+ */
+export const disconnectBluetoothDevice = <ThrowOnError extends boolean = false>(
+  options: Options<DisconnectBluetoothDeviceData, ThrowOnError>,
+) =>
+  (options.client ?? client).post<
+    DisconnectBluetoothDeviceResponses,
+    DisconnectBluetoothDeviceErrors,
+    ThrowOnError
+  >({
+    url: "/api/config/bluetooth/disconnect",
     ...options,
     headers: {
       "Content-Type": "application/json",

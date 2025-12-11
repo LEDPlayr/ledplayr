@@ -14,7 +14,44 @@ export const Action = {
 
 export type Action = (typeof Action)[keyof typeof Action];
 
+export type AudioDevice = {
+  /**
+   * Whether this is the default device
+   */
+  is_default: boolean;
+  /**
+   * Device name
+   */
+  name: string;
+};
+
 export type BinaryFile = Blob | File;
+
+export type BluetoothConnect = {
+  /**
+   * MAC address of device to connect
+   */
+  mac_address: string;
+};
+
+export type BluetoothDevice = {
+  /**
+   * Whether device is currently connected
+   */
+  connected: boolean;
+  /**
+   * Device type (if detectable)
+   */
+  device_type?: string | null;
+  /**
+   * Device MAC address
+   */
+  mac_address: string;
+  /**
+   * Device name (if available)
+   */
+  name?: string | null;
+};
 
 export type Button = {
   action: Action;
@@ -295,6 +332,13 @@ export type SequenceMeta = {
   variableHeaders: {
     [key: string]: string;
   };
+};
+
+export type SetDefaultAudio = {
+  /**
+   * Name of device to set as default
+   */
+  device_name: string;
 };
 
 export type Status = {
@@ -642,6 +686,152 @@ export type UploadOutputsResponses = {
 };
 
 export type UploadOutputsResponse = UploadOutputsResponses[keyof UploadOutputsResponses];
+
+export type SetDefaultAudioDeviceData = {
+  body: SetDefaultAudio;
+  path?: never;
+  query?: never;
+  url: "/api/config/audio/default";
+};
+
+export type SetDefaultAudioDeviceErrors = {
+  /**
+   * Invalid device name or device not found
+   */
+  400: Status;
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type SetDefaultAudioDeviceError =
+  SetDefaultAudioDeviceErrors[keyof SetDefaultAudioDeviceErrors];
+
+export type SetDefaultAudioDeviceResponses = {
+  /**
+   * Default audio device set successfully
+   */
+  200: Status;
+};
+
+export type SetDefaultAudioDeviceResponse =
+  SetDefaultAudioDeviceResponses[keyof SetDefaultAudioDeviceResponses];
+
+export type ListAudioDevicesData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/config/audio/devices";
+};
+
+export type ListAudioDevicesErrors = {
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type ListAudioDevicesError = ListAudioDevicesErrors[keyof ListAudioDevicesErrors];
+
+export type ListAudioDevicesResponses = {
+  /**
+   * List of audio devices
+   */
+  200: Array<AudioDevice>;
+};
+
+export type ListAudioDevicesResponse =
+  ListAudioDevicesResponses[keyof ListAudioDevicesResponses];
+
+export type ConnectBluetoothDeviceData = {
+  body: BluetoothConnect;
+  path?: never;
+  query?: never;
+  url: "/api/config/bluetooth/connect";
+};
+
+export type ConnectBluetoothDeviceErrors = {
+  /**
+   * Invalid MAC address or device not found
+   */
+  400: Status;
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type ConnectBluetoothDeviceError =
+  ConnectBluetoothDeviceErrors[keyof ConnectBluetoothDeviceErrors];
+
+export type ConnectBluetoothDeviceResponses = {
+  /**
+   * Device connected successfully
+   */
+  200: Status;
+};
+
+export type ConnectBluetoothDeviceResponse =
+  ConnectBluetoothDeviceResponses[keyof ConnectBluetoothDeviceResponses];
+
+export type ListBluetoothDevicesData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/config/bluetooth/devices";
+};
+
+export type ListBluetoothDevicesErrors = {
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type ListBluetoothDevicesError =
+  ListBluetoothDevicesErrors[keyof ListBluetoothDevicesErrors];
+
+export type ListBluetoothDevicesResponses = {
+  /**
+   * List of Bluetooth devices
+   */
+  200: Array<BluetoothDevice>;
+};
+
+export type ListBluetoothDevicesResponse =
+  ListBluetoothDevicesResponses[keyof ListBluetoothDevicesResponses];
+
+export type DisconnectBluetoothDeviceData = {
+  body: BluetoothConnect;
+  path?: never;
+  query?: never;
+  url: "/api/config/bluetooth/disconnect";
+};
+
+export type DisconnectBluetoothDeviceErrors = {
+  /**
+   * Invalid MAC address or device not found
+   */
+  400: Status;
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type DisconnectBluetoothDeviceError =
+  DisconnectBluetoothDeviceErrors[keyof DisconnectBluetoothDeviceErrors];
+
+export type DisconnectBluetoothDeviceResponses = {
+  /**
+   * Device disconnected successfully
+   */
+  200: Status;
+};
+
+export type DisconnectBluetoothDeviceResponse =
+  DisconnectBluetoothDeviceResponses[keyof DisconnectBluetoothDeviceResponses];
 
 export type GetCurrentTimeAndTimezoneData = {
   body?: never;

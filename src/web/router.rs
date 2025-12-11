@@ -136,6 +136,23 @@ pub async fn run_server(state: Arc<Mutex<State>>, cancel: CancellationToken) {
             "/api/config/timezone",
             get(config::get_current_time_and_timezone).post(config::set_timezone),
         )
+        .route(
+            "/api/config/bluetooth/devices",
+            get(config::list_bluetooth_devices),
+        )
+        .route(
+            "/api/config/bluetooth/connect",
+            post(config::connect_bluetooth_device),
+        )
+        .route(
+            "/api/config/bluetooth/disconnect",
+            post(config::disconnect_bluetooth_device),
+        )
+        .route("/api/config/audio/devices", get(config::list_audio_devices))
+        .route(
+            "/api/config/audio/default",
+            post(config::set_default_audio_device),
+        )
         .fallback(files::static_handler)
         .layer(
             TraceLayer::new_for_http()
