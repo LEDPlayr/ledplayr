@@ -7,3 +7,21 @@
 input[type="time"] {
   display: block;
 }
+
+/* Pop-ups open below their button. If there isn't room, try above it, then to
+   the other side, and finally anywhere they can be seen. */
+@position-try --within-window {
+  position-area: none;
+  inset: auto auto 0.5rem max(0.5rem, min(anchor(left), 100vw - 100% - 0.5rem));
+}
+
+.dropdown[popover] {
+  position-try-fallbacks:
+    flip-block,
+    flip-inline,
+    flip-block flip-inline,
+    --within-window;
+  max-height: calc(100dvh - 1rem);
+  max-width: calc(100vw - 1rem);
+  overflow-y: auto;
+}

@@ -565,7 +565,7 @@
           </select>
         </label>
       {/snippet}
-      <div class="aspect-video max-h-[65vh] w-full overflow-hidden rounded-lg bg-neutral-900">
+      <div class="h-[45vh] min-h-60 w-full overflow-hidden rounded-lg bg-neutral-900">
         <Canvas>
           <VirtualDisplay {index} {colors} {meshes} bind:this={sceneRef} />
         </Canvas>
