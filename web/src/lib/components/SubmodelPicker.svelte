@@ -7,6 +7,7 @@
   import { BufferGeometry, Color } from "three";
 
   import ShowScene from "#lib/components/ShowScene.svelte";
+  import { LightMaterial } from "#lib/lightMaterial.js";
 
   /**
    * A 3D point-cloud selector, scoped to one model's own nodes, for building
@@ -166,6 +167,6 @@
           return () => {};
         }} />
     </T.BufferGeometry>
-    <T.PointsMaterial size={0.035} vertexColors toneMapped={false} />
+    <T is={LightMaterial} size={0.06} vertexColors toneMapped={false} />
   </T.Points>
 </ShowScene>

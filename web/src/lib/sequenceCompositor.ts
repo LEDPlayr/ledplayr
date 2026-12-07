@@ -239,6 +239,16 @@ export function resolveTarget(index: LayoutIndex, target: Layer["target"]): Reso
 }
 
 /**
+ * The sets of lights an effect runs over for a target. With "group" projection
+ * it runs once across every member together. Otherwise each gets its own.
+ */
+export function targetNodeSets(index: LayoutIndex, target: Layer["target"]): DisplayNode[][] {
+  const sets = resolveTarget(index, target).map((member) => member.nodes);
+  const together = target.type === "group" && target.projection_mode === "group";
+  return together ? [sets.flat()] : sets;
+}
+
+/**
  * Composite every layer/clip of `project` at `frame` into one color per light,
  * in the same order as `index.nodes`.
  *
@@ -246,7 +256,7 @@ export function resolveTarget(index: LayoutIndex, target: Layer["target"]): Reso
  * only touches the lights its target covers, so a submodel layered over its
  * model leaves the rest of the model as it was. Lights nothing touches are off.
  *
- * `patterns` is the gradient cache filled by `getTestPattern`, keyed by
+ * `patterns` is the gradient cache filled by `loadProjectPatterns`, keyed by
  * `${pattern}@${count}`.
  */
 export function composite(
@@ -282,15 +292,7 @@ export function composite(
     const clip = activeClip(layer, frame);
     if (!clip) continue;
 
-    const members = resolveTarget(index, layer.target);
-    // "group" runs the effect once across every member together. Otherwise
-    // each member gets its own.
-    const together = layer.target.type === "group" && layer.target.projection_mode === "group";
-    const sets = together
-      ? [members.flatMap((m) => m.nodes)]
-      : members.map((member) => member.nodes);
-
-    for (const nodes of sets) {
+    for (const nodes of targetNodeSets(index, layer.target)) {
       if (nodes.length === 0) continue;
       const colors = evaluate(clip, nodes);
       nodes.forEach(({ node }, i) => {

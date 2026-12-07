@@ -17,8 +17,7 @@
   interface Props {
     target: ClipModalTarget | undefined;
     /** The resolved layer for `target`, if it already exists - needed to
-     * read/write `projection_mode` for a group-targeted layer, and to
-     * derive the node count this clip is being edited against. */
+     * read/write `projection_mode` for a group-targeted layer. */
     layer: Layer | undefined;
     index: LayoutIndex;
     scenes: Scene[];
@@ -35,20 +34,14 @@
   const { target, layer, index, scenes, currentFrame, onSave, onDelete, onClose }: Props =
     $props();
 
-  // The node count to fetch/cache Pattern/MovingPattern gradients for. Adding
-  // up a group's members matches "group" projection_mode, but is a known
-  // imprecision for "per_model", where each member can have its own count.
-  const formCount = $derived.by(() => {
-    if (!layer) return undefined;
-    const members = resolveTarget(index, layer.target);
-    if (members.length === 0) return undefined;
-    return members.reduce((sum, m) => sum + m.nodes.length, 0);
-  });
+  const targetExists = $derived(
+    layer !== undefined && resolveTarget(index, layer.target).length > 0,
+  );
 
   let dialogEl: HTMLDialogElement | undefined = $state();
 
   $effect(() => {
-    if (target && formCount !== undefined) {
+    if (target && targetExists) {
       dialogEl?.showModal();
     } else {
       dialogEl?.close();
@@ -78,9 +71,9 @@
       </label>
     {/if}
 
-    {#if target && formCount !== undefined}
+    {#if target && targetExists}
       {#key target.clip?.id ?? "add"}
-        <ClipForm count={formCount} {scenes} initial={target.clip} {currentFrame} {onSave} />
+        <ClipForm {scenes} initial={target.clip} {currentFrame} {onSave} />
       {/key}
     {/if}
 

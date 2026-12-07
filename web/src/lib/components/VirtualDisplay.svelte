@@ -8,6 +8,7 @@
 
   import ShowScene from "#lib/components/ShowScene.svelte";
   import { modelOfNode } from "#lib/layout.js";
+  import { LightMaterial } from "#lib/lightMaterial.js";
 
   /** The show as it would look with every light set to one of `colors`. */
   interface Props {
@@ -81,7 +82,7 @@
   <T.Points>
     <T is={geometry} />
     <!-- Tone mapping is for the house. LED colors should be shown as they are. -->
-    <T.PointsMaterial size={0.06} vertexColors toneMapped={false} />
+    <T is={LightMaterial} size={0.06} vertexColors toneMapped={false} />
   </T.Points>
 
   {#if selectionBox}

@@ -265,7 +265,7 @@ converted. No new editing features.
 
 **Depends on:** Milestone 1.
 
-**Status:** Tasks 1, 2 and 8 are done, along with renaming models from task 3.
+**Status:** Done.
 
 ### Tasks
 1. Add a Layout page showing every model and the existing house meshes in 3D.

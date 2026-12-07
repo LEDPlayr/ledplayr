@@ -4,14 +4,12 @@
   import type { Axis3D } from "#lib/effects3d.js";
   import type { Clip, ClipEffect } from "#lib/sequenceProject.js";
 
-  import { tick, untrack } from "svelte";
+  import { untrack } from "svelte";
 
-  import { getTestPattern } from "#lib/client/index.js";
   import PaletteEditor from "#lib/components/sequence/PaletteEditor.svelte";
   import PatternPicker from "#lib/components/test/PatternPicker.svelte";
   import { DEFAULT_FIRE_PALETTE } from "#lib/effects2d.js";
   import { isEffect2D, isEffect3D } from "#lib/sequenceProject.js";
-  import { patterns } from "#lib/stores.js";
   import { hexToRGB8, rgb8ToHex } from "#lib/utils.js";
 
   // Reasonable starting gradients for the two new palette-driven effects -
@@ -49,11 +47,6 @@
   ];
 
   interface Props {
-    /** The node count to fetch/cache Pattern/MovingPattern gradients for -
-     * the model's or submodel's own count for a layer that targets one, or a
-     * representative combined count for a group-targeted layer (see
-     * `ClipModal`). */
-    count: number;
     scenes: Scene[];
     /** Omitted for add mode; provided (pre-fills every field) for edit mode. */
     initial?: Clip;
@@ -67,7 +60,6 @@
     }) => void;
   }
   const {
-    count,
     scenes,
     initial: initialProp,
     currentFrame: currentFrameProp,
@@ -135,20 +127,6 @@
       ? initial.effect.chase.width
       : 1,
   );
-
-  const loadPattern = async () => {
-    if (sequenceType !== "pattern" && sequenceType !== "moving_pattern") return;
-    await tick();
-
-    const { data } = await getTestPattern({
-      body: sequenceType === "pattern" ? { pattern } : { moving_pattern: pattern },
-      query: { length: count },
-    });
-
-    if (data) {
-      $patterns[`${pattern}@${count}`] = data;
-    }
-  };
 
   function build1DEffect(): ClipEffect | undefined {
     switch (sequenceType) {
@@ -733,11 +711,7 @@
     <div class="flex flex-col gap-2">
       <label class="select select-sm">
         <span class="label">Effect</span>
-        <select
-          bind:value={sequenceType}
-          onchange={() => {
-            loadPattern();
-          }}>
+        <select bind:value={sequenceType}>
           <option value={undefined}>Choose an effect</option>
           <option value="solid">Solid</option>
           <option value="chase">Chase</option>
@@ -761,7 +735,7 @@
       {/if}
 
       {#if sequenceType == "pattern" || sequenceType == "moving_pattern"}
-        <PatternPicker bind:pattern onChange={loadPattern} />
+        <PatternPicker bind:pattern />
       {/if}
     </div>
   {:else if tab === "2d"}

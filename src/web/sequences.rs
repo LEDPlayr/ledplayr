@@ -136,10 +136,10 @@ pub async fn get_sequence_meta(
                 channel_count: seq.channels as u32,
                 variables: vars.into_iter().map(|v| (v.name, v.value)).collect(),
                 audio_track: seq.audio_track,
+                // Anything baked before fingerprints were saved might be, too
+                out_of_date: seq.source_project.is_some()
+                    && seq.layout_fingerprint != Some(layout.fingerprint()),
                 source_project: seq.source_project,
-                out_of_date: seq
-                    .layout_fingerprint
-                    .is_some_and(|f| f != layout.fingerprint()),
             })
             .into_response()
         }

@@ -10,6 +10,7 @@
   import { getProject, listMeshes, listScenes } from "#lib/client/index.js";
   import VirtualDisplay from "#lib/components/VirtualDisplay.svelte";
   import { indexLayout, loadLayout } from "#lib/layout.js";
+  import { loadProjectPatterns } from "#lib/patterns.js";
   import { composite } from "#lib/sequenceCompositor.js";
   import { normalizeProject, totalFrames } from "#lib/sequenceProject.js";
   import { createPreviewChannel, patterns } from "#lib/stores.js";
@@ -120,6 +121,10 @@
       notify(`${error.error}`, "error");
     }
   };
+
+  $effect(() => {
+    if (project && index) loadProjectPatterns(project, index);
+  });
 
   let colors = $derived(
     project && index

@@ -3,6 +3,7 @@
 
   import PhArrowDown from "~icons/ph/arrow-down";
   import PhArrowUp from "~icons/ph/arrow-up";
+  import PhDotsSixVertical from "~icons/ph/dots-six-vertical";
   import PhFloppyDiskDuotone from "~icons/ph/floppy-disk-duotone";
   import PhNotePencilDuotone from "~icons/ph/note-pencil-duotone";
   import PhPlusDuotone from "~icons/ph/plus-duotone";
@@ -13,6 +14,9 @@
   import Panel from "#lib/components/Panel.svelte";
   import { loadLayout, updateLayout } from "#lib/layout.js";
   import { newId, notify } from "#lib/utils.js";
+  import { beforeNavigate } from "$app/navigation";
+  import { resolve } from "$app/paths";
+  import { page } from "$app/state";
 
   let layout: Layout | undefined = $state.raw();
   let draft: Controller | undefined = $state();
@@ -21,6 +25,28 @@
 
   onMount(async () => {
     layout = await loadLayout();
+
+    // Links from the Layout page can choose a controller
+    const linked = page.url.searchParams.get("controller");
+    const controller = layout?.controllers.find((c) => c.id === linked);
+    if (controller) edit(controller);
+  });
+
+  const unsaved = $derived.by(() => {
+    if (!draft) return false;
+    const saved = layout?.controllers.find((c) => c.id === draft?.id);
+    return JSON.stringify(draft) !== JSON.stringify(saved);
+  });
+
+  beforeNavigate((navigation) => {
+    if (!unsaved) return;
+    // The browser asks for itself when leaving the app completely
+    if (
+      navigation.willUnload ||
+      !confirm("Leave without saving your changes to this controller?")
+    ) {
+      navigation.cancel();
+    }
   });
 
   const isNew = $derived(!layout?.controllers.some((c) => c.id === draft?.id));
@@ -86,11 +112,14 @@
     draft.wiring.push({ skip: Math.floor(lightsToSkip), channels_per_node: 3 });
   }
 
-  function move(i: number, direction: -1 | 1) {
+  function move(from: number, to: number) {
     if (!draft) return;
-    const [entry] = draft.wiring.splice(i, 1);
-    draft.wiring.splice(i + direction, 0, entry);
+    const [entry] = draft.wiring.splice(from, 1);
+    draft.wiring.splice(to, 0, entry);
   }
+
+  /** Position of the wiring entry being dragged */
+  let dragging: number | undefined = $state();
 
   async function save() {
     if (!layout || !draft) return;
@@ -223,9 +252,37 @@
           {#if draft.wiring.length > 0}
             <ol class="flex flex-col gap-1">
               {#each draft.wiring as entry, i (entry)}
-                <li class="border-base-300 flex items-center gap-2 rounded-sm border px-3 py-1">
+                <!-- The entry moves as it's dragged over the others. The arrows do the
+                     same job for touch screens and keyboards. -->
+                <li
+                  class="border-base-300 flex cursor-grab items-center gap-2 rounded-sm border px-3 py-1"
+                  class:opacity-50={dragging === i}
+                  draggable="true"
+                  ondragstart={() => {
+                    dragging = i;
+                  }}
+                  ondragover={(e) => {
+                    if (dragging === undefined) return;
+                    e.preventDefault();
+                    if (dragging !== i) {
+                      move(dragging, i);
+                      dragging = i;
+                    }
+                  }}
+                  ondrop={(e) => e.preventDefault()}
+                  ondragend={() => {
+                    dragging = undefined;
+                  }}>
+                  <PhDotsSixVertical class="opacity-50" aria-hidden="true" />
                   <span class="grow">
-                    {i + 1}. {entryName(entry)}
+                    {i + 1}.
+                    {#if "model_id" in entry}
+                      <a class="link" href={resolve(`/layout?model=${entry.model_id}`)}>
+                        {entryName(entry)}
+                      </a>
+                    {:else}
+                      {entryName(entry)}
+                    {/if}
                     <span class="opacity-60">({entryLights(entry)} lights)</span>
                     {#if "model_id" in entry && timesWired[entry.model_id] > 1}
                       <span class="badge badge-warning badge-sm">Wired more than once</span>
@@ -235,14 +292,14 @@
                     class="btn btn-ghost btn-xs"
                     aria-label="Move up"
                     disabled={i === 0}
-                    onclick={() => move(i, -1)}>
+                    onclick={() => move(i, i - 1)}>
                     <PhArrowUp />
                   </button>
                   <button
                     class="btn btn-ghost btn-xs"
                     aria-label="Move down"
                     disabled={i === draft.wiring.length - 1}
-                    onclick={() => move(i, 1)}>
+                    onclick={() => move(i, i + 1)}>
                     <PhArrowDown />
                   </button>
                   <button

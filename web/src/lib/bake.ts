@@ -2,11 +2,15 @@ import type { Color, Scene } from "#lib/client/index.js";
 import type { LayoutIndex } from "#lib/layout.js";
 import type { SequenceProject } from "#lib/sequenceProject.js";
 
+import { get } from "svelte/store";
+
 import { emptyAudioEnvelope, loadProjectAudioEnvelope } from "#lib/audioEnvelope.js";
 import { renderMixdown } from "#lib/audioMixdown.js";
-import { bakeSequence, fileUpload } from "#lib/client/index.js";
+import { bakeSequence, fileUpload, getSequenceMeta } from "#lib/client/index.js";
+import { loadProjectPatterns } from "#lib/patterns.js";
 import { composite } from "#lib/sequenceCompositor.js";
 import { totalFrames } from "#lib/sequenceProject.js";
+import { patterns as patternStore } from "#lib/stores.js";
 
 function clampByte(v: number): number {
   return Math.max(0, Math.min(255, Math.round(v)));
@@ -30,9 +34,12 @@ export async function bakeProject(
   project: SequenceProject,
   index: LayoutIndex,
   scenesByName: Record<string, Scene>,
-  patterns: Record<string, Color[]>,
   filename: string,
+  onProgress: (fraction: number) => void = () => {},
 ): Promise<{ error?: string }> {
+  await loadProjectPatterns(project, index);
+  const patterns = get(patternStore);
+
   const frameCount = totalFrames(project);
   // Channels for each light, in the order the compositor returns them
   const channels = index.layout.models.flatMap((m) =>
@@ -49,6 +56,7 @@ export async function bakeProject(
   // hardware player only understands a single linked audio track per
   // sequence. A deterministic filename means re-baking overwrites rather
   // than accumulating mixdown files.
+  const mixdownFilename = `${project.name}.mixdown.wav`;
   let audioTrack: string | undefined;
   if (project.audio_clips.length > 0) {
     const mixdownBlob = await renderMixdown(
@@ -56,7 +64,6 @@ export async function bakeProject(
       project.step_time_ms,
       frameCount,
     );
-    const mixdownFilename = `${project.name}.mixdown.wav`;
     const { error: uploadError } = await fileUpload({
       body: { file: new File([mixdownBlob], mixdownFilename, { type: "audio/wav" }) },
     });
@@ -64,12 +71,26 @@ export async function bakeProject(
       return { error: uploadError.error ?? "Failed to upload audio mixdown" };
     }
     audioTrack = mixdownFilename;
+  } else {
+    // Keep audio that was chosen on the Sequences page, but not what's left
+    // over from before the project's own audio was removed
+    const { data: existing } = await getSequenceMeta({ path: { filename } });
+    const chosen = existing?.audio_track ?? undefined;
+    if (chosen !== mixdownFilename) audioTrack = chosen;
   }
 
   const frameData = new Uint8Array(frameCount * channelCount);
   let offset = 0;
 
+  let lastPause = performance.now();
   for (let frame = 0; frame < frameCount; frame++) {
+    // Let the page update now and then, rather than freezing until it's done
+    if (performance.now() - lastPause > 50) {
+      onProgress(frame / frameCount);
+      await new Promise((resolve) => setTimeout(resolve));
+      lastPause = performance.now();
+    }
+
     const colors = composite(project, index, scenesByName, patterns, frame, audioEnvelope);
     colors.forEach((c, i) => {
       frameData.set(colorToChannels(c, channels[i]), offset);

@@ -1,25 +1,31 @@
 <script lang="ts">
-  import type { Mesh } from "#lib/client/index.js";
+  import type { Controller, Mesh } from "#lib/client/index.js";
 
   import PhArrowClockwise from "~icons/ph/arrow-clockwise";
   import PhArrowCounterClockwise from "~icons/ph/arrow-counter-clockwise";
   import PhArrowsOutCardinal from "~icons/ph/arrows-out-cardinal";
+  import PhCopyDuotone from "~icons/ph/copy-duotone";
   import PhCornersOut from "~icons/ph/corners-out";
   import PhFloppyDiskDuotone from "~icons/ph/floppy-disk-duotone";
   import PhMagnetStraight from "~icons/ph/magnet-straight";
+  import PhPath from "~icons/ph/path";
   import PhRepeat from "~icons/ph/repeat";
 
   import { Canvas } from "@threlte/core";
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { MathUtils } from "three";
 
   import { listMeshes } from "#lib/client/index.js";
+  import DeleteModel from "#lib/components/layout/DeleteModel.svelte";
   import LayoutView from "#lib/components/layout/LayoutView.svelte";
   import Panel from "#lib/components/Panel.svelte";
   import { loadLayout } from "#lib/layout.js";
   import { LayoutEditor } from "#lib/layoutEditor.svelte.js";
+  import { outOfDateSequences } from "#lib/rebake.js";
   import { notify } from "#lib/utils.js";
   import { beforeNavigate } from "$app/navigation";
+  import { resolve } from "$app/paths";
+  import { page } from "$app/state";
 
   let editor: LayoutEditor | undefined = $state.raw();
   let meshes: Mesh[] = $state([]);
@@ -28,6 +34,8 @@
   let selectedId: string | undefined = $state();
   let mode: "translate" | "rotate" = $state("translate");
   let snap = $state(false);
+  let showOrder = $state(false);
+  let outOfDate = $state(0);
   let saving = $state(false);
   let resizePercent = $state(100);
 
@@ -38,6 +46,22 @@
     ) ?? [],
   );
 
+  // Moving a model that's wired in parts would lose how it was split
+  const isSplit = $derived(
+    controllers.length > 1 ||
+      controllers.some((c) =>
+        c.wiring.some((w) => "model_id" in w && w.model_id === selectedId && w.range),
+      ),
+  );
+
+  /** "3rd of 4" for a model's place on its controller */
+  function wiringPosition(controller: Controller, modelId: string): string {
+    const models = controller.wiring.filter((w) => "model_id" in w);
+    if (models.length === 1) return "The only model on this controller.";
+    const position = models.findIndex((w) => w.model_id === modelId) + 1;
+    return `Number ${position} of ${models.length} on this controller.`;
+  }
+
   const AXES = ["X", "Y", "Z"];
 
   onMount(async () => {
@@ -45,6 +69,14 @@
     meshes = data ?? [];
     const layout = await loadLayout();
     if (layout) editor = new LayoutEditor(layout);
+
+    // Links from other pages can choose a model
+    const linked = page.url.searchParams.get("model");
+    if (linked && editor?.model(linked)) {
+      selectedId = linked;
+      await tick();
+      view?.focus(linked);
+    }
   });
 
   beforeNavigate((navigation) => {
@@ -60,8 +92,12 @@
     saving = true;
     const error = await editor.save();
     saving = false;
-    if (error) notify(error, "error", 8000);
-    else notify("Layout saved", "success");
+    if (error) {
+      notify(error, "error", 8000);
+      return;
+    }
+    notify("Layout saved", "success");
+    outOfDate = (await outOfDateSequences()).length;
   }
 
   function setPlacement(part: "position" | "rotation", axis: number, input: HTMLInputElement) {
@@ -139,6 +175,15 @@
     {/if}
   </div>
 
+  {#if outOfDate > 0}
+    <div role="alert" class="alert alert-info">
+      <span>
+        {outOfDate === 1 ? "1 sequence was" : `${outOfDate} sequences were`} baked with an older layout.
+        <a class="link" href={resolve("/sequences")}>Bake again</a>
+      </span>
+    </div>
+  {/if}
+
   {#if editor}
     <div class="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_20rem]">
       <Panel title="View">
@@ -171,6 +216,15 @@
               <PhMagnetStraight />
               Snap
             </button>
+            <button
+              class="btn btn-xs"
+              class:btn-active={showOrder}
+              aria-pressed={showOrder}
+              title="Show which way the data runs along each model"
+              onclick={() => (showOrder = !showOrder)}>
+              <PhPath />
+              Data order
+            </button>
             <button class="btn btn-xs" onclick={() => view?.focus(selectedId)}>
               <PhCornersOut />
               {selected ? "Zoom to model" : "Zoom to fit"}
@@ -186,13 +240,19 @@
               bind:selectedId
               {mode}
               {snap}
+              {showOrder}
               onPlace={(id, placement) => editor?.place(id, placement)}
               bind:this={view} />
           </Canvas>
         </div>
         <p class="mt-2 text-xs opacity-60">
-          Click a model to select it. Drag to look around, right-click and drag to move
-          sideways, and scroll to zoom.
+          {#if showOrder}
+            The first light on each model has a white square behind it. Data runs from blue to
+            yellow, and white lines show where it goes on to the next model.
+          {:else}
+            Click a model to select it. Drag to look around, right-click and drag to move
+            sideways, and scroll to zoom.
+          {/if}
         </p>
       </Panel>
 
@@ -246,12 +306,50 @@
                   </div>
                 {/if}
 
+                <label class="select select-sm w-full">
+                  <span class="label">Controller</span>
+                  <select
+                    value={controllers[0]?.id ?? ""}
+                    disabled={isSplit}
+                    onchange={(e) =>
+                      editor?.wire(selected.id, e.currentTarget.value || undefined)}>
+                    <option value="">Not wired</option>
+                    {#each editor.current.controllers as c (c.id)}
+                      <option value={c.id}>{c.name}</option>
+                    {/each}
+                  </select>
+                </label>
                 <p class="text-sm opacity-70">
                   {selected.nodes.length} lights.
-                  {controllers.length > 0
-                    ? `On ${controllers.map((c) => c.name).join(", ")}.`
-                    : "Not wired to a controller."}
+                  {#if isSplit}
+                    Wired in parts on {controllers.map((c) => c.name).join(", ")}.
+                  {:else if controllers[0]}
+                    {wiringPosition(controllers[0], selected.id)}
+                  {/if}
+                  {#each controllers as c (c.id)}
+                    <a class="link" href={resolve(`/controllers?controller=${c.id}`)}>
+                      Change the order on {c.name}
+                    </a>
+                  {/each}
                 </p>
+
+                <div class="grid grid-cols-2 gap-2">
+                  <button
+                    class="btn btn-sm"
+                    onclick={() => {
+                      selectedId = editor?.duplicate(selected.id);
+                    }}>
+                    <PhCopyDuotone />
+                    Duplicate
+                  </button>
+                  <DeleteModel
+                    layout={editor.current}
+                    model={selected}
+                    onDelete={() => {
+                      editor?.remove(selected.id);
+                      selectedId = undefined;
+                    }} />
+                </div>
               </div>
             {/key}
           </Panel>

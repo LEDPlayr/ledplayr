@@ -5,6 +5,7 @@
   import PhArrowsClockwise from "~icons/ph/arrows-clockwise";
   import PhCheckFatDuotone from "~icons/ph/check-fat-duotone";
   import PhClockCountdownDuotone from "~icons/ph/clock-countdown-duotone";
+  import PhFireDuotone from "~icons/ph/fire-duotone";
   import PhPlayDuotone from "~icons/ph/play-duotone";
   import PhUploadSimple from "~icons/ph/upload-simple";
   import PhWarningDuotone from "~icons/ph/warning-duotone";
@@ -24,6 +25,7 @@
   } from "#lib/client/index.js";
   import Delete from "#lib/components/Delete.svelte";
   import Panel from "#lib/components/Panel.svelte";
+  import { outOfDateSequences, rebake } from "#lib/rebake.js";
   import { notify, updateStatus } from "#lib/utils.js";
 
   interface Upload {
@@ -39,6 +41,10 @@
   let mediaFiles: string[] = $state([]);
   let selectedAudio: string | undefined = $state();
 
+  let outOfDate: SequenceMeta[] = $state([]);
+  /** What's being baked, and how far through it is */
+  let baking: { name: string; fraction: number } | undefined = $state();
+
   onMount(async () => {
     await loadSequences();
     await loadMedia();
@@ -50,6 +56,28 @@
       sequences = data;
     } else {
       sequences = [];
+    }
+    outOfDate = await outOfDateSequences();
+  };
+
+  const rebakeAll = async () => {
+    const failed: string[] = [];
+    for (const sequence of $state.snapshot(outOfDate)) {
+      baking = { name: sequence.name, fraction: 0 };
+      const { error } = await rebake(sequence, (fraction) => {
+        baking = { name: sequence.name, fraction };
+      });
+      if (error) failed.push(`${sequence.name}: ${error}`);
+    }
+    baking = undefined;
+
+    if (failed.length > 0) notify(`Couldn't bake ${failed.join(". ")}`, "error", 10000);
+    else notify("Everything is up to date", "success");
+
+    await loadSequences();
+    if (selectedSequenceName) {
+      const { data } = await getSequenceMeta({ path: { filename: selectedSequenceName } });
+      selectedSequence = data;
     }
   };
 
@@ -166,6 +194,27 @@
 <div class="flex flex-col gap-4 p-5">
   <h1 class="text-2xl">Manage Sequences</h1>
 
+  {#if outOfDate.length > 0}
+    <Panel title="Out of date">
+      <p class="mb-3 text-sm">
+        The layout may have changed since these were baked:
+        <b>{outOfDate.map((s) => s.name).join(", ")}</b>
+      </p>
+      {#if baking}
+        <p class="text-sm">Baking {baking.name}</p>
+        <progress
+          class="progress progress-primary w-full max-w-xl"
+          value={baking.fraction}
+          max="1"></progress>
+      {:else}
+        <button class="btn btn-primary btn-sm" onclick={rebakeAll}>
+          <PhFireDuotone />
+          {outOfDate.length === 1 ? "Bake again" : "Bake them all again"}
+        </button>
+      {/if}
+    </Panel>
+  {/if}
+
   <Panel title="Upload Sequences or Audio Files" collapsible>
     <form onsubmit={uploadFiles}>
       <div class="grid-cols-2 gap-4 lg:grid">
@@ -262,8 +311,8 @@
           {#if selectedSequence.out_of_date}
             <div role="alert" class="alert alert-warning my-2">
               <span>
-                The layout has changed since this was baked. Bake
-                <b>{selectedSequence.source_project}</b> again to update it.
+                The layout may have changed since this was baked from
+                <b>{selectedSequence.source_project}</b>.
               </span>
             </div>
           {/if}

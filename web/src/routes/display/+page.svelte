@@ -15,7 +15,6 @@
   import { onDestroy, onMount } from "svelte";
 
   import {
-    getTestPattern,
     listMeshes,
     listScenes,
     runTest,
@@ -27,6 +26,7 @@
   import TestForm from "#lib/components/test/TestForm.svelte";
   import VirtualDisplay from "#lib/components/VirtualDisplay.svelte";
   import { indexLayout, loadLayout } from "#lib/layout.js";
+  import { loadPattern } from "#lib/patterns.js";
   import { patterns, playerStatus } from "#lib/stores.js";
   import { isPlaying, notify, rotate, updateStatus } from "#lib/utils.js";
 
@@ -77,21 +77,6 @@
     meshes = data ?? meshes;
     if (error) notify(`${error.error}`, "error");
   };
-
-  // Patterns are gradients worked out by the server, so the preview needs to
-  // fetch one for each length
-  async function loadPattern(sequence: Sequence, length: number) {
-    const name =
-      "pattern" in sequence
-        ? sequence.pattern
-        : "moving_pattern" in sequence
-          ? sequence.moving_pattern
-          : undefined;
-    const key = `${name}@${length}`;
-    if (!name || $patterns[key]) return;
-    const { data } = await getTestPattern({ body: sequence, query: { length } });
-    if (data) $patterns[key] = data;
-  }
 
   function setTests(ids: string[], sequence: Sequence | undefined) {
     for (const id of ids) {

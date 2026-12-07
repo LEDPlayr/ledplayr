@@ -4,10 +4,11 @@
 
   import { T } from "@threlte/core";
   import { TransformControls } from "@threlte/extras";
-  import { BufferAttribute, BufferGeometry, MathUtils } from "three";
+  import { BufferAttribute, BufferGeometry, Color, MathUtils } from "three";
 
   import ShowScene from "#lib/components/ShowScene.svelte";
   import { indexLayout, modelOfNode } from "#lib/layout.js";
+  import { LightMarkerMaterial, LightMaterial } from "#lib/lightMaterial.js";
 
   interface Props {
     layout: Layout;
@@ -15,9 +16,19 @@
     selectedId: string | undefined;
     mode: "translate" | "rotate";
     snap: boolean;
+    /** Show which way the data runs */
+    showOrder: boolean;
     onPlace: (id: string, placement: Placement) => void;
   }
-  let { layout, meshes, selectedId = $bindable(), mode, snap, onPlace }: Props = $props();
+  let {
+    layout,
+    meshes,
+    selectedId = $bindable(),
+    mode,
+    snap,
+    showOrder,
+    onPlace,
+  }: Props = $props();
 
   const index = $derived(indexLayout(layout));
 
@@ -28,13 +39,41 @@
   const SELECTED = "#00ff99";
   const UNSELECTED = "#ffd9a0";
 
+  const FIRST = new Color("#3b82f6");
+  const LAST = new Color("#facc15");
+
   // Nodes are only replaced when a model changes shape, so moving a model
   // doesn't upload its lights to the graphics card again
   function geometry(nodes: Model["nodes"]): BufferGeometry {
     const g = new BufferGeometry();
     g.setAttribute("position", new BufferAttribute(new Float32Array(nodes.flat()), 3));
+    const colors = nodes.flatMap((_, i) =>
+      FIRST.clone()
+        .lerp(LAST, i / Math.max(1, nodes.length - 1))
+        .toArray(),
+    );
+    g.setAttribute("color", new BufferAttribute(new Float32Array(colors), 3));
     return g;
   }
+
+  /** Where the wire goes from one model to the next, as pairs of points */
+  const links = $derived.by(() => {
+    const points = index.layout.controllers.flatMap((c) => {
+      const parts = c.wiring.flatMap((w) => {
+        const nodes = "model_id" in w ? index.models.get(w.model_id)?.nodes : undefined;
+        if (!("model_id" in w) || !nodes?.length) return [];
+        const start = w.range?.start ?? 0;
+        return [nodes.slice(start, start + (w.range?.count ?? nodes.length))];
+      });
+      return parts.slice(1).flatMap((part, i) => {
+        const ends = [parts[i].at(-1), part[0]];
+        return ends.every((n) => n !== undefined) ? ends.flatMap((n) => [n.x, n.y, n.z]) : [];
+      });
+    });
+    const g = new BufferGeometry();
+    g.setAttribute("position", new BufferAttribute(new Float32Array(points), 3));
+    return g;
+  });
 
   /** Point the camera at a model, or at everything */
   export function focus(id?: string) {
@@ -71,14 +110,47 @@
       bind:ref={groups[model.id]}
       position={model.placement.position}
       rotation={model.placement.rotation}>
-      <T.Points>
-        <T is={geometry(nodes)} />
-        <T.PointsMaterial
-          size={model.id === selectedId ? 0.08 : 0.06}
-          color={model.id === selectedId ? SELECTED : UNSELECTED} />
-      </T.Points>
+      {#if showOrder}
+        <!-- After the house, then the marker behind the first light -->
+        <T.Points renderOrder={2}>
+          <T is={geometry(nodes)} />
+          <T
+            is={LightMaterial}
+            size={model.id === selectedId ? 0.08 : 0.06}
+            vertexColors
+            toneMapped={false} />
+        </T.Points>
+        <T.Line>
+          <T is={geometry(nodes)} />
+          <T.LineBasicMaterial vertexColors toneMapped={false} />
+        </T.Line>
+        <T.Points renderOrder={1}>
+          <T is={geometry(nodes.slice(0, 1))} />
+          <T
+            is={LightMarkerMaterial}
+            size={0.14}
+            color="#ffffff"
+            depthWrite={false}
+            toneMapped={false} />
+        </T.Points>
+      {:else}
+        <T.Points>
+          <T is={geometry(nodes)} />
+          <T
+            is={LightMaterial}
+            size={model.id === selectedId ? 0.08 : 0.06}
+            color={model.id === selectedId ? SELECTED : UNSELECTED} />
+        </T.Points>
+      {/if}
     </T.Group>
   {/each}
+
+  {#if showOrder}
+    <T.LineSegments>
+      <T is={links} />
+      <T.LineBasicMaterial color="#ffffff" toneMapped={false} />
+    </T.LineSegments>
+  {/if}
 
   {#if selectedGroup}
     <TransformControls

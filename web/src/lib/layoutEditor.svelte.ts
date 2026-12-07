@@ -1,8 +1,22 @@
-import type { Layout, Model, Placement } from "#lib/client/index.js";
+import type { Controller, Layout, Model, Placement } from "#lib/client/index.js";
 
 import { saveLayout } from "#lib/client/index.js";
+import { newId } from "#lib/utils.js";
 
 const MAX_HISTORY = 200;
+
+function withoutModel(controller: Controller, modelId: string): Controller {
+  const wiring = controller.wiring.filter((w) => !("model_id" in w) || w.model_id !== modelId);
+  return { ...controller, wiring };
+}
+
+/** "Tree" becomes "Tree 2", and "Tree 2" becomes "Tree 3" */
+function uniqueName(name: string, taken: string[]): string {
+  const [, base, number] = /^(.*?)(?: (\d+))?$/.exec(name) ?? [name, name];
+  let next = number ? Number(number) + 1 : 2;
+  while (taken.includes(`${base} ${next}`)) next++;
+  return `${base} ${next}`;
+}
 
 /**
  * A layout being edited, with undo and redo. Nothing reaches the server until
@@ -84,6 +98,54 @@ export class LayoutEditor {
       ...m,
       nodes: m.nodes.map((n) => n.map((v) => v * factor)),
     }));
+  }
+
+  /** Copy a model, with its own submodels, and put it alongside. Returns the
+   * new model's ID. */
+  duplicate(id: string): string | undefined {
+    const original = this.model(id);
+    if (!original) return undefined;
+
+    const xs = original.nodes.map((n) => n[0]);
+    const width = xs.length > 0 ? Math.max(...xs) - Math.min(...xs) : 0;
+    const [x, y, z] = original.placement.position;
+    const names = this.current.models.map((m) => m.name);
+    const copy: Model = {
+      ...original,
+      id: newId(),
+      name: uniqueName(original.name, names),
+      placement: { ...original.placement, position: [x + width + 0.1, y, z] },
+      submodels: original.submodels.map((s) => ({ ...s, id: newId() })),
+    };
+    this.#change({ ...this.current, models: [...this.current.models, copy] });
+    return copy.id;
+  }
+
+  /** Delete a model, and take it off its controllers and out of its groups */
+  remove(id: string) {
+    if (!this.model(id)) return;
+    const { models, controllers, groups } = this.current;
+    this.#change({
+      ...this.current,
+      models: models.filter((m) => m.id !== id),
+      controllers: controllers.map((c) => withoutModel(c, id)),
+      groups: groups.map((g) => ({
+        ...g,
+        members: g.members.filter((m) => m.model_id !== id),
+      })),
+    });
+  }
+
+  /** Move a model to the end of a controller, or off every controller */
+  wire(id: string, controllerId: string | undefined) {
+    if (!this.model(id)) return;
+    const controllers = this.current.controllers.map((c) => {
+      const without = withoutModel(c, id);
+      return c.id === controllerId
+        ? { ...without, wiring: [...without.wiring, { model_id: id }] }
+        : without;
+    });
+    this.#change({ ...this.current, controllers });
   }
 
   /** Returns an error message if the layout couldn't be saved */

@@ -31,6 +31,7 @@
   import Timeline from "#lib/components/sequence/Timeline.svelte";
   import VirtualDisplay from "#lib/components/VirtualDisplay.svelte";
   import { indexLayout, loadLayout } from "#lib/layout.js";
+  import { loadProjectPatterns } from "#lib/patterns.js";
   import { composite } from "#lib/sequenceCompositor.js";
   import { activeAudioClip, normalizeProject, totalFrames } from "#lib/sequenceProject.js";
   import { createPreviewChannel, patterns } from "#lib/stores.js";
@@ -382,13 +383,17 @@
   };
 
   let baking = $state(false);
+  let bakeProgress = $state(0);
 
   const bake = async () => {
     if (!project || !index) return;
 
     baking = true;
+    bakeProgress = 0;
     const filename = `${project.name}.fseq`;
-    const { error } = await bakeProject(project, index, scenesByName, $patterns, filename);
+    const { error } = await bakeProject(project, index, scenesByName, filename, (done) => {
+      bakeProgress = done;
+    });
     baking = false;
 
     if (error) {
@@ -451,6 +456,10 @@
     clipModalTarget = undefined;
   }
 
+  $effect(() => {
+    if (project && index) loadProjectPatterns(project, index);
+  });
+
   let colors = $derived(
     project && index
       ? composite(project, index, scenesByName, $patterns, currentFrame, audioEnvelope)
@@ -486,7 +495,7 @@
           </button>
           <button class="btn btn-secondary btn-sm" disabled={baking} onclick={bake}>
             <PhFireDuotone />
-            {baking ? "Baking..." : "Bake"}
+            {baking ? `Baking ${Math.round(bakeProgress * 100)}%` : "Bake"}
           </button>
           <button class="btn btn-sm" onclick={popOut}>
             <PhArrowSquareOutDuotone />
