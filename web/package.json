@@ -13,6 +13,7 @@
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
     "lint": "prettier --check . && eslint .",
+    "test": "vitest run",
     "format": "prettier --write --ignore-unknown .",
     "openapi": "openapi-ts",
     "knip": "knip"
@@ -65,7 +66,8 @@
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.74.0",
     "unplugin-icons": "^24.0.0",
-    "vite": "^8.4.1"
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
   },
   "type": "module",
   "dependencies": {

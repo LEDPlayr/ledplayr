@@ -23,6 +23,7 @@
     <li>
       <h2 class="menu-title">Display</h2>
       <ul>
+        <li><a href={resolve("/layout")}>Arrange Layout</a></li>
         <li><a href={resolve("/controllers")}>Manage Controllers</a></li>
         <li><a href={resolve("/models")}>View Models</a></li>
         <li><a href={resolve("/submodels")}>Manage Submodels</a></li>

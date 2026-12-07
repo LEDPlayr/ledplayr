@@ -19,3 +19,9 @@ already knows when a controller can't be reached, but only logs it.
 ## External link icon on the OpenAPI menu item
 
 It leaves the app, unlike the rest of the menu, so show that with a small icon.
+
+## Point the preview camera at the show
+
+The Test Display and sequence editor previews open pointing at a fixed spot, so most of the
+show can be out of view until a saved scene is restored. The Layout page already works out
+where to put the camera to fit everything in.

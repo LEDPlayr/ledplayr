@@ -265,6 +265,8 @@ converted. No new editing features.
 
 **Depends on:** Milestone 1.
 
+**Status:** Tasks 1, 2 and 8 are done, along with renaming models from task 3.
+
 ### Tasks
 1. Add a Layout page showing every model and the existing house meshes in 3D.
 2. Select a model and move or rotate it, using Threlte's `TransformControls` (already
