@@ -13,9 +13,10 @@ export interface DisplayNode {
  * fields) are skipped. World coordinates are scaled by 1/100 to match the
  * units used elsewhere in the 3D viewer.
  *
- * The CSV's 4th column is a 1-indexed *channel* number (each node/pixel
+ * The CSV's 4th column is a 0-indexed *channel* number (each node/pixel
  * consumes 3 channels for RGB, so it advances by 3 per row) - not a node
- * index. Converted here via `(channel-1)/3` so it lines up with the
+ * index, and not 1-indexed like a model's `StartChannel`. Converted here
+ * via `channel/3` so it lines up with the
  * node-index convention `nodeRange`/`nodesForModel`
  * (`sequenceCompositor.ts`) use to match a model's `(StartChannel-1)/3 ..
  * +ChannelCount/3` range against real display-map nodes. Leaving it as a
@@ -33,7 +34,7 @@ export function parseDisplayMap(raw: string): DisplayNode[] {
     }
 
     const [x, y, z] = sp.slice(0, 3).map(parseFloat);
-    const node = Math.floor((parseInt(sp[3]) - 1) / 3);
+    const node = Math.floor(parseInt(sp[3]) / 3);
     ret.push({ x: x / 100, y: y / 100, z: z / 100, node });
   }
 

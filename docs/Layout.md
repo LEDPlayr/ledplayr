@@ -231,9 +231,9 @@ converted. No new editing features.
 
 ### Details to watch
 - **Display map channels start at 0**, while `StartChannel` starts at 1.
-  `parseDisplayMap` treats both as starting at 1, so it numbers every node one too low.
-  The conversion must use the right base, and add 1 to the nodes in submodels that
-  were picked using the old numbering.
+  `parseDisplayMap` used to treat both as starting at 1, which numbered every node one
+  too low. That's fixed, but submodels saved before the fix need 1 adding to their nodes.
+  This has already been done for the local instance, so don't do it again there.
 - **Padding:** xLights can round up a sequence's channel count. The local instance has
   5980-channel sequences for a 5979-channel layout. Require a sequence to have *at
   least* the channels its map needs, not exactly that many.
