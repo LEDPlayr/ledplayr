@@ -3,18 +3,19 @@
 
   import PhArrowsIn from "~icons/ph/arrows-in";
   import PhArrowsOut from "~icons/ph/arrows-out";
+  import PhCornersOut from "~icons/ph/corners-out";
   import PhFloppyDiskDuotone from "~icons/ph/floppy-disk-duotone";
-  import PhFolderOpenDuotone from "~icons/ph/folder-open-duotone";
   import PhPlayDuotone from "~icons/ph/play-duotone";
-  import PhStopDutone from "~icons/ph/stop-duotone";
+  import PhStopDuotone from "~icons/ph/stop-duotone";
+  import PhSun from "~icons/ph/sun";
   import PhTestTubeDuotone from "~icons/ph/test-tube-duotone";
 
   import { Canvas } from "@threlte/core";
   import { AnimationFrames } from "runed";
-  import { onMount } from "svelte";
-  import * as THREE from "three";
+  import { onDestroy, onMount } from "svelte";
 
   import {
+    getTestPattern,
     listMeshes,
     listScenes,
     runTest,
@@ -23,305 +24,359 @@
     updateScene,
   } from "#lib/client/index.js";
   import Panel from "#lib/components/Panel.svelte";
-  import TestModel from "#lib/components/test/TestModel.svelte";
+  import TestForm from "#lib/components/test/TestForm.svelte";
   import VirtualDisplay from "#lib/components/VirtualDisplay.svelte";
   import { indexLayout, loadLayout } from "#lib/layout.js";
   import { patterns, playerStatus } from "#lib/stores.js";
   import { isPlaying, notify, rotate, updateStatus } from "#lib/utils.js";
 
-  const off: Color = { r: 0, g: 0, b: 0 };
+  const OFF: Color = { r: 0, g: 0, b: 0 };
 
   let layout: Layout | undefined = $state.raw();
-  const nodes = $derived(layout ? indexLayout(layout).nodes : []);
+  const index = $derived(layout && indexLayout(layout));
+  let meshes: Mesh[] = $state([]);
+  let view: ReturnType<typeof VirtualDisplay> | undefined = $state();
+
   /** What to show on each model, by ID */
   let tests: Record<string, Sequence | undefined> = $state({});
-  let meshes: Mesh[] = $state([]);
-
-  let scenes: Scene[] = $state([]);
-  let selectedScene: Scene | undefined = $state();
-  let sceneName = $state("");
-  let scene: ReturnType<typeof VirtualDisplay>;
-  let light = $state(5);
+  let selectedId: string | undefined = $state();
+  const selected = $derived(selectedId ? index?.models.get(selectedId)?.model : undefined);
+  const anyTests = $derived(Object.values(tests).some((t) => t !== undefined));
 
   let step = $state(40);
   let offset = $state(0);
-  let fps = $derived(1000 / step);
-  let preview = $state(false);
+  let light = $state(3);
 
-  let isFs = $state(false);
-  let fsWrapper: HTMLDivElement | undefined;
+  let scenes: Scene[] = $state([]);
+  let selectedScene = $state("");
+  let newSceneName = $state("");
 
-  const animation = new AnimationFrames(
+  let isFullscreen = $state(false);
+  let viewWrapper: HTMLDivElement | undefined = $state();
+
+  new AnimationFrames(
     () => {
       offset++;
     },
-    { fpsLimit: () => fps, immediate: false },
+    { fpsLimit: () => 1000 / step },
   );
 
-  $effect(() => {
-    if (preview) {
-      animation.start();
-    } else {
-      animation.stop();
-    }
-  });
-
   onMount(async () => {
-    registerFullscreen();
-    layout = await loadLayout();
-    await loadScenes();
-    await loadMeshes();
+    const [loaded] = await Promise.all([loadLayout(), loadScenes(), loadMeshes()]);
+    layout = loaded;
   });
 
   const loadScenes = async () => {
     const { data, error } = await listScenes();
-    if (data) {
-      scenes = data;
-    }
-    if (error) {
-      notify(`${error.error}`, "error");
-    }
+    scenes = data ?? scenes;
+    if (error) notify(`${error.error}`, "error");
   };
 
   const loadMeshes = async () => {
     const { data, error } = await listMeshes();
-    if (data) {
-      meshes = data;
-    }
-    if (error) {
-      notify(`${error.error}`, "error");
-    }
+    meshes = data ?? meshes;
+    if (error) notify(`${error.error}`, "error");
   };
 
-  const registerFullscreen = () => {
-    const fullscreenChange = () => {
-      isFs = !!document.fullscreenElement;
-    };
+  // Patterns are gradients worked out by the server, so the preview needs to
+  // fetch one for each length
+  async function loadPattern(sequence: Sequence, length: number) {
+    const name =
+      "pattern" in sequence
+        ? sequence.pattern
+        : "moving_pattern" in sequence
+          ? sequence.moving_pattern
+          : undefined;
+    const key = `${name}@${length}`;
+    if (!name || $patterns[key]) return;
+    const { data } = await getTestPattern({ body: sequence, query: { length } });
+    if (data) $patterns[key] = data;
+  }
 
-    addEventListener("fullscreenchange", fullscreenChange);
-    return () => {
-      removeEventListener("fullscreenchange", fullscreenChange);
-    };
-  };
+  function setTests(ids: string[], sequence: Sequence | undefined) {
+    for (const id of ids) {
+      tests[id] = sequence;
+      const length = index?.models.get(id)?.nodes.length;
+      if (sequence && length) loadPattern(sequence, length);
+    }
+    updateRunningTest();
+  }
 
-  let colors = $derived.by(() => {
-    return (layout?.models ?? [])
-      .map((m) => {
-        const s = tests[m.id];
-        const count = m.nodes.length;
+  function modelColors(count: number, test: Sequence | undefined): Color[] {
+    const off: Color[] = Array(count).fill(OFF);
+    if (!test) return off;
+    if ("solid" in test) return Array(count).fill(test.solid);
+    if ("chase" in test) {
+      return rotate(off.fill(test.chase.color, 0, Math.min(test.chase.width, count)), offset);
+    }
+    if ("pattern" in test) return $patterns[`${test.pattern}@${count}`] ?? off;
+    if ("moving_pattern" in test) {
+      return rotate($patterns[`${test.moving_pattern}@${count}`] ?? off, offset);
+    }
+    return off;
+  }
 
-        if (s) {
-          if ("solid" in s) {
-            return Array(count).fill(s.solid);
-          } else if ("chase" in s) {
-            let data = Array(count).fill(off);
-            let width = Math.min(s.chase.width, count);
-            for (let i = 0; i < width; i++) {
-              data[i] = s.chase.color;
-            }
-            data = rotate(data, offset);
-            return data;
-          } else if ("pattern" in s) {
-            const p = $patterns[`${s.pattern}@${count}`];
-            if (p) {
-              return p;
-            }
-          } else if ("moving_pattern" in s) {
-            const p = $patterns[`${s.moving_pattern}@${count}`];
-            if (p) {
-              return rotate(p, offset);
-            }
-          }
-        }
+  const colors = $derived(
+    layout?.models.flatMap((m) => modelColors(m.nodes.length, tests[m.id])) ?? [],
+  );
 
-        return Array(count).fill(off);
-      })
-      .flat();
-  });
+  function describe(test: Sequence | undefined): string {
+    if (!test) return "";
+    if ("solid" in test) return "Solid";
+    if ("chase" in test) return "Chase";
+    if ("pattern" in test) return test.pattern;
+    if ("moving_pattern" in test) return `${test.moving_pattern}, moving`;
+    return "Custom";
+  }
 
-  const startTest = async () => {
+  async function startTest() {
     const enabled = Object.entries(tests).filter(
       (t): t is [string, Sequence] => t[1] !== undefined,
     );
-
-    const { error } = await runTest({
-      body: { step_ms: step, tests: Object.fromEntries(enabled) },
-    });
-    if (error) {
-      notify(`${error.error}`, "error");
-    }
+    const { error } =
+      enabled.length > 0
+        ? await runTest({ body: { step_ms: step, tests: Object.fromEntries(enabled) } })
+        : await stop();
+    if (error) notify(`${error.error}`, "error");
     await updateStatus();
-  };
+  }
 
-  const stopPlayer = async () => {
+  // Once a test is running, changes go straight to the real lights. Wait for a
+  // pause, as dragging a color picker changes it many times a second.
+  let pendingUpdate: ReturnType<typeof setTimeout> | undefined;
+  function updateRunningTest() {
+    clearTimeout(pendingUpdate);
+    if ($playerStatus !== "testing") return;
+    pendingUpdate = setTimeout(() => {
+      if ($playerStatus === "testing") startTest();
+    }, 250);
+  }
+  onDestroy(() => clearTimeout(pendingUpdate));
+
+  async function stopPlayer() {
+    clearTimeout(pendingUpdate);
     const { error } = await stop();
-    if (error) {
-      notify(`${error.error}`, "error");
-    }
+    if (error) notify(`${error.error}`, "error");
     await updateStatus();
-  };
+  }
 
-  const start = async () => {
+  async function start() {
     const { error } = await startScheduler();
+    if (error) notify(`${error.error}`, "error");
+    await updateStatus();
+  }
+
+  async function saveCamera() {
+    const name = newSceneName.trim();
+    const camera = view?.getCamera();
+    if (!name || !camera) return;
+
+    const { error } = await updateScene({ path: { scene: name }, body: { name, ...camera } });
     if (error) {
       notify(`${error.error}`, "error");
+      return;
     }
-    await updateStatus();
-  };
+    await loadScenes();
+    selectedScene = name;
+    newSceneName = "";
+    notify("Camera saved", "success");
+  }
 
-  const saveCamera = async () => {
-    if (scene) {
-      const cam = scene.getCamera();
-      if (cam) {
-        const { error } = await updateScene({
-          path: { scene: sceneName },
-          body: { name: sceneName, ...cam },
-        });
-        if (error) {
-          notify(`${error.error}`, "error");
-        } else {
-          await loadScenes();
-        }
-      }
-    }
-  };
+  function restoreCamera() {
+    const scene = scenes.find((s) => s.name === selectedScene);
+    if (scene) view?.restoreCamera(scene);
+    else view?.focus();
+  }
 
-  const restoreCamera = () => {
-    if (scene && selectedScene) {
-      scene.restoreCamera(selectedScene);
+  async function toggleFullscreen() {
+    try {
+      if (isFullscreen) await document.exitFullscreen();
+      else await viewWrapper?.requestFullscreen();
+    } catch (err) {
+      notify(`Error attempting to change fullscreen mode: ${err}`, "error");
     }
-  };
-
-  const toggleFullscreen = async () => {
-    if (isFs) {
-      document.exitFullscreen();
-    } else {
-      if (fsWrapper) {
-        try {
-          await fsWrapper.requestFullscreen();
-        } catch (err) {
-          notify(`Error attempting to enable fullscreen mode: ${err}`, "error");
-        }
-      }
-    }
-  };
+  }
 </script>
+
+<svelte:document
+  onfullscreenchange={() => {
+    isFullscreen = !!document.fullscreenElement;
+  }} />
 
 <svelte:head>
   <title>LEDPlayr: Test Display</title>
 </svelte:head>
 
 <div class="flex grow flex-col gap-4 p-5">
-  <h1 class="text-2xl">Test Display</h1>
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <h1 class="text-2xl">Test Display</h1>
 
-  <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
-    <Panel title="Test Control">
-      <p class="w-full text-center">Status: <span class="capitalize">{$playerStatus}</span></p>
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="badge capitalize" class:badge-success={isPlaying($playerStatus)}>
+        {$playerStatus}
+      </span>
+      <button
+        class="btn btn-sm"
+        onclick={stopPlayer}
+        disabled={isPlaying($playerStatus) === false}>
+        <PhStopDuotone />
+        Stop
+      </button>
+      <button class="btn btn-sm" onclick={start} disabled={$playerStatus === "scheduler"}>
+        <PhPlayDuotone />
+        Start Scheduler
+      </button>
+      <button
+        class="btn btn-primary btn-sm"
+        onclick={startTest}
+        disabled={!anyTests || $playerStatus === "testing"}>
+        <PhTestTubeDuotone />
+        Start Test
+      </button>
+    </div>
+  </div>
 
-      <div class="m-4 flex flex-row flex-wrap place-content-center gap-4">
-        <button class="btn" onclick={stopPlayer} disabled={isPlaying($playerStatus) === false}>
-          <PhStopDutone />Stop
-        </button>
-        <button class="btn" onclick={startTest}>
-          <PhTestTubeDuotone />Start Test
-        </button>
-        <button class="btn" onclick={start}>
-          <PhPlayDuotone />Start Scheduler
-        </button>
-      </div>
-
-      <label class="label">
-        Preview Animation?
-        <input type="checkbox" bind:checked={preview} class="toggle" />
-      </label>
-
-      <h3 class="mb-4 text-lg">Configure Models</h3>
-
-      <label class="label grid cursor-pointer grid-cols-5">
-        Step {step}ms
-        <input
-          type="range"
-          min="10"
-          max="100"
-          bind:value={step}
-          step="5"
-          class="range col-span-4" />
-      </label>
-
-      <div class="mt-4 flex flex-col gap-2">
-        {#each layout?.models ?? [] as model (model.id)}
-          <TestModel {model} bind:sequence={tests[model.id]} />
-        {/each}
-      </div>
-    </Panel>
-
-    <div class="flex flex-col gap-4 md:col-span-2">
+  {#if index}
+    <div class="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_20rem]">
       <Panel title="Preview">
-        <div
-          bind:this={fsWrapper}
-          class="bg-base-200 h-128"
-          class:rounded-xl={!isFs}
-          class:border={!isFs}>
-          <Canvas toneMapping={THREE.NoToneMapping}>
-            <VirtualDisplay {nodes} {colors} {light} {meshes} bind:this={scene} />
-          </Canvas>
-
-          <button
-            class="btn btn-ghost btn-circle relative bottom-11 left-1"
-            onclick={toggleFullscreen}>
-            {#if isFs}
-              <PhArrowsIn />
-            {:else}
-              <PhArrowsOut />
-            {/if}
-          </button>
-        </div>
-
-        <label class="label mt-4 grid cursor-pointer grid-cols-5">
-          Ambient Light ({light * 10}%)
-          <input
-            type="range"
-            min="0"
-            max="10"
-            bind:value={light}
-            step="0.5"
-            class="range col-span-4" />
-        </label>
-      </Panel>
-
-      <Panel title="Camera">
-        <div class="grid-cols-2 gap-2 lg:grid">
-          <div class="grid gap-2">
-            <label class="input w-full max-w-xl">
-              <span class="label">Name of scene to save</span>
-
-              <input type="text" bind:value={sceneName} />
+        {#snippet headerRight()}
+          <div class="flex flex-wrap items-center gap-2">
+            <label class="flex items-center gap-2" title="Brightness of the house">
+              <PhSun aria-hidden="true" />
+              <input
+                type="range"
+                min="0"
+                max="10"
+                step="0.5"
+                aria-label="Brightness of the house"
+                bind:value={light}
+                class="range range-xs w-24" />
             </label>
-
-            <button class="btn" disabled={sceneName == ""} onclick={saveCamera}>
-              <PhFloppyDiskDuotone />
-              Save
+            <button class="btn btn-xs" onclick={() => view?.focus(selectedId)}>
+              <PhCornersOut />
+              {selected ? "Zoom to model" : "Zoom to fit"}
+            </button>
+            <button class="btn btn-xs" onclick={toggleFullscreen}>
+              <PhArrowsOut />
+              Full screen
             </button>
           </div>
+        {/snippet}
 
-          <div class="grid gap-2">
-            <label class="select w-full max-w-xl">
-              <span class="label">Select a scene</span>
+        <div
+          bind:this={viewWrapper}
+          class="relative h-[65vh] min-h-80 touch-none overflow-hidden bg-neutral-900"
+          class:rounded-lg={!isFullscreen}>
+          <Canvas>
+            <VirtualDisplay
+              {index}
+              {colors}
+              {light}
+              {meshes}
+              {selectedId}
+              onSelect={(id) => {
+                selectedId = id;
+              }}
+              bind:this={view} />
+          </Canvas>
+          {#if isFullscreen}
+            <button class="btn btn-sm absolute top-3 right-3" onclick={toggleFullscreen}>
+              <PhArrowsIn />
+              Exit full screen
+            </button>
+          {/if}
+        </div>
+        <p class="mt-2 text-xs opacity-60">
+          Click a model to choose what it shows. Press Start Test to send it to the real lights.
+        </p>
+      </Panel>
 
-              <select bind:value={selectedScene}>
+      <div class="flex flex-col gap-4">
+        <Panel title={selected?.name ?? "Every model"}>
+          <div class="flex flex-col gap-3">
+            {#key selectedId}
+              {#if selected}
+                <TestForm
+                  sequence={tests[selected.id]}
+                  onChange={(s) => setTests([selected.id], s)} />
+              {:else}
+                <!-- Shows the first model's test, as they may not all be the same -->
+                <TestForm
+                  sequence={tests[index.layout.models[0]?.id]}
+                  onChange={(s) => setTests([...index.models.keys()], s)} />
+              {/if}
+            {/key}
+
+            <label class="flex items-center gap-2 text-sm">
+              <span class="whitespace-nowrap">Step {step}ms</span>
+              <input
+                type="range"
+                min="10"
+                max="100"
+                step="5"
+                bind:value={step}
+                onchange={updateRunningTest}
+                class="range range-xs grow" />
+            </label>
+          </div>
+        </Panel>
+
+        <Panel title="Models">
+          <ul class="menu menu-sm w-full p-0">
+            <li>
+              <button
+                class:menu-active={!selected}
+                aria-pressed={!selected}
+                onclick={() => {
+                  selectedId = undefined;
+                }}>
+                Every model
+              </button>
+            </li>
+            {#each index.layout.models as model (model.id)}
+              <li>
+                <button
+                  class="flex"
+                  class:menu-active={model.id === selectedId}
+                  aria-pressed={model.id === selectedId}
+                  onclick={() => {
+                    selectedId = model.id;
+                  }}>
+                  <span class="grow">{model.name}</span>
+                  <span class="text-xs capitalize opacity-60">{describe(tests[model.id])}</span>
+                </button>
+              </li>
+            {/each}
+          </ul>
+        </Panel>
+
+        <Panel title="Cameras">
+          <div class="flex flex-col gap-2">
+            <label class="select select-sm w-full">
+              <span class="label">View from</span>
+              <select bind:value={selectedScene} onchange={restoreCamera}>
+                <option value="">Default</option>
                 {#each scenes as s (s.name)}
-                  <option value={s}>{s.name}</option>
+                  <option value={s.name}>{s.name}</option>
                 {/each}
               </select>
             </label>
-
-            <button class="btn" disabled={!selectedScene} onclick={restoreCamera}>
-              <PhFolderOpenDuotone />
-              Restore
-            </button>
+            <div class="join">
+              <label class="input input-sm join-item grow">
+                <span class="label">Save as</span>
+                <input type="text" bind:value={newSceneName} placeholder="Front" />
+              </label>
+              <button
+                class="btn btn-sm join-item"
+                aria-label="Save this camera"
+                disabled={!newSceneName.trim()}
+                onclick={saveCamera}>
+                <PhFloppyDiskDuotone />
+              </button>
+            </div>
           </div>
-        </div>
-      </Panel>
+        </Panel>
+      </div>
     </div>
-  </div>
+  {/if}
 </div>

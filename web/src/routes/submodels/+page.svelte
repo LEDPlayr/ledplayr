@@ -4,7 +4,6 @@
 
   import { Canvas } from "@threlte/core";
   import { onMount } from "svelte";
-  import * as THREE from "three";
 
   import Panel from "#lib/components/Panel.svelte";
   import SubmodelPicker from "#lib/components/SubmodelPicker.svelte";
@@ -104,7 +103,7 @@
   <title>LEDPlayr: Submodels</title>
 </svelte:head>
 
-<div class="flex h-screen flex-col gap-4 p-5">
+<div class="flex flex-col gap-4 p-5">
   <h1 class="text-2xl">Submodels</h1>
 
   <div class="grid grid-cols-1 gap-4 lg:grid-cols-[20rem_1fr]">
@@ -191,9 +190,9 @@
     </Panel>
 
     <Panel title="Picker">
-      <div class="relative min-h-120">
+      <div class="relative h-[65vh] min-h-80 overflow-hidden rounded-lg bg-neutral-900">
         {#if selectedModel && editing}
-          <Canvas toneMapping={THREE.NoToneMapping}>
+          <Canvas>
             <SubmodelPicker
               nodes={modelNodes}
               bind:selected={editingNodes}
@@ -208,7 +207,7 @@
             </div>
           {/if}
         {:else}
-          <div class="flex h-full items-center justify-center opacity-50">
+          <div class="flex h-full items-center justify-center text-neutral-400">
             {selectedModel ? "Start or select a submodel to edit its nodes" : "Choose a model"}
           </div>
         {/if}

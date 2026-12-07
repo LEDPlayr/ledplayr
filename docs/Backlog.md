@@ -20,8 +20,8 @@ already knows when a controller can't be reached, but only logs it.
 
 It leaves the app, unlike the rest of the menu, so show that with a small icon.
 
-## Point the preview camera at the show
+## Compress the house mesh
 
-The Test Display and sequence editor previews open pointing at a fixed spot, so most of the
-show can be out of view until a saved scene is restored. The Layout page already works out
-where to put the camera to fit everything in.
+The local one is 138 MB, so it takes a while to appear, especially from a Pi. Waiting for a
+newer scan of the house. Most of a scan's size is usually its textures, so try resizing
+those first.

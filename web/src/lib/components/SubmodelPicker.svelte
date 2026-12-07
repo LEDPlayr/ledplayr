@@ -1,21 +1,12 @@
 <script lang="ts">
-  import type { PerspectiveCamera } from "three";
   import type { DisplayNode } from "#lib/layout.js";
 
   import { T, useThrelte } from "@threlte/core";
-  import { OrbitControls } from "@threlte/extras";
   import { onMount } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
-  import {
-    BufferGeometry,
-    Color,
-    MOUSE,
-    Raycaster,
-    Points as ThreePoints,
-    Vector2,
-    Vector3,
-  } from "three";
-  import { OrbitControls as ThreeOrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+  import { BufferGeometry, Color } from "three";
+
+  import ShowScene from "#lib/components/ShowScene.svelte";
 
   /**
    * A 3D point-cloud selector, scoped to one model's own nodes, for building
@@ -46,14 +37,12 @@
     dragRect = $bindable(undefined),
   }: Props = $props();
 
-  let cam: PerspectiveCamera | undefined = $state();
-  let controls: ThreeOrbitControls | undefined = $state();
-  let pointsRef: ThreePoints | undefined = $state();
+  let scene: ReturnType<typeof ShowScene> | undefined = $state();
   const { canvas, invalidate } = useThrelte();
 
   let points: Float32Array = $derived(new Float32Array(nodes.flatMap((n) => [n.x, n.y, n.z])));
 
-  const UNSELECTED_COLOR = new Color(0.35, 0.35, 0.35);
+  const UNSELECTED_COLOR = new Color(0.5, 0.5, 0.5);
   const SELECTED_COLOR = new Color(0, 1, 0.6);
   const OTHER_COLOR = new Color(1, 0.55, 0);
 
@@ -77,14 +66,6 @@
   let dragStart: { x: number; y: number } | undefined = $state();
   let dragCurrent: { x: number; y: number } | undefined = $state();
   const DRAG_THRESHOLD_PX = 4;
-
-  function ndcFromEvent(e: PointerEvent): Vector2 {
-    const rect = canvas.getBoundingClientRect();
-    return new Vector2(
-      ((e.clientX - rect.left) / rect.width) * 2 - 1,
-      -((e.clientY - rect.top) / rect.height) * 2 + 1,
-    );
-  }
 
   function updateDragRect() {
     if (!dragStart || !dragCurrent) {
@@ -123,35 +104,16 @@
     const dx = Math.abs(end.x - start.x);
     const dy = Math.abs(end.y - start.y);
 
-    if (dx < DRAG_THRESHOLD_PX && dy < DRAG_THRESHOLD_PX) {
-      clickToggle(e);
-    } else {
+    // Shorter than this is a click, which `ShowScene` handles
+    if (dx >= DRAG_THRESHOLD_PX || dy >= DRAG_THRESHOLD_PX) {
       boxSelect(start, end);
     }
   }
 
-  // Single-point toggle: raycasts against the live Points object rather
-  // than recomputing projections by hand, so it stays exact even as the
-  // point size/threshold changes.
-  function clickToggle(e: PointerEvent) {
-    if (!cam || !pointsRef) return;
-
-    const raycaster = new Raycaster();
-    raycaster.params.Points = { threshold: 0.045 };
-    raycaster.setFromCamera(ndcFromEvent(e), cam);
-
-    const hit = raycaster.intersectObject(pointsRef)[0];
-    if (!hit || hit.index === undefined) return;
-
-    const node = nodes[hit.index]?.node;
-    if (node === undefined) return;
-
+  function toggle(node: DisplayNode | undefined) {
+    if (mode !== "select" || !node) return;
     const next = new SvelteSet(selected);
-    if (next.has(node)) {
-      next.delete(node);
-    } else {
-      next.add(node);
-    }
+    if (!next.delete(node.node)) next.add(node.node);
     selected = next;
     invalidate();
   }
@@ -160,23 +122,15 @@
   // whether some nodes in the rectangle were already selected; use
   // clickToggle or clearSelection to remove.
   function boxSelect(start: { x: number; y: number }, end: { x: number; y: number }) {
-    if (!cam) return;
-
-    const rect = canvas.getBoundingClientRect();
     const minX = Math.min(start.x, end.x);
     const maxX = Math.max(start.x, end.x);
     const minY = Math.min(start.y, end.y);
     const maxY = Math.max(start.y, end.y);
 
     const next = new SvelteSet(selected);
-    const v = new Vector3();
     for (const n of nodes) {
-      v.set(n.x, n.y, n.z).project(cam);
-      if (v.z > 1) continue; // behind the camera
-
-      const screenX = rect.left + ((v.x + 1) / 2) * rect.width;
-      const screenY = rect.top + ((1 - v.y) / 2) * rect.height;
-      if (screenX >= minX && screenX <= maxX && screenY >= minY && screenY <= maxY) {
+      const p = scene?.toScreen(n);
+      if (p && p.x >= minX && p.x <= maxX && p.y >= minY && p.y <= maxY) {
         next.add(n.node);
       }
     }
@@ -196,29 +150,22 @@
   });
 </script>
 
-<T.PerspectiveCamera makeDefault position={[1.5, 0.75, 1.5]} lookAt.y={0.075} bind:ref={cam}>
-  <OrbitControls
-    bind:ref={controls}
-    enabled={mode === "orbit"}
-    mouseButtons={{ LEFT: MOUSE.ROTATE, MIDDLE: MOUSE.PAN, RIGHT: MOUSE.DOLLY }} />
-</T.PerspectiveCamera>
-
-<T.AmbientLight intensity={5} />
-
-<T.Points bind:ref={pointsRef}>
-  <T.BufferGeometry>
-    <T.BufferAttribute
-      args={[points, 3]}
-      attach={({ parent, ref }) => {
-        (parent as BufferGeometry).setAttribute("position", ref);
-        return () => {};
-      }} />
-    <T.BufferAttribute
-      args={[flatColors, 3]}
-      attach={({ parent, ref }) => {
-        (parent as BufferGeometry).setAttribute("color", ref);
-        return () => {};
-      }} />
-  </T.BufferGeometry>
-  <T.PointsMaterial size={0.075} vertexColors />
-</T.Points>
+<ShowScene bind:this={scene} {nodes} orbit={mode === "orbit"} onPick={toggle}>
+  <T.Points>
+    <T.BufferGeometry>
+      <T.BufferAttribute
+        args={[points, 3]}
+        attach={({ parent, ref }) => {
+          (parent as BufferGeometry).setAttribute("position", ref);
+          return () => {};
+        }} />
+      <T.BufferAttribute
+        args={[flatColors, 3]}
+        attach={({ parent, ref }) => {
+          (parent as BufferGeometry).setAttribute("color", ref);
+          return () => {};
+        }} />
+    </T.BufferGeometry>
+    <T.PointsMaterial size={0.035} vertexColors toneMapped={false} />
+  </T.Points>
+</ShowScene>

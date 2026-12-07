@@ -15,7 +15,6 @@
   import { Canvas } from "@threlte/core";
   import { AnimationFrames } from "runed";
   import { onMount, untrack } from "svelte";
-  import * as THREE from "three";
 
   import { emptyAudioEnvelope, loadProjectAudioEnvelope } from "#lib/audioEnvelope.js";
   import { bakeProject } from "#lib/bake.js";
@@ -53,7 +52,6 @@
 
   let currentFrame = $state(0);
   let playing = $state(false);
-  let light = $state(5);
   let selectedSceneName = $state("");
   let sceneRef: ReturnType<typeof VirtualDisplay> | undefined = $state();
 
@@ -68,6 +66,16 @@
   // plain variable, not reactive state: it's read/written only from
   // `syncAudioToFrame` below, imperatively, never from a `$effect`.
   let loadedAudioClipId: string | undefined;
+
+  // Playback is retried on every frame, so only report a failure once. Pressing
+  // play again has another go.
+  let audioFailed = false;
+  function audioFailure(err: unknown) {
+    // Pausing before playback has got going isn't a failure
+    if (audioFailed || (err instanceof DOMException && err.name === "AbortError")) return;
+    audioFailed = true;
+    notify(`Audio playback failed: ${err}`, "error");
+  }
 
   /**
    * Imperatively brings audioEl in line with `frame`: switches clips (with
@@ -88,7 +96,7 @@
    * called from one place at a time.
    */
   function syncAudioToFrame(frame: number) {
-    if (!audioEl || !project) return;
+    if (!audioEl || !project || audioFailed) return;
 
     const clip = activeAudioClip(project, frame);
     if (!clip) {
@@ -127,9 +135,7 @@
             ? Math.min(targetTime, el.duration)
             : targetTime;
           if (playing) {
-            el.play().catch((err) => {
-              notify(`Audio playback failed: ${err}`, "error");
-            });
+            el.play().catch(audioFailure);
           }
         },
         { once: true },
@@ -150,9 +156,7 @@
     }
 
     if (playing && audioEl.paused) {
-      audioEl.play().catch((err) => {
-        notify(`Audio playback failed: ${err}`, "error");
-      });
+      audioEl.play().catch(audioFailure);
     } else if (!playing && !audioEl.paused) {
       audioEl.pause();
     }
@@ -218,6 +222,7 @@
 
   const togglePlaying = () => {
     playing = !playing;
+    audioFailed = false;
     if (playing) {
       animation.start();
       syncAudioToFrame(currentFrame);
@@ -551,9 +556,9 @@
           </select>
         </label>
       {/snippet}
-      <div class="bg-base-200 aspect-video rounded-lg border">
-        <Canvas toneMapping={THREE.NoToneMapping}>
-          <VirtualDisplay nodes={index.nodes} {colors} {light} {meshes} bind:this={sceneRef} />
+      <div class="aspect-video max-h-[65vh] w-full overflow-hidden rounded-lg bg-neutral-900">
+        <Canvas>
+          <VirtualDisplay {index} {colors} {meshes} bind:this={sceneRef} />
         </Canvas>
       </div>
     </Panel>

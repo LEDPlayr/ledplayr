@@ -51,6 +51,13 @@ export function indexLayout(layout: Layout): LayoutIndex {
   return { layout, nodes, models, groups: new Map(layout.groups.map((g) => [g.id, g])) };
 }
 
+export function modelOfNode(index: LayoutIndex, { node }: DisplayNode): Model | undefined {
+  for (const { model, start, nodes } of index.models.values()) {
+    if (node >= start && node < start + nodes.length) return model;
+  }
+  return undefined;
+}
+
 /** The indices within its model that a submodel covers, in data order. */
 export function submodelNodes(model: Model, submodel: Submodel): number[] {
   if ("nodes" in submodel) {

@@ -5,7 +5,6 @@
 
   import { Canvas } from "@threlte/core";
   import { onDestroy, onMount, untrack } from "svelte";
-  import * as THREE from "three";
 
   import { emptyAudioEnvelope, loadProjectAudioEnvelope } from "#lib/audioEnvelope.js";
   import { getProject, listMeshes, listScenes } from "#lib/client/index.js";
@@ -24,7 +23,6 @@
   const index = $derived(layout && indexLayout(layout));
   let meshes: Mesh[] = $state([]);
   let scenes: Scene[] = $state([]);
-  let light = $state(5);
   let selectedSceneName = $state("");
 
   let sceneRef: ReturnType<typeof VirtualDisplay> | undefined = $state();
@@ -134,7 +132,7 @@
   <title>LEDPlayr: Sequence Editor Popout - {projectName}</title>
 </svelte:head>
 
-<div class="relative h-screen w-screen">
+<div class="relative h-screen w-screen bg-neutral-900">
   <label class="select select-sm absolute top-2 left-2 z-10">
     <span class="label">Camera</span>
     <select bind:value={selectedSceneName}>
@@ -146,8 +144,8 @@
   </label>
 
   {#if project && index}
-    <Canvas toneMapping={THREE.NoToneMapping}>
-      <VirtualDisplay nodes={index.nodes} {colors} {light} {meshes} bind:this={sceneRef} />
+    <Canvas>
+      <VirtualDisplay {index} {colors} {meshes} bind:this={sceneRef} />
     </Canvas>
   {/if}
 </div>
