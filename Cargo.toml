@@ -36,7 +36,6 @@ debug = "none"
 [dependencies]
 anyhow = "1.0.105"
 axum = { version = "0.8.9", features = ["multipart"] }
-axum_typed_multipart = "0.17.0"
 bluer = { version = "0.17", features = ["bluetoothd"] }
 caps = "0.5.6"
 byteorder = "1.5.1"
@@ -50,10 +49,8 @@ diesel_migrations = { version = "2.4.0", features = ["sqlite"] }
 dotenvy = "0.15.7"
 futures-core = "0.3.34"
 futures-util = "0.3.34"
-humanize-duration = "0.0.7"
 image = "0.25.10"
 ledplayr-layout = { path = "crates/ledplayr-layout", features = ["openapi"] }
-local-ip-address = "0.6.15"
 mime_guess = "2.0.5"
 parking_lot = "0.13.0"
 rodio = "0.23.0"
@@ -62,7 +59,6 @@ rust-ini = "0.21.3"
 rustix = { version = "1.1.6", features = ["system"] }
 serde = "1.0.229"
 serde_json = "1.0.154"
-socket2 = "0.6.5"
 systemstat = "0.2.8"
 tempfile = "3.27.0"
 thiserror = "2.0.21"

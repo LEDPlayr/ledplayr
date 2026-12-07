@@ -2,13 +2,16 @@
 
 ![LEDPlayr Logo](web/static/logo.png)
 
-LEDPlayr is a lightweight player and scheduler for xLights FSEQ files
+LEDPlayr is a lightweight sequencer, player and scheduler for LED light shows
 
 ## What is supported?
-* xLights integration
-	* LEDPlayr will appear as a v6 FPP instance allowing model, outputs, and sequence uploads straight from xLights
-	* LEDPlayr supports the FPP discovery protocol so should be automatically found on your network
-* FSEQ files - this the rendered file from xLights
+* A built-in sequence editor
+	* 1D, 2D and 3D effects, including effects that react to audio
+	* Works on whole models, parts of models and groups of models
+* Moving an existing show over from xLights
+	* See [Moving from xLights](#moving-from-xlights)
+* Playing audio alongside sequences
+* Controllers that support DDP, such as WLED
 * Playlists with multiple sequences
 * Scheduling of sequences
 	* By date, day of the week, and time period
@@ -18,11 +21,9 @@ LEDPlayr is a lightweight player and scheduler for xLights FSEQ files
     * A combination of static and moving patterns can be used to test models
 
 ## What isn't supported?
-* Testing models
-* Essentially any form of error handling if you mess up your config
-	* This includes uploading a sequence with the wrong number of nodes
-* Playing of media
-	* Uploads from xLights will be accepted but there is no facility to play media
+* Creating models. For now, a layout has to come from xLights
+* Uploading directly from xLights. LEDPlayr used to appear as an FPP instance, but no longer does
+* Playing video
 
 ## But FPP exists!
 It does and it has a LOT more features. LEDPlayr was born out of my frustration downloading a near 800MB docker image onto a storage and memory constrained RaspberryPi 3B and also my desire to learn rust. Those may not be particularly good reasons but we are where we are and I learnt a lot along the way 😀 Hopefully someone else find use in my efforts.
@@ -32,20 +33,24 @@ Most of what I need is included. Below is a list of what I may include if I find
 
 * Docker images
 * Webcam streaming to the UI to make testing LED placement easier
-* Ability to view a sequence in the Web browser on the 3D Display
-	* I have no real need for this but it sounds fun and cool
+* Creating models from shapes and arranging them in 3D
+	* See [the plan](docs/Layout.md)
+* Importing straight from xLights
 
-## Unplanned Features
-* Built-in sequences and patterns
-	* I use xLights for sequencing or WLED does a decent job of timed pre-planned sequencing
-* Playing of media
+## Moving from xLights
+LEDPlayr has its own layout, rather than using the files xLights uploads to FPP. If you used an earlier version of LEDPlayr, convert your existing data with `ledplayr-import`. Stop LEDPlayr first.
 
-## Known Issues
-* Uploading via xLights can result in a sequence that has one less node than intended
-	* This only happens when uploading sequences at the same time as outputs
-	* It is advisable to untick all sequences and select "All" in the "UDP Out" column to upload outputs
-    * After initial output upload select "None" in the "UDP Out" column and tick sequences
-    * This issue is being actively investigated
+```bash
+cargo run --release -p ledplayr-import -- convert \
+    --database /usr/local/share/ledplayr/db.sqlite \
+    --storage /usr/local/share/ledplayr/storage \
+    --output /usr/local/share/ledplayr/converted \
+    --scale 0.15
+```
+
+This writes a converted copy and doesn't change the original. Check the summary, then point `database_url` and `storage` in your configuration at the copy.
+
+`--scale` is the size of one unit of the old 3D view in metres, which depends on how your layout was drawn. To work it out, divide the real size of one of your props by its size in the old view.
 
 ## How to run
 Create the required configuration files and directories. None of the directories have fixed values but below are recommended paths and a sample `systemd` unit file.
@@ -58,7 +63,6 @@ Download the pre-built binary from Github releases. Currently available builds f
 ```toml
 database_url = "/usr/local/share/ledplayr/db.sqlite" # Required
 storage = "/usr/local/share/ledplayr/storage" # Required
-multicast = true # Optional, defaults to true
 
 [scheduler]
 auto_start = true # Optional, defaults to true

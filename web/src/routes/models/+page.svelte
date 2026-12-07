@@ -1,30 +1,35 @@
 <script lang="ts">
-  import type { Model } from "#lib/client/index.js";
+  import type { Layout, Model } from "#lib/client/index.js";
 
   import { onMount } from "svelte";
 
-  import { listModels } from "#lib/client/index.js";
   import ModelGroupEditor from "#lib/components/ModelGroupEditor.svelte";
   import Panel from "#lib/components/Panel.svelte";
-  import { notify } from "#lib/utils.js";
+  import { loadLayout } from "#lib/layout.js";
 
-  let models: Model[] = [];
+  let layout: Layout | undefined = $state.raw();
 
   onMount(async () => {
-    await loadModels();
+    layout = await loadLayout();
   });
 
-  const loadModels = async () => {
-    const { data, error } = await listModels();
-    if (data) {
-      models = data;
-    } else {
-      models = [];
-    }
-    if (error) {
-      notify(`${error.error}`, "error");
-    }
-  };
+  /** Width, height and depth in metres, before the model is turned */
+  function size(model: Model): string {
+    if (model.nodes.length === 0) return "-";
+    return [0, 1, 2]
+      .map((axis) => {
+        const values = model.nodes.map((n) => n[axis]);
+        return (Math.max(...values) - Math.min(...values)).toFixed(2);
+      })
+      .join(" × ");
+  }
+
+  function wiredTo(layout: Layout, model: Model): string {
+    const names = layout.controllers
+      .filter((c) => c.wiring.some((w) => "model_id" in w && w.model_id === model.id))
+      .map((c) => c.name);
+    return names.join(", ") || "Not wired";
+  }
 </script>
 
 <svelte:head>
@@ -34,69 +39,50 @@
 <div class="flex flex-col gap-4 p-5">
   <h1 class="text-2xl">View Models</h1>
 
-  <Panel title="Models">
-    {#if models.length > 0}
-      <table class="table">
-        <thead class="hidden sm:table-header-group">
-          <tr>
-            <th>Name</th>
-            <th>Start Channel</th>
-            <th>End Channel</th>
-            <th>Node Count</th>
-            <th>Channels per Node</th>
-            <th>Channel Count</th>
-            <th>String Count</th>
-            <th>Strands per String</th>
-          </tr>
-        </thead>
-        <tbody class="grid grid-cols-1 gap-2 sm:table-row-group">
-          {#each models as row (row.Name)}
-            <tr
-              class="hover:bg-base-300 card mb-4 flex flex-col border sm:table-row sm:border-none">
-              <td class="flex flex-row sm:table-cell">
-                <span class="grow font-semibold sm:hidden">Name:</span>
-                {row.Name}
-              </td>
-              <td class="flex flex-row sm:table-cell">
-                <span class="grow font-semibold sm:hidden">Start Channel:</span>
-                {row.StartChannel}
-              </td>
-              <td class="flex flex-row sm:table-cell">
-                <span class="grow font-semibold sm:hidden">End Channel:</span>
-                {row.StartChannel + row.ChannelCount - 1}
-              </td>
-              <td class="flex flex-row sm:table-cell">
-                <span class="grow font-semibold sm:hidden">Node Count:</span>
-                {row.ChannelCount / row.ChannelCountPerNode}
-              </td>
-              <td class="flex flex-row sm:table-cell">
-                <span class="grow font-semibold sm:hidden">Channels per Node:</span>
-                {row.ChannelCountPerNode}
-              </td>
-              <td class="flex flex-row sm:table-cell">
-                <span class="grow font-semibold sm:hidden">Channel Count:</span>
-                {row.ChannelCount}
-              </td>
-              <td class="flex flex-row sm:table-cell">
-                <span class="grow font-semibold sm:hidden">String Node:</span>
-                {row.StringCount}
-              </td>
-              <td class="flex flex-row sm:table-cell">
-                <span class="grow font-semibold sm:hidden">Strands per String:</span>
-                {row.StrandsPerString}
-              </td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
-    {/if}
-  </Panel>
+  {#if layout}
+    <Panel title="Models">
+      {#if layout.models.length > 0}
+        <div class="overflow-x-auto">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Lights</th>
+                <th>Strands</th>
+                <th>Submodels</th>
+                <th>Size (m)</th>
+                <th>Controller</th>
+              </tr>
+            </thead>
+            <tbody>
+              {#each layout.models as model (model.id)}
+                <tr class="hover:bg-base-300">
+                  <td class="font-semibold">{model.name}</td>
+                  <td>{model.nodes.length}</td>
+                  <td>{model.strands.length}</td>
+                  <td>{model.submodels.length}</td>
+                  <td>{size(model)}</td>
+                  <td>{wiredTo(layout, model)}</td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
+      {:else}
+        <p class="text-gray-500">No models yet.</p>
+      {/if}
+    </Panel>
 
-  <Panel title="Model Groups">
-    <p class="mb-3 text-sm text-gray-500">
-      Group models together so the sequence editor can project one effect across all of them at
-      once.
-    </p>
-    <ModelGroupEditor {models} />
-  </Panel>
+    <Panel title="Model Groups">
+      <p class="mb-3 text-sm text-gray-500">
+        Group models together so the sequence editor can project one effect across all of them
+        at once.
+      </p>
+      <ModelGroupEditor
+        {layout}
+        onChange={(saved) => {
+          layout = saved;
+        }} />
+    </Panel>
+  {/if}
 </div>

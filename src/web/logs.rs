@@ -8,7 +8,7 @@ use axum::{
 };
 use parking_lot::Mutex;
 
-use crate::{models::Status, state::State, web::error::APIError};
+use crate::{models::Status, state::State, storage, web::error::APIError};
 
 /// Get log filenames
 #[utoipa::path(
@@ -91,6 +91,9 @@ pub async fn get_log(
 
     match &state.cfg.log {
         Some(log) => {
+            if let Err(e) = storage::check_filename(&name) {
+                return APIError::BadRequest(e.to_string()).into_response();
+            }
             let path = std::path::Path::new(&log.directory).join(name);
             match std::fs::OpenOptions::new().read(true).open(path) {
                 Ok(mut logfile) => {

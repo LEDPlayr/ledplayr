@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Model, ModelGroup, Submodel } from "#lib/client/index.js";
+  import type { Layout } from "#lib/client/index.js";
   import type {
     AudioClip,
     BlendMode,
@@ -17,6 +17,7 @@
 
   import { decodeAudio } from "#lib/audioDecode.js";
   import { totalFrames as computeTotalFrames, isEffect2D } from "#lib/sequenceProject.js";
+  import { newId } from "#lib/utils.js";
   import AudioWaveform from "./AudioWaveform.svelte";
 
   /**
@@ -28,9 +29,7 @@
    */
   interface Props {
     project: SequenceProject;
-    models: Model[];
-    groups: ModelGroup[];
-    submodels: Submodel[];
+    layout: Layout;
     mediaFiles: string[];
     currentFrame: number;
     onSeek: (frame: number) => void;
@@ -41,9 +40,7 @@
   }
   let {
     project = $bindable(),
-    models,
-    groups,
-    submodels,
+    layout,
     mediaFiles,
     currentFrame,
     onSeek,
@@ -68,17 +65,22 @@
    * row - the full editable form lives in that row's gear-icon popover. */
   function layerSummary(layer: Layer): string {
     const t = layer.target;
-    if (t.type === "model") return t.name || "(choose a model)";
-    if (t.type === "group") return `${t.name || "(choose a group)"} (group)`;
-    return `${t.model || "(choose a model)"} / ${t.submodel || "(choose a submodel)"}`;
+    if (t.type === "group") {
+      const group = layout.groups.find((g) => g.id === t.group_id);
+      return `${group?.name ?? "(choose a group)"} (group)`;
+    }
+    const model = layout.models.find((m) => m.id === t.model_id);
+    const name = model?.name ?? "(choose a model)";
+    if (t.type === "model") return name;
+    const submodel = model?.submodels.find((s) => s.id === t.submodel_id);
+    return `${name} / ${submodel?.name ?? "(choose a submodel)"}`;
   }
 
   function addLayer() {
-    const target: LayerTarget =
-      models.length > 0 ? { type: "model", name: models[0].Name } : { type: "model", name: "" };
+    const target: LayerTarget = { type: "model", model_id: layout.models[0]?.id ?? "" };
     project.layers = [
       ...project.layers,
-      { id: crypto.randomUUID(), target, blend_mode: "normal", opacity: 100, clips: [] },
+      { id: newId(), target, blend_mode: "normal", opacity: 100, clips: [] },
     ];
   }
 
@@ -96,27 +98,29 @@
 
   function setTargetType(layer: Layer, type: LayerTarget["type"]) {
     if (type === "model") {
-      layer.target = { type: "model", name: models[0]?.Name ?? "" };
+      layer.target = { type: "model", model_id: layout.models[0]?.id ?? "" };
     } else if (type === "group") {
-      layer.target = { type: "group", name: groups[0]?.name ?? "" };
+      layer.target = { type: "group", group_id: layout.groups[0]?.id ?? "" };
     } else {
-      const first = submodels[0];
+      const model = modelsWithSubmodels[0];
       layer.target = {
         type: "submodel",
-        model: first?.model ?? "",
-        submodel: first?.name ?? "",
+        model_id: model?.id ?? "",
+        submodel_id: model?.submodels[0]?.id ?? "",
       };
     }
   }
 
-  function submodelsForModel(modelName: string): Submodel[] {
-    return submodels.filter((s) => s.model === modelName);
+  const modelsWithSubmodels = $derived(layout.models.filter((m) => m.submodels.length > 0));
+
+  function submodelsOf(modelId: string) {
+    return layout.models.find((m) => m.id === modelId)?.submodels ?? [];
   }
 
-  function setSubmodelModel(layer: Layer, modelName: string) {
+  function setSubmodelModel(layer: Layer, modelId: string) {
     if (layer.target.type !== "submodel") return;
-    layer.target.model = modelName;
-    layer.target.submodel = submodelsForModel(modelName)[0]?.name ?? "";
+    layer.target.model_id = modelId;
+    layer.target.submodel_id = submodelsOf(modelId)[0]?.id ?? "";
   }
 
   const SNAP_FRAMES = 5;
@@ -408,7 +412,7 @@
     project.audio_clips = [
       ...project.audio_clips,
       {
-        id: crypto.randomUUID(),
+        id: newId(),
         file,
         start_frame: lastEnd,
         length_frames: lengthFrames,
@@ -541,15 +545,15 @@
           </select>
 
           {#if layer.target.type === "model"}
-            <select class="select select-sm" bind:value={layer.target.name}>
-              {#each models as m (m.Name)}
-                <option value={m.Name}>{m.Name}</option>
+            <select class="select select-sm" bind:value={layer.target.model_id}>
+              {#each layout.models as m (m.id)}
+                <option value={m.id}>{m.name}</option>
               {/each}
             </select>
           {:else if layer.target.type === "group"}
-            <select class="select select-sm" bind:value={layer.target.name}>
-              {#each groups as g (g.name)}
-                <option value={g.name}>{g.name}</option>
+            <select class="select select-sm" bind:value={layer.target.group_id}>
+              {#each layout.groups as g (g.id)}
+                <option value={g.id}>{g.name}</option>
               {/each}
             </select>
           {:else}
@@ -557,18 +561,18 @@
               <span class="text-xs opacity-70">Model</span>
               <select
                 class="select select-sm"
-                value={layer.target.model}
+                value={layer.target.model_id}
                 onchange={(e) => setSubmodelModel(layer, e.currentTarget.value)}>
-                {#each models as m (m.Name)}
-                  <option value={m.Name}>{m.Name}</option>
+                {#each modelsWithSubmodels as m (m.id)}
+                  <option value={m.id}>{m.name}</option>
                 {/each}
               </select>
             </label>
             <label class="flex flex-col gap-1">
               <span class="text-xs opacity-70">Submodel</span>
-              <select class="select select-sm" bind:value={layer.target.submodel}>
-                {#each submodelsForModel(layer.target.model) as s (s.name)}
-                  <option value={s.name}>{s.name}</option>
+              <select class="select select-sm" bind:value={layer.target.submodel_id}>
+                {#each submodelsOf(layer.target.model_id) as s (s.id)}
+                  <option value={s.id}>{s.name}</option>
                 {/each}
               </select>
             </label>

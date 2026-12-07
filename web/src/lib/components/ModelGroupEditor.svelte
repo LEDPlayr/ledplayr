@@ -1,88 +1,47 @@
 <script lang="ts">
-  import type { GroupMember, Model, ModelGroup, Submodel } from "#lib/client/index.js";
+  import type { Group, GroupMember, Layout } from "#lib/client/index.js";
 
   import PhArrowDown from "~icons/ph/arrow-down";
   import PhArrowUp from "~icons/ph/arrow-up";
   import PhNotePencilDuotone from "~icons/ph/note-pencil-duotone";
   import PhPlusDuotone from "~icons/ph/plus-duotone";
 
-  import { onMount } from "svelte";
-
-  import {
-    delModelGroup,
-    listModelGroups,
-    listSubmodels,
-    saveModelGroup,
-  } from "#lib/client/index.js";
   import Delete from "#lib/components/Delete.svelte";
-  import { notify } from "#lib/utils.js";
+  import { memberName, updateLayout } from "#lib/layout.js";
+  import { newId } from "#lib/utils.js";
 
   interface Props {
-    models: Model[];
-    /** Called after any create/edit/delete, so a caller with its own group
-     * dropdown (e.g. the sequence editor) can refresh its list. */
-    onGroupsChanged?: () => void;
+    layout: Layout;
+    /** Called with the new layout after any create, edit or delete */
+    onChange: (layout: Layout) => void;
   }
-  const { models, onGroupsChanged }: Props = $props();
-
-  let groups: ModelGroup[] = $state([]);
-  let submodels: Submodel[] = $state([]);
-
-  onMount(async () => {
-    await Promise.all([loadGroups(), loadSubmodels()]);
-  });
-
-  async function loadGroups() {
-    const { data, error } = await listModelGroups();
-    groups = data ?? [];
-    if (error) {
-      notify(`${error.error}`, "error");
-    }
-  }
-
-  async function loadSubmodels() {
-    const { data, error } = await listSubmodels();
-    submodels = data ?? [];
-    if (error) {
-      notify(`${error.error}`, "error");
-    }
-  }
-
-  async function notifyChanged() {
-    await loadGroups();
-    onGroupsChanged?.();
-  }
-
-  function memberLabel(member: GroupMember): string {
-    return member.kind === "model" ? member.name : `${member.model} / ${member.submodel}`;
-  }
+  const { layout, onChange }: Props = $props();
 
   function memberKey(member: GroupMember): string {
     return member.kind === "model"
-      ? `model:${member.name}`
-      : `submodel:${member.model}/${member.submodel}`;
+      ? member.model_id
+      : `${member.model_id}/${member.submodel_id}`;
   }
 
   function membersEqual(a: GroupMember, b: GroupMember): boolean {
     return memberKey(a) === memberKey(b);
   }
 
-  // --- shared create/edit form: `editingName` is undefined while
-  // creating a new group, or the original name of the group being
-  // edited. Both cases share one member-list editing surface instead of
-  // "new group draft" and "existing group" each keeping their own. ---
+  // One form for both creating and editing. `editingId` is undefined while
+  // creating a new group.
   let formOpen = $state(false);
-  let editingName: string | undefined = $state(undefined);
+  let editingId: string | undefined = $state(undefined);
   let draftName = $state("");
   let draftMembers: GroupMember[] = $state([]);
   let addKind: "model" | "submodel" = $state("model");
-  let addModelName = $state("");
-  let addSubmodelModel = $state("");
-  let addSubmodelName = $state("");
+  let addModelId = $state("");
+  let addSubmodelId = $state("");
 
-  const submodelsForAddModel = $derived(submodels.filter((s) => s.model === addSubmodelModel));
+  const addSubmodels = $derived(
+    layout.models.find((m) => m.id === addModelId)?.submodels ?? [],
+  );
 
-  function memberChips(group: ModelGroup, max = 2): { shown: GroupMember[]; extra: number } {
+  function memberChips(group: Group, max = 2): { shown: GroupMember[]; extra: number } {
     return {
       shown: group.members.slice(0, max),
       extra: Math.max(0, group.members.length - max),
@@ -90,18 +49,15 @@
   }
 
   function pendingMember(): GroupMember | undefined {
-    if (addKind === "model") {
-      return addModelName ? { kind: "model", name: addModelName } : undefined;
-    }
-    return addSubmodelModel && addSubmodelName
-      ? { kind: "submodel", model: addSubmodelModel, submodel: addSubmodelName }
-      : undefined;
+    if (!addModelId) return undefined;
+    if (addKind === "model") return { kind: "model", model_id: addModelId };
+    if (!addSubmodelId) return undefined;
+    return { kind: "submodel", model_id: addModelId, submodel_id: addSubmodelId };
   }
 
   function resetAddFields() {
-    addModelName = "";
-    addSubmodelModel = "";
-    addSubmodelName = "";
+    addModelId = "";
+    addSubmodelId = "";
   }
 
   function addToDraft() {
@@ -123,55 +79,49 @@
     draftMembers = copy;
   }
 
-  function startNew() {
+  function openForm(group?: Group) {
     formOpen = true;
-    editingName = undefined;
-    draftName = "";
-    draftMembers = [];
-    addKind = "model";
-    resetAddFields();
-  }
-
-  function startEdit(group: ModelGroup) {
-    formOpen = true;
-    editingName = group.name;
-    draftName = group.name;
-    draftMembers = [...group.members];
+    editingId = group?.id;
+    draftName = group?.name ?? "";
+    draftMembers = group ? [...group.members] : [];
     addKind = "model";
     resetAddFields();
   }
 
   function cancelForm() {
     formOpen = false;
-    editingName = undefined;
+    editingId = undefined;
     draftName = "";
     draftMembers = [];
   }
 
   async function saveForm() {
-    const name = editingName ?? draftName.trim();
+    const name = draftName.trim();
     if (!name || draftMembers.length === 0) return;
 
-    const { error } = await saveModelGroup({
-      path: { name },
-      body: { name, members: draftMembers },
+    const group = {
+      id: editingId ?? newId(),
+      name,
+      members: $state.snapshot(draftMembers),
+    };
+    const saved = await updateLayout(layout, (draft) => {
+      const existing = draft.groups.findIndex((g) => g.id === group.id);
+      if (existing >= 0) draft.groups[existing] = group;
+      else draft.groups.push(group);
     });
-
-    if (error) {
-      notify(`${error.error}`, "error");
-    } else {
+    if (saved) {
       cancelForm();
-      await notifyChanged();
+      onChange(saved);
     }
   }
 
-  async function deleteGroup(name: string) {
-    const { error } = await delModelGroup({ path: { name } });
-    if (error) {
-      notify(`${error.error}`, "error");
-    } else {
-      if (editingName === name) cancelForm();
-      await notifyChanged();
+  async function deleteGroup(id: string) {
+    const saved = await updateLayout(layout, (draft) => {
+      draft.groups = draft.groups.filter((g) => g.id !== id);
+    });
+    if (saved) {
+      if (editingId === id) cancelForm();
+      onChange(saved);
     }
   }
 </script>
@@ -179,13 +129,13 @@
 <div class="flex flex-col gap-3">
   <div class="flex items-center justify-between">
     <h3 class="text-lg">Groups</h3>
-    <button class="btn btn-primary btn-sm" onclick={startNew}>
+    <button class="btn btn-primary btn-sm" onclick={() => openForm()}>
       <PhPlusDuotone />
       New Group
     </button>
   </div>
 
-  {#if groups.length > 0}
+  {#if layout.groups.length > 0}
     <div class="overflow-x-auto">
       <table class="table">
         <thead>
@@ -196,9 +146,9 @@
           </tr>
         </thead>
         <tbody>
-          {#each groups as group (group.name)}
+          {#each layout.groups as group (group.id)}
             {@const chips = memberChips(group)}
-            <tr class={editingName === group.name && formOpen ? "bg-primary/10" : ""}>
+            <tr class={editingId === group.id && formOpen ? "bg-primary/10" : ""}>
               <td class="font-semibold">{group.name}</td>
               <td>
                 <div class="flex flex-wrap items-center gap-1">
@@ -207,7 +157,7 @@
                       class="badge badge-sm {member.kind === 'model'
                         ? 'badge-info'
                         : 'badge-secondary'}">
-                      {memberLabel(member)}
+                      {memberName(layout, member)}
                     </span>
                   {/each}
                   {#if chips.extra > 0}
@@ -220,14 +170,14 @@
                   <button
                     class="btn btn-ghost btn-xs"
                     aria-label={`Edit ${group.name}`}
-                    onclick={() => startEdit(group)}>
+                    onclick={() => openForm(group)}>
                     <PhNotePencilDuotone />
                   </button>
                   <Delete
                     showText={false}
                     class="btn-xs"
                     aria-label={`Delete ${group.name}`}
-                    callback={() => deleteGroup(group.name)} />
+                    callback={() => deleteGroup(group.id)} />
                 </div>
               </td>
             </tr>
@@ -243,17 +193,15 @@
     <div class="border-primary bg-primary/5 flex flex-col gap-3 rounded-lg border p-3">
       <div class="flex items-center justify-between">
         <span class="font-semibold">
-          {editingName ? `Editing "${editingName}"` : "New Group"}
+          {editingId ? "Edit Group" : "New Group"}
         </span>
         <button class="btn btn-ghost btn-xs" onclick={cancelForm}>Cancel</button>
       </div>
 
-      {#if !editingName}
-        <label class="input input-sm w-full max-w-xl">
-          <span class="label">Name</span>
-          <input type="text" bind:value={draftName} placeholder="Christmas Trees" />
-        </label>
-      {/if}
+      <label class="input input-sm w-full max-w-xl">
+        <span class="label">Name</span>
+        <input type="text" bind:value={draftName} placeholder="Christmas Trees" />
+      </label>
 
       <div class="join w-full max-w-xl">
         <label class="select select-sm join-item">
@@ -264,36 +212,27 @@
           </select>
         </label>
 
-        {#if addKind === "model"}
-          <label class="select select-sm join-item grow">
-            <span class="label">Model</span>
-            <select bind:value={addModelName}>
-              <option value="">Choose a model</option>
-              {#each models as model (model.Name)}
-                <option value={model.Name}>{model.Name}</option>
-              {/each}
-            </select>
-          </label>
-        {:else}
-          <label class="select select-sm join-item">
-            <span class="label">Model</span>
-            <select
-              bind:value={addSubmodelModel}
-              onchange={() => {
-                addSubmodelName = "";
-              }}>
-              <option value="">Choose a model</option>
-              {#each models as model (model.Name)}
-                <option value={model.Name}>{model.Name}</option>
-              {/each}
-            </select>
-          </label>
+        <label class="select select-sm join-item grow">
+          <span class="label">Model</span>
+          <select
+            bind:value={addModelId}
+            onchange={() => {
+              addSubmodelId = "";
+            }}>
+            <option value="">Choose a model</option>
+            {#each layout.models as model (model.id)}
+              <option value={model.id}>{model.name}</option>
+            {/each}
+          </select>
+        </label>
+
+        {#if addKind === "submodel"}
           <label class="select select-sm join-item grow">
             <span class="label">Submodel</span>
-            <select bind:value={addSubmodelName} disabled={!addSubmodelModel}>
+            <select bind:value={addSubmodelId} disabled={!addModelId}>
               <option value="">Choose a submodel</option>
-              {#each submodelsForAddModel as s (s.name)}
-                <option value={s.name}>{s.name}</option>
+              {#each addSubmodels as s (s.id)}
+                <option value={s.id}>{s.name}</option>
               {/each}
             </select>
           </label>
@@ -310,7 +249,7 @@
           {#each draftMembers as member, index (memberKey(member))}
             <li>
               <div class="flex items-center justify-between gap-2">
-                <span>{index + 1}. {memberLabel(member)}</span>
+                <span>{index + 1}. {memberName(layout, member)}</span>
                 <div class="flex items-center gap-1">
                   <button
                     class="btn btn-ghost btn-xs"
@@ -341,9 +280,9 @@
 
       <button
         class="btn btn-primary btn-sm w-fit"
-        disabled={(!editingName && !draftName.trim()) || draftMembers.length === 0}
+        disabled={!draftName.trim() || draftMembers.length === 0}
         onclick={saveForm}>
-        {editingName ? "Save Changes" : "Create Group"}
+        {editingId ? "Save Changes" : "Create Group"}
       </button>
     </div>
   {/if}

@@ -1,68 +1,65 @@
 use std::collections::HashMap;
 
-use anyhow::Result;
+use anyhow::{bail, Result};
 use byteorder::{BigEndian, LittleEndian, WriteBytesExt};
 
 use crate::fseq::parser::CompressionType;
 
-/// Write a single-channel-data-block, zstd-compressed, v2 fseq file to a byte
-/// buffer. The byte layout produced here is the exact inverse of what
-/// `fseq::parser::parse`/`get_frame` read back - see that module for the
-/// authoritative spec this must round-trip through.
+/// Most players expect the number of blocks to fit in a byte
+const MAX_BLOCKS: usize = 255;
+/// Short blocks compress poorly
+const MIN_FRAMES_PER_BLOCK: usize = 10;
+
+/// Write a zstd-compressed v2 FSEQ file to a buffer
 ///
-/// `frame_data` must be exactly `frame_count * channel_count` bytes: every
-/// frame's channel bytes concatenated in order.
+/// `frame_data` is every frame's channels, one frame after another, so its
+/// length must be a multiple of `channel_count`.
 pub fn write(
     channel_count: u32,
-    frame_count: u32,
     step_time_ms: u8,
     variables: &HashMap<String, String>,
     frame_data: &[u8],
 ) -> Result<Vec<u8>> {
-    // Variable header block: each entry is `size(u16 LE) | code(2 bytes) |
-    // data | 0x00`, where `size` includes its own 4-byte header plus the
-    // trailing null the parser strips off.
-    let mut variable_bytes = Vec::new();
-    for (code, data) in variables.iter() {
-        let code_src = code.as_bytes();
-        let code_bytes = [
-            *code_src.first().unwrap_or(&0),
-            *code_src.get(1).unwrap_or(&0),
-        ];
+    let channels = channel_count as usize;
+    if channels == 0 || frame_data.is_empty() || !frame_data.len().is_multiple_of(channels) {
+        bail!("The frames don't have {channel_count} channels");
+    }
+    let frame_count = frame_data.len() / channels;
 
-        let data_bytes = data.as_bytes();
-        let size: u16 = 4 + data_bytes.len() as u16 + 1;
-        variable_bytes.write_u16::<LittleEndian>(size)?;
-        variable_bytes.extend_from_slice(&code_bytes);
-        variable_bytes.extend_from_slice(data_bytes);
-        variable_bytes.push(0u8);
+    // Each variable is `size(u16 LE) | code(2 bytes) | data | 0x00`, where
+    // `size` includes its own 4-byte header and the trailing null
+    let mut variable_bytes = Vec::new();
+    for (code, data) in variables {
+        let mut code_bytes = code.bytes().chain([0, 0]);
+        variable_bytes.write_u16::<LittleEndian>((4 + data.len() + 1).try_into()?)?;
+        variable_bytes.extend(code_bytes.by_ref().take(2));
+        variable_bytes.extend(data.as_bytes());
+        variable_bytes.push(0);
     }
 
-    // Single compression block covering every frame.
-    let compressed = zstd::encode_all(frame_data, 0)?;
+    // The player holds a whole block in memory, so don't make one big one
+    let frames_per_block = frame_count.div_ceil(MAX_BLOCKS).max(MIN_FRAMES_PER_BLOCK);
+    let blocks = frame_data
+        .chunks(frames_per_block * channels)
+        .map(|block| zstd::encode_all(block, 0))
+        .collect::<std::io::Result<Vec<_>>>()?;
 
-    // 32-byte fixed header + one 8-byte compressed-block-table entry.
-    let variable_data_offset: u16 = 40;
-    let channel_data_offset: u16 = variable_data_offset + variable_bytes.len() as u16;
+    let variable_data_offset = 32 + 8 * blocks.len();
+    let channel_data_offset = variable_data_offset + variable_bytes.len();
 
     let mut out = Vec::new();
-
     out.write_u32::<BigEndian>(0x50534551)?; // magic "PSEQ"
-    out.write_u16::<LittleEndian>(channel_data_offset)?;
+    out.write_u16::<LittleEndian>(channel_data_offset.try_into()?)?;
     out.write_u8(0)?; // minor_version
     out.write_u8(2)?; // major_version
-    out.write_u16::<LittleEndian>(variable_data_offset)?;
+    out.write_u16::<LittleEndian>(variable_data_offset.try_into()?)?;
     out.write_u32::<LittleEndian>(channel_count)?;
-    out.write_u32::<LittleEndian>(frame_count)?;
+    out.write_u32::<LittleEndian>(frame_count.try_into()?)?;
     out.write_u8(step_time_ms)?;
     out.write_u8(0)?; // flags
-
-    // High nibble = top bits of the 12-bit compression_block_count (0, since
-    // our count of 1 fits entirely in the low byte below); low nibble =
-    // compression type.
-    out.write_u8(u8::from(CompressionType::Zstd))?;
-    out.write_u8(1)?; // compression_block_count (low byte) = 1 block
-    out.write_u8(0)?; // sparse_range_count = 0
+    out.write_u8(u8::from(CompressionType::Zstd))?; // and the block count's top 4 bits
+    out.write_u8(blocks.len().try_into()?)?;
+    out.write_u8(0)?; // sparse_range_count
     out.write_u8(0)?; // reserved
 
     let uuid = std::time::SystemTime::now()
@@ -71,16 +68,16 @@ pub fn write(
         .as_nanos() as u64;
     out.write_u64::<LittleEndian>(uuid)?;
 
-    // Compressed-block table: one entry, first_frame_number=0.
-    out.write_u32::<LittleEndian>(0)?;
-    out.write_u32::<LittleEndian>(compressed.len() as u32)?;
+    for (i, block) in blocks.iter().enumerate() {
+        out.write_u32::<LittleEndian>((i * frames_per_block).try_into()?)?;
+        out.write_u32::<LittleEndian>(block.len().try_into()?)?;
+    }
 
-    // No sparse ranges.
-
-    out.extend_from_slice(&variable_bytes);
-    debug_assert_eq!(out.len(), channel_data_offset as usize);
-
-    out.extend_from_slice(&compressed);
+    out.extend(variable_bytes);
+    debug_assert_eq!(out.len(), channel_data_offset);
+    for block in blocks {
+        out.extend(block);
+    }
 
     Ok(out)
 }
@@ -96,8 +93,14 @@ mod tests {
 
     #[test]
     fn round_trips_through_the_parser() {
+        // Within one block, across a few, and more than 10 frames in each
+        for frame_count in [1, 10, 11, 95, 3000] {
+            round_trip(frame_count);
+        }
+    }
+
+    fn round_trip(frame_count: u32) {
         let channel_count: u32 = 6;
-        let frame_count: u32 = 10;
         let step_time_ms: u8 = 25;
 
         let mut frame_data = Vec::new();
@@ -110,20 +113,13 @@ mod tests {
         let mut variables = HashMap::new();
         variables.insert("sp".to_string(), "test".to_string());
 
-        let bytes = write(
-            channel_count,
-            frame_count,
-            step_time_ms,
-            &variables,
-            &frame_data,
-        )
-        .expect("write should succeed");
+        let bytes = write(channel_count, step_time_ms, &variables, &frame_data)
+            .expect("write should succeed");
 
         let mut tmp = NamedTempFile::new().expect("Couldn't create tempfile");
         tmp.write_all(&bytes).expect("Couldn't write tempfile");
 
-        let mut parsed =
-            parser::parse(tmp.path().to_str().expect("path")).expect("parse should succeed");
+        let mut parsed = parser::parse(tmp.path()).expect("parse should succeed");
 
         assert_eq!(parsed.channel_count, channel_count);
         assert_eq!(parsed.frame_count, frame_count);

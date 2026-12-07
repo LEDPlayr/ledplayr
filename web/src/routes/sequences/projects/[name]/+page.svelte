@@ -1,8 +1,7 @@
 <script lang="ts">
   import type { AudioEnvelope } from "#lib/audioEnvelope.js";
-  import type { Mesh, Model, ModelGroup, Scene, Submodel } from "#lib/client/index.js";
+  import type { Layout, Mesh, Scene } from "#lib/client/index.js";
   import type { ClipModalTarget } from "#lib/components/sequence/ClipModal.svelte";
-  import type { DisplayNode } from "#lib/displayMap.js";
   import type { Clip, ClipEffect, SequenceProject } from "#lib/sequenceProject.js";
 
   import PhArrowLeft from "~icons/ph/arrow-left";
@@ -21,14 +20,10 @@
   import { emptyAudioEnvelope, loadProjectAudioEnvelope } from "#lib/audioEnvelope.js";
   import { bakeProject } from "#lib/bake.js";
   import {
-    getDisplay,
     getProject,
     listMedia,
     listMeshes,
-    listModelGroups,
-    listModels,
     listScenes,
-    listSubmodels,
     saveProject,
   } from "#lib/client/index.js";
   import ModelGroupEditor from "#lib/components/ModelGroupEditor.svelte";
@@ -36,11 +31,11 @@
   import ClipModal from "#lib/components/sequence/ClipModal.svelte";
   import Timeline from "#lib/components/sequence/Timeline.svelte";
   import VirtualDisplay from "#lib/components/VirtualDisplay.svelte";
-  import { parseDisplayMap } from "#lib/displayMap.js";
+  import { indexLayout, loadLayout } from "#lib/layout.js";
   import { composite } from "#lib/sequenceCompositor.js";
   import { activeAudioClip, normalizeProject, totalFrames } from "#lib/sequenceProject.js";
   import { createPreviewChannel, patterns } from "#lib/stores.js";
-  import { notify } from "#lib/utils.js";
+  import { newId, notify } from "#lib/utils.js";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
@@ -50,12 +45,10 @@
   const channel = createPreviewChannel(page.params.name ?? "");
 
   let project: SequenceProject | undefined = $state();
-  let models: Model[] = $state([]);
-  let groups: ModelGroup[] = $state([]);
-  let submodels: Submodel[] = $state([]);
+  let layout: Layout | undefined = $state.raw();
+  const index = $derived(layout && indexLayout(layout));
   let meshes: Mesh[] = $state([]);
   let scenes: Scene[] = $state([]);
-  let displayNodes: DisplayNode[] = $state([]);
   let mediaFiles: string[] = $state([]);
 
   let currentFrame = $state(0);
@@ -305,12 +298,11 @@
   onMount(async () => {
     await Promise.all([
       loadProject(),
-      loadModels(),
-      loadGroups(),
-      loadSubmodels(),
+      loadLayout().then((l) => {
+        layout = l;
+      }),
       loadMeshes(),
       loadScenes(),
-      loadDisplay(),
       loadMedia(),
     ]);
   });
@@ -323,36 +315,6 @@
       // the channel's default {playing: false, frame: 0} until this
       // window's transport state next changes.
       syncPopout();
-    }
-    if (error) {
-      notify(`${error.error}`, "error");
-    }
-  };
-
-  const loadModels = async () => {
-    const { data, error } = await listModels();
-    if (data) {
-      models = data;
-    }
-    if (error) {
-      notify(`${error.error}`, "error");
-    }
-  };
-
-  const loadGroups = async () => {
-    const { data, error } = await listModelGroups();
-    if (data) {
-      groups = data;
-    }
-    if (error) {
-      notify(`${error.error}`, "error");
-    }
-  };
-
-  const loadSubmodels = async () => {
-    const { data, error } = await listSubmodels();
-    if (data) {
-      submodels = data;
     }
     if (error) {
       notify(`${error.error}`, "error");
@@ -417,20 +379,11 @@
   let baking = $state(false);
 
   const bake = async () => {
-    if (!project) return;
+    if (!project || !index) return;
 
     baking = true;
     const filename = `${project.name}.fseq`;
-    const { error } = await bakeProject(
-      project,
-      models,
-      displayNodes,
-      scenesByName,
-      $patterns,
-      groups,
-      submodels,
-      filename,
-    );
+    const { error } = await bakeProject(project, index, scenesByName, $patterns, filename);
     baking = false;
 
     if (error) {
@@ -475,7 +428,7 @@
         Object.assign(existing, clipData);
       }
     } else {
-      layer.clips.push({ id: crypto.randomUUID(), ...clipData });
+      layer.clips.push({ id: newId(), ...clipData });
     }
 
     clipModalTarget = undefined;
@@ -493,29 +446,9 @@
     clipModalTarget = undefined;
   }
 
-  const loadDisplay = async () => {
-    const { data, error } = await getDisplay();
-    if (data) {
-      displayNodes = parseDisplayMap(data as string);
-    }
-    if (error) {
-      notify(`${error.error}`, "error");
-    }
-  };
-
   let colors = $derived(
-    project
-      ? composite(
-          project,
-          models,
-          displayNodes,
-          scenesByName,
-          $patterns,
-          groups,
-          submodels,
-          currentFrame,
-          audioEnvelope,
-        )
+    project && index
+      ? composite(project, index, scenesByName, $patterns, currentFrame, audioEnvelope)
       : [],
   );
 </script>
@@ -540,7 +473,7 @@
     <div class="flex flex-wrap items-center justify-between gap-2">
       <h1 class="text-2xl">{projectName}</h1>
 
-      {#if project}
+      {#if project && index}
         <div class="flex flex-wrap items-center gap-2">
           <button class="btn btn-primary btn-sm" disabled={saving} onclick={save}>
             <PhFloppyDiskDuotone />
@@ -567,13 +500,11 @@
     </div>
   </div>
 
-  {#if project}
+  {#if project && index}
     <ClipModal
       target={clipModalTarget}
       layer={clipModalLayer}
-      {models}
-      {groups}
-      {submodels}
+      {index}
       {scenes}
       {currentFrame}
       onSave={saveClip}
@@ -585,7 +516,11 @@
     <dialog bind:this={groupModalEl} class="modal">
       <div class="modal-box max-w-2xl">
         <h3 class="text-lg font-bold">Model Groups</h3>
-        <ModelGroupEditor {models} onGroupsChanged={loadGroups} />
+        <ModelGroupEditor
+          layout={index.layout}
+          onChange={(saved) => {
+            layout = saved;
+          }} />
         <div class="modal-action">
           <button
             type="button"
@@ -618,7 +553,7 @@
       {/snippet}
       <div class="bg-base-200 aspect-video rounded-lg border">
         <Canvas toneMapping={THREE.NoToneMapping}>
-          <VirtualDisplay {colors} {light} {meshes} bind:this={sceneRef} />
+          <VirtualDisplay nodes={index.nodes} {colors} {light} {meshes} bind:this={sceneRef} />
         </Canvas>
       </div>
     </Panel>
@@ -665,9 +600,7 @@
     <Panel title="Timeline">
       <Timeline
         bind:project
-        {models}
-        {groups}
-        {submodels}
+        layout={index.layout}
         {mediaFiles}
         {currentFrame}
         {pxPerFrame}

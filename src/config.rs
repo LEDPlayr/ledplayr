@@ -36,10 +36,7 @@ impl LogPeriod {
 #[derive(Debug, Deserialize)]
 pub struct Config {
     pub database_url: String,
-    pub multicast: Option<bool>,
     pub storage: String,
-    #[serde(default = "default_uuid")]
-    pub uuid: String,
 
     pub web: Option<WebConfig>,
     pub log: Option<LogConfig>,
@@ -47,10 +44,6 @@ pub struct Config {
     pub buttons: Option<Vec<ButtonConfig>>,
     pub bluetooth: Option<BluetoothConfig>,
     pub audio: Option<AudioConfig>,
-}
-
-fn default_uuid() -> String {
-    "8891cdc5-6565-4218-b583-da11a8fc85b6".into()
 }
 
 #[derive(Debug, Deserialize)]

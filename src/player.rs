@@ -340,12 +340,11 @@ impl LoadedSequence {
         let mut state = state.lock();
         let name = &sequence.name;
 
-        let fseq = storage::read_sequence_meta(&state.cfg, name)
+        let fseq = storage::read_sequence(&state.cfg, name)
             .with_context(|| format!("Couldn't read '{name}'"))?
             .with_context(|| format!("The file for '{name}' is missing"))?;
-        if fseq.step_time_ms == 0 || fseq.frame_count == 0 {
-            bail!("'{name}' is empty");
-        }
+        fseq.check_supported()
+            .with_context(|| format!("Can't play '{name}'"))?;
 
         let map = match &sequence.channel_map_id {
             Some(id) => db::get_channel_map(&mut state.db_conn, id)?,
@@ -360,16 +359,17 @@ impl LoadedSequence {
             );
         }
 
-        let audio = sequence.audio_track.as_ref().map(|file| {
-            let path = std::path::Path::new(&state.cfg.storage)
-                .join(storage::StorageType::Media.to_string())
-                .join(file);
-            let device = state.cfg.audio.as_ref();
-            (
-                path.to_string_lossy().to_string(),
-                device.and_then(|a| a.default_device.clone()),
-            )
-        });
+        let audio = match &sequence.audio_track {
+            Some(file) => {
+                let path = storage::file_path(&state.cfg, file, storage::StorageType::Media)?;
+                let device = state.cfg.audio.as_ref();
+                Some((
+                    path.to_string_lossy().to_string(),
+                    device.and_then(|a| a.default_device.clone()),
+                ))
+            }
+            None => None,
+        };
 
         Ok(Self {
             step_time: Duration::from_millis(fseq.step_time_ms.into()),

@@ -7,7 +7,7 @@ use axum::{
 };
 use parking_lot::Mutex;
 
-use crate::{models::*, patterns::TestSpec, state::State, web::error::APIError};
+use crate::{db, models::*, patterns::TestSpec, state::State, web::error::APIError};
 
 /// Get the player status
 #[utoipa::path(
@@ -27,7 +27,7 @@ pub async fn get_status(extract::State(state): extract::State<Arc<Mutex<State>>>
 
 /// Start the player scheduling
 #[utoipa::path(
-    get,
+    post,
     path = "/api/player/schedule",
     responses(
         (status = 200, description = "Player started ok", body = Status),
@@ -52,7 +52,7 @@ pub async fn start_scheduler(extract::State(state): extract::State<Arc<Mutex<Sta
 
 /// Stop the player
 #[utoipa::path(
-    get,
+    post,
     path = "/api/player/stop",
     responses(
         (status = 200, description = "Player stopped ok", body = Status),
@@ -106,13 +106,14 @@ pub async fn run_test(
 
 /// Play a single sequence
 #[utoipa::path(
-    get,
+    post,
     path = "/api/player/sequence/{sequence}",
     params(
         ("sequence" = String, Path, description = "The sequence to play")
     ),
     responses(
         (status = 200, description = "Player started ok", body = Status),
+        (status = 404, description = "The sequence wasn't found", body = Status),
         (status = 500, description = "Something went wrong", body = Status)
     ),
     tag = "Player"
@@ -121,13 +122,43 @@ pub async fn run_sequence(
     extract::State(state): extract::State<Arc<Mutex<State>>>,
     extract::Path(sequence): extract::Path<String>,
 ) -> Response {
-    let ctrl;
-    {
-        let state = state.lock();
-        ctrl = state.player_ctrl.clone();
+    let found = db::get_sequence(&mut state.lock().db_conn, sequence.clone());
+    match found {
+        Ok(Some(_)) => start(&state, PlayerState::Sequence(sequence)).await,
+        Ok(None) => APIError::NotFound("Sequence".into()).into_response(),
+        Err(e) => APIError::UnexpectedError(e).into_response(),
     }
+}
 
-    if let Err(e) = ctrl.send(PlayerState::Sequence(sequence)).await {
+/// Play a single playlist
+#[utoipa::path(
+    post,
+    path = "/api/player/playlist/{playlist}",
+    params(
+        ("playlist" = String, Path, description = "The playlist to play")
+    ),
+    responses(
+        (status = 200, description = "Player started ok", body = Status),
+        (status = 404, description = "The playlist wasn't found", body = Status),
+        (status = 500, description = "Something went wrong", body = Status)
+    ),
+    tag = "Player"
+)]
+pub async fn run_playlist(
+    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::Path(playlist): extract::Path<String>,
+) -> Response {
+    let found = db::get_playlist(&mut state.lock().db_conn, playlist.clone());
+    match found {
+        Ok(Some(_)) => start(&state, PlayerState::Playlist(playlist)).await,
+        Ok(None) => APIError::NotFound("Playlist".into()).into_response(),
+        Err(e) => APIError::UnexpectedError(e).into_response(),
+    }
+}
+
+async fn start(state: &Arc<Mutex<State>>, next: PlayerState) -> Response {
+    let ctrl = state.lock().player_ctrl.clone();
+    if let Err(e) = ctrl.send(next).await {
         tracing::error!("Could not start player: {e}");
         return APIError::UnexpectedError(e.into()).into_response();
     }

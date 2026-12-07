@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Color, Mesh, Model, Scene, Sequence } from "#lib/client/index.js";
+  import type { Color, Layout, Mesh, Scene, Sequence } from "#lib/client/index.js";
 
   import PhArrowsIn from "~icons/ph/arrows-in";
   import PhArrowsOut from "~icons/ph/arrows-out";
@@ -16,7 +16,6 @@
 
   import {
     listMeshes,
-    listModels,
     listScenes,
     runTest,
     startScheduler,
@@ -26,12 +25,16 @@
   import Panel from "#lib/components/Panel.svelte";
   import TestModel from "#lib/components/test/TestModel.svelte";
   import VirtualDisplay from "#lib/components/VirtualDisplay.svelte";
+  import { indexLayout, loadLayout } from "#lib/layout.js";
   import { patterns, playerStatus } from "#lib/stores.js";
   import { isPlaying, notify, rotate, updateStatus } from "#lib/utils.js";
 
   const gray: Color = { r: 25, g: 25, b: 25 };
 
-  let models: Record<string, [Model, Sequence | undefined]> = $state({});
+  let layout: Layout | undefined = $state.raw();
+  const nodes = $derived(layout ? indexLayout(layout).nodes : []);
+  /** What to show on each model, by ID */
+  let tests: Record<string, Sequence | undefined> = $state({});
   let meshes: Mesh[] = $state([]);
 
   let scenes: Scene[] = $state([]);
@@ -65,26 +68,10 @@
 
   onMount(async () => {
     registerFullscreen();
-    await loadModels();
+    layout = await loadLayout();
     await loadScenes();
     await loadMeshes();
   });
-
-  const loadModels = async () => {
-    const { data, error } = await listModels();
-    if (data) {
-      models = Object.fromEntries(
-        data
-          .sort((a, b) => a.StartChannel - b.StartChannel)
-          .map((m) => {
-            return [m.Name, [m, undefined]];
-          }),
-      );
-    }
-    if (error) {
-      notify(`${error.error}`, "error");
-    }
-  };
 
   const loadScenes = async () => {
     const { data, error } = await listScenes();
@@ -118,9 +105,10 @@
   };
 
   let colors = $derived.by(() => {
-    return Object.values(models)
-      .map(([m, s]) => {
-        const count = m.ChannelCount / 3;
+    return (layout?.models ?? [])
+      .map((m) => {
+        const s = tests[m.id];
+        const count = m.nodes.length;
 
         if (s) {
           if ("solid" in s) {
@@ -152,15 +140,15 @@
   });
 
   const startTest = async () => {
-    const d = Object.fromEntries(
-      Object.values(models)
-        .map(([m, s]) => [m.Name, s])
-        .filter(([_m, s]) => s !== undefined),
+    const enabled = Object.entries(tests).filter(
+      (t): t is [string, Sequence] => t[1] !== undefined,
     );
 
-    const { error } = await runTest({ body: { step_ms: step, tests: d } });
+    const { error } = await runTest({
+      body: { step_ms: step, tests: Object.fromEntries(enabled) },
+    });
     if (error) {
-      notify(`${error}`, "error");
+      notify(`${error.error}`, "error");
     }
     await updateStatus();
   };
@@ -168,7 +156,7 @@
   const stopPlayer = async () => {
     const { error } = await stop();
     if (error) {
-      notify(`${error}`, "error");
+      notify(`${error.error}`, "error");
     }
     await updateStatus();
   };
@@ -176,7 +164,7 @@
   const start = async () => {
     const { error } = await startScheduler();
     if (error) {
-      notify(`${error}`, "error");
+      notify(`${error.error}`, "error");
     }
     await updateStatus();
   };
@@ -261,8 +249,8 @@
       </label>
 
       <div class="mt-4 flex flex-col gap-2">
-        {#each Object.keys(models) as m (m)}
-          <TestModel model={models[m][0]} bind:sequence={models[m][1]} />
+        {#each layout?.models ?? [] as model (model.id)}
+          <TestModel {model} bind:sequence={tests[model.id]} />
         {/each}
       </div>
     </Panel>
@@ -275,7 +263,7 @@
           class:rounded-xl={!isFs}
           class:border={!isFs}>
           <Canvas toneMapping={THREE.NoToneMapping}>
-            <VirtualDisplay {colors} {light} {meshes} bind:this={scene} />
+            <VirtualDisplay {nodes} {colors} {light} {meshes} bind:this={scene} />
           </Canvas>
 
           <button

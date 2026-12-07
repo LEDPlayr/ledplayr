@@ -189,3 +189,19 @@ fn rejects_broken_references() {
     }];
     assert_eq!(group.validate(), Err(LayoutError::GroupMember("g".into())));
 }
+
+#[test]
+fn fingerprint_covers_what_affects_rendering() {
+    let l = layout(vec![model("a", 2)], vec![wired("a")]);
+    let changed = |f: fn(&mut Layout)| {
+        let mut copy = l.clone();
+        f(&mut copy);
+        copy.fingerprint() != l.fingerprint()
+    };
+
+    assert!(changed(|l| l.models[0].placement.position[0] = 1.0));
+    assert!(changed(|l| l.models[0].nodes[1][0] = 1.0));
+    assert!(!changed(|l| l.models[0].name = "new".into()));
+    assert!(!changed(|l| l.controllers.clear()));
+    assert!(!changed(|l| l.revision += 1));
+}

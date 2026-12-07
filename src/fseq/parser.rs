@@ -1,6 +1,7 @@
 use std::{
     fs::File,
     io::{Read, Seek},
+    path::Path,
 };
 
 use anyhow::{bail, Context, Result};
@@ -10,7 +11,6 @@ use crate::fseq::error::FSeqError;
 
 pub struct FSeq {
     f: File,
-    pub filename: String,
 
     channel_data_offset: u16,
     pub major_version: u8,
@@ -154,8 +154,8 @@ impl std::fmt::Display for Variable {
     }
 }
 
-pub fn parse(fname: &str) -> Result<Box<FSeq>> {
-    let mut f = File::open(fname).context("Couldn't open file")?;
+pub fn parse(path: &Path) -> Result<FSeq> {
+    let mut f = File::open(path).context("Couldn't open file")?;
 
     let magic = f.read_u32::<BigEndian>()?;
     if magic != 0x50534551 {
@@ -236,6 +236,10 @@ pub fn parse(fname: &str) -> Result<Box<FSeq>> {
         code[1] = f.read_u8()?;
         let code = String::from_utf8_lossy(&code);
 
+        if size < 4 || size > variable_count {
+            bail!(FSeqError::BadVariableBlock);
+        }
+
         let data_len = size - 4;
         let mut data = Vec::new();
         for _ in 0..data_len {
@@ -261,9 +265,8 @@ pub fn parse(fname: &str) -> Result<Box<FSeq>> {
         bail!(FSeqError::BadVariableBlock);
     }
 
-    Ok(Box::new(FSeq {
+    Ok(FSeq {
         f,
-        filename: fname.to_string(),
         channel_data_offset,
         major_version,
         minor_version,
@@ -283,20 +286,30 @@ pub fn parse(fname: &str) -> Result<Box<FSeq>> {
         cached_first_frame: 0,
         cached_last_frame: 0,
         cached: Vec::new(),
-    }))
+    })
 }
 
 impl FSeq {
     pub fn get_frame(&mut self, f: u32) -> Result<Option<Vec<u8>>> {
-        if self.sparse_range_count > 0 {
-            bail!(FSeqError::Sparse);
-        }
+        self.check_supported()?;
+        self.get_frame_zstd(f)
+    }
 
+    /// Whether this is a kind of sequence that can be played
+    pub fn check_supported(&self) -> Result<(), FSeqError> {
+        if self.major_version != 2 {
+            return Err(FSeqError::UnsupportedVersion(self.major_version));
+        }
+        if self.sparse_range_count > 0 {
+            return Err(FSeqError::Sparse);
+        }
+        if self.frame_count == 0 || self.channel_count == 0 || self.step_time_ms == 0 {
+            return Err(FSeqError::Empty);
+        }
         match self.compression_type {
-            CompressionType::None => bail!(FSeqError::UnhandledCompression),
-            CompressionType::Zstd => self.get_frame_zstd(f),
-            CompressionType::Zlib => bail!(FSeqError::UnhandledCompression),
-            CompressionType::Unknown(x) => bail!(FSeqError::UnknownCompression(x)),
+            CompressionType::Zstd => Ok(()),
+            CompressionType::Unknown(x) => Err(FSeqError::UnknownCompression(x)),
+            CompressionType::None | CompressionType::Zlib => Err(FSeqError::UnhandledCompression),
         }
     }
 
@@ -332,16 +345,12 @@ impl FSeq {
 
         // Read just the specific frame back
         let offset = f - self.cached_first_frame;
-        let start = (offset * self.channel_count) as usize;
-        let end = start + self.channel_count as usize;
-        Ok(Some(
-            self.cached
-                .iter()
-                .enumerate()
-                .filter(|(i, _x)| start <= *i && *i < end)
-                .map(|(_i, x)| *x)
-                .collect(),
-        ))
+        let channels = self.channel_count as usize;
+        let start = offset as usize * channels;
+        match self.cached.get(start..start + channels) {
+            Some(frame) => Ok(Some(frame.to_vec())),
+            None => bail!(FSeqError::FrameNotFound),
+        }
     }
 }
 
@@ -380,7 +389,7 @@ mod tests {
         let mut tmp = tempfile::NamedTempFile::new().unwrap();
         tmp.write_all(&file).unwrap();
 
-        let mut seq = parse(tmp.path().to_str().unwrap()).unwrap();
+        let mut seq = parse(tmp.path()).unwrap();
         for f in [0, 255, 256, BLOCKS - 1] {
             let frame = seq.get_frame(f).unwrap().unwrap();
             assert_eq!(frame, [f as u8, (f >> 8) as u8, 7]);

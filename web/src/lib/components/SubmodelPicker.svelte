@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { PerspectiveCamera } from "three";
-  import type { DisplayNode } from "#lib/displayMap.js";
+  import type { DisplayNode } from "#lib/layout.js";
 
   import { T, useThrelte } from "@threlte/core";
   import { OrbitControls } from "@threlte/extras";
@@ -137,7 +137,7 @@
     if (!cam || !pointsRef) return;
 
     const raycaster = new Raycaster();
-    raycaster.params.Points = { threshold: 0.3 };
+    raycaster.params.Points = { threshold: 0.045 };
     raycaster.setFromCamera(ndcFromEvent(e), cam);
 
     const hit = raycaster.intersectObject(pointsRef)[0];
@@ -196,7 +196,7 @@
   });
 </script>
 
-<T.PerspectiveCamera makeDefault position={[10, 5, 10]} lookAt.y={0.5} bind:ref={cam}>
+<T.PerspectiveCamera makeDefault position={[1.5, 0.75, 1.5]} lookAt.y={0.075} bind:ref={cam}>
   <OrbitControls
     bind:ref={controls}
     enabled={mode === "orbit"}
@@ -220,5 +220,5 @@
         return () => {};
       }} />
   </T.BufferGeometry>
-  <T.PointsMaterial size={0.5} vertexColors />
+  <T.PointsMaterial size={0.075} vertexColors />
 </T.Points>

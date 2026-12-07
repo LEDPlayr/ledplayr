@@ -17,10 +17,14 @@ use utoipauto::utoipauto;
 use crate::{
     state::State,
     web::{
-        buttons, config, files, fpp, logs, media, meshes, model_groups, player, playlists,
-        projects, scenes, schedules, sequences, submodels, testing, upload,
+        buttons, config, files, layout, logs, media, meshes, player, playlists, projects, scenes,
+        schedules, sequences, system, testing, upload,
     },
 };
+
+/// Large enough for a long, high-resolution show
+const MAX_UPLOAD: usize = 1 << 30;
+const MAX_DOCUMENT: usize = 50_000_000;
 
 #[utoipauto]
 #[derive(OpenApi)]
@@ -55,9 +59,14 @@ pub async fn run_server(state: Arc<Mutex<State>>, cancel: CancellationToken) {
 
     let app = Router::new()
         .merge(RapiDoc::with_openapi("/api-docs/openapi2.json", ApiDoc::openapi()).path("/rapidoc"))
-        .route("/jqupload.php", post(upload::file_upload))
-        .route("/api/upload", post(upload::file_upload))
-        .route("/fppxml.php", get(fpp::fpp_command))
+        .route(
+            "/api/upload",
+            post(upload::file_upload).layer(DefaultBodyLimit::max(MAX_UPLOAD)),
+        )
+        .route(
+            "/api/layout",
+            get(layout::get_layout).put(layout::save_layout),
+        )
         .route("/api/sequences", get(sequences::list_sequences))
         .route(
             "/api/sequence/{filename}",
@@ -71,7 +80,7 @@ pub async fn run_server(state: Arc<Mutex<State>>, cancel: CancellationToken) {
         )
         .route(
             "/api/sequence/{filename}/bake",
-            post(sequences::bake_sequence),
+            post(sequences::bake_sequence).layer(DefaultBodyLimit::max(MAX_UPLOAD)),
         )
         .route("/api/playlists", get(playlists::list_playlists))
         .route(
@@ -82,7 +91,6 @@ pub async fn run_server(state: Arc<Mutex<State>>, cancel: CancellationToken) {
         .route(
             "/api/playlist/{playlist}",
             get(playlists::get_playlist)
-                .post(playlists::new_playlist)
                 .put(playlists::update_playlist)
                 .delete(playlists::del_playlist),
         )
@@ -94,24 +102,19 @@ pub async fn run_server(state: Arc<Mutex<State>>, cancel: CancellationToken) {
                 .put(schedules::update_schedule)
                 .delete(schedules::del_schedule),
         )
-        .route("/api/system/info", get(fpp::system_info))
-        .route(
-            "/api/models",
-            get(fpp::list_models).post(fpp::upload_models),
-        )
-        .route(
-            "/api/configfile/virtualdisplaymap",
-            get(fpp::get_display).post(fpp::upload_display),
-        )
-        .route(
-            "/api/channel/output/universeOutputs",
-            get(fpp::get_outputs).post(fpp::upload_outputs),
-        )
+        .route("/api/system", get(system::get_system))
         .route("/api/player", get(player::get_status))
-        .route("/api/player/schedule", get(player::start_scheduler))
-        .route("/api/player/stop", get(player::stop))
+        .route("/api/player/schedule", post(player::start_scheduler))
+        .route("/api/player/stop", post(player::stop))
         .route("/api/player/test", post(player::run_test))
-        .route("/api/player/sequence/{sequence}", get(player::run_sequence))
+        .route(
+            "/api/player/sequence/{sequence}",
+            post(player::run_sequence),
+        )
+        .route(
+            "/api/player/playlist/{playlist}",
+            post(player::run_playlist),
+        )
         .route("/api/test_pattern", post(testing::get_test_pattern))
         .route("/api/logs", get(logs::list_logs))
         .route("/api/log/{name}", get(logs::get_log))
@@ -127,20 +130,6 @@ pub async fn run_server(state: Arc<Mutex<State>>, cancel: CancellationToken) {
             get(meshes::download_mesh)
                 .put(meshes::update_mesh)
                 .delete(meshes::del_mesh),
-        )
-        .route("/api/model-groups", get(model_groups::list_model_groups))
-        .route(
-            "/api/model-group/{name}",
-            get(model_groups::get_model_group)
-                .put(model_groups::save_model_group)
-                .delete(model_groups::del_model_group),
-        )
-        .route("/api/submodels", get(submodels::list_submodels))
-        .route(
-            "/api/submodel/{model}/{name}",
-            get(submodels::get_submodel)
-                .put(submodels::save_submodel)
-                .delete(submodels::del_submodel),
         )
         .route("/api/projects", get(projects::list_projects))
         .route(
@@ -188,7 +177,7 @@ pub async fn run_server(state: Arc<Mutex<State>>, cancel: CancellationToken) {
             post(config::set_default_audio_device),
         )
         .fallback(files::static_handler)
-        .layer(DefaultBodyLimit::max(5_000_000))
+        .layer(DefaultBodyLimit::max(MAX_DOCUMENT))
         .layer(
             TraceLayer::new_for_http()
                 .make_span_with(trace::DefaultMakeSpan::new().level(Level::DEBUG))

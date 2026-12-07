@@ -23,6 +23,8 @@ import type {
   VolumetricNoiseParams,
 } from "#lib/effects3d.js";
 
+import { newId } from "#lib/utils.js";
+
 export type BlendMode = "normal" | "screen" | "darken" | "lighten" | "multiply" | "add";
 
 /** A 2D-effect clip's configuration - a discriminated union keyed on `effect`. */
@@ -136,7 +138,7 @@ export interface Clip {
 }
 
 /**
- * What a `Layer` paints onto: a whole model, a `ModelGroup` (whose members
+ * What a `Layer` paints onto: a whole model, a `Group` (whose members
  * may themselves be whole models or submodels), or a specific `Submodel` of
  * one model. `projection_mode` only ever meant anything for a group target
  * (`"per_model"`, the default when unset, evaluates each member
@@ -146,9 +148,9 @@ export interface Clip {
  * always-present-but-sometimes-ignored field on every target kind.
  */
 export type LayerTarget =
-  | { type: "model"; name: string }
-  | { type: "group"; name: string; projection_mode?: "per_model" | "group" }
-  | { type: "submodel"; model: string; submodel: string };
+  | { type: "model"; model_id: string }
+  | { type: "group"; group_id: string; projection_mode?: "per_model" | "group" }
+  | { type: "submodel"; model_id: string; submodel_id: string };
 
 /**
  * One entry in a project's flat, ordered `layers` list. There is no `Track`
@@ -238,7 +240,7 @@ export function normalizeProject(raw: unknown): SequenceProject {
     project.audio_clips = legacyTrack
       ? [
           {
-            id: crypto.randomUUID(),
+            id: newId(),
             file: legacyTrack,
             start_frame: 0,
             length_frames:

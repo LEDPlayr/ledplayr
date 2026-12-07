@@ -8,7 +8,7 @@ use diesel::{
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::db::schema;
+use crate::{db::schema, fseq::parser::FSeq};
 
 #[derive(diesel_derive_enum::DbEnum, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -215,9 +215,10 @@ pub struct PlaylistSequence {
     pub play_once: bool,
 }
 
-#[derive(Insertable, PartialEq, Debug, Deserialize, AsChangeset)]
+#[derive(Insertable, PartialEq, Debug, AsChangeset)]
 #[diesel(table_name = schema::sequences)]
 #[diesel(check_for_backend(diesel::sqlite::Sqlite))]
+#[diesel(treat_none_as_null = true)]
 pub struct NewSequence {
     pub name: String,
     pub timestamp: String,
@@ -226,15 +227,25 @@ pub struct NewSequence {
     pub channels: i32,
     pub audio_track: Option<String>,
     pub source_project: Option<String>,
+    pub channel_map_id: Option<String>,
+    pub layout_fingerprint: Option<String>,
 }
 
-#[derive(Insertable, PartialEq, Debug, AsChangeset, Deserialize, ToSchema)]
-#[diesel(table_name = schema::sequences)]
-#[diesel(check_for_backend(diesel::sqlite::Sqlite))]
-#[diesel(treat_none_as_null = true)]
-pub struct UpdateSequence {
-    pub audio_track: Option<String>,
-    pub source_project: Option<String>,
+impl NewSequence {
+    /// What can be worked out from the sequence itself
+    pub fn new(name: &str, fseq: &FSeq) -> Self {
+        Self {
+            name: name.into(),
+            timestamp: fseq.uuid.to_string(),
+            step_time: fseq.step_time_ms.into(),
+            frames: fseq.frame_count as i32,
+            channels: fseq.channel_count as i32,
+            audio_track: None,
+            source_project: None,
+            channel_map_id: None,
+            layout_fingerprint: None,
+        }
+    }
 }
 
 #[derive(Insertable, PartialEq, Debug, AsChangeset)]

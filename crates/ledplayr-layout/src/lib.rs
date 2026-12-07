@@ -23,6 +23,10 @@ pub type Vec3 = [f32; 3];
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Layout {
     pub version: u32,
+    /// Goes up every time the layout is saved
+    #[serde(default)]
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub revision: u64,
     pub models: Vec<Model>,
     pub controllers: Vec<Controller>,
     pub groups: Vec<Group>,
@@ -35,6 +39,7 @@ impl Default for Layout {
     fn default() -> Self {
         Self {
             version: LAYOUT_VERSION,
+            revision: 0,
             models: Vec::new(),
             controllers: Vec::new(),
             groups: Vec::new(),
@@ -46,6 +51,29 @@ impl Default for Layout {
 impl Layout {
     pub fn model(&self, id: &str) -> Option<&Model> {
         self.models.iter().find(|m| m.id == id)
+    }
+
+    /// Identifies everything that affects how a project is rendered
+    ///
+    /// Names, shapes and wiring are left out, so changing them doesn't make
+    /// baked sequences look out of date.
+    pub fn fingerprint(&self) -> String {
+        let models: Vec<_> = self
+            .models
+            .iter()
+            .map(|m| {
+                let submodels: Vec<_> = m.submodels.iter().map(|s| (&s.id, &s.selection)).collect();
+                (
+                    &m.id,
+                    m.channels_per_node,
+                    &m.nodes,
+                    &m.placement,
+                    submodels,
+                )
+            })
+            .collect();
+        let groups: Vec<_> = self.groups.iter().map(|g| (&g.id, &g.members)).collect();
+        hash(&(models, groups))
     }
 }
 
@@ -198,9 +226,24 @@ impl ChannelMap {
             .unwrap_or(0)
     }
 
+    /// The same for every map with the same contents
+    pub fn id(&self) -> String {
+        hash(self)
+    }
+
     pub fn entry(&self, model_id: &str) -> Option<&ChannelMapEntry> {
         self.0.iter().find(|e| e.model_id == model_id)
     }
+}
+
+/// 64-bit FNV-1a. Unlike the standard library's hasher, the result never
+/// changes between versions, so it can be stored.
+fn hash(value: &impl Serialize) -> String {
+    let bytes = serde_json::to_vec(value).expect("layouts can always be serialized");
+    let hash = bytes.iter().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+        (h ^ u64::from(*b)).wrapping_mul(0x0000_0100_0000_01b3)
+    });
+    format!("{hash:016x}")
 }
 
 fn has_duplicates<'a>(mut ids: impl Iterator<Item = &'a str>) -> Option<&'a str> {

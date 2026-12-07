@@ -1,10 +1,12 @@
 <script lang="ts">
-  import type { Model, ModelGroup, Scene, Submodel } from "#lib/client/index.js";
+  import type { Scene } from "#lib/client/index.js";
+  import type { LayoutIndex } from "#lib/layout.js";
   import type { Clip, ClipEffect, Layer } from "#lib/sequenceProject.js";
 
   import PhTrashDuotone from "~icons/ph/trash-duotone";
 
   import ClipForm from "#lib/components/sequence/ClipForm.svelte";
+  import { resolveTarget } from "#lib/sequenceCompositor.js";
 
   export interface ClipModalTarget {
     layerId: string;
@@ -18,9 +20,7 @@
      * read/write `projection_mode` for a group-targeted layer, and to
      * derive the node count this clip is being edited against. */
     layer: Layer | undefined;
-    models: Model[];
-    groups: ModelGroup[];
-    submodels: Submodel[];
+    index: LayoutIndex;
     scenes: Scene[];
     currentFrame: number;
     onSave: (clipData: {
@@ -32,56 +32,17 @@
     onDelete: () => void;
     onClose: () => void;
   }
-  const {
-    target,
-    layer,
-    models,
-    groups,
-    submodels,
-    scenes,
-    currentFrame,
-    onSave,
-    onDelete,
-    onClose,
-  }: Props = $props();
+  const { target, layer, index, scenes, currentFrame, onSave, onDelete, onClose }: Props =
+    $props();
 
-  const model = $derived.by(() => {
-    const target = layer?.target;
-    return target?.type === "model" ? models.find((m) => m.Name === target.name) : undefined;
-  });
-  const group = $derived.by(() => {
-    const target = layer?.target;
-    return target?.type === "group" ? groups.find((g) => g.name === target.name) : undefined;
-  });
-  const submodel = $derived.by(() => {
-    const target = layer?.target;
-    return target?.type === "submodel"
-      ? submodels.find((s) => s.model === target.model && s.name === target.submodel)
-      : undefined;
-  });
-
-  // The node count to fetch/cache Pattern/MovingPattern gradients for. A
-  // group has no single "own" count the way a model does; using the
-  // combined member count matches "group" projection_mode's actual
-  // semantics - "per_model" mode, where members can have different counts,
-  // is a known imprecision here. A submodel has no arithmetic equivalent
-  // (unlike a whole model's `ChannelCount/3`) - its count is just the size
-  // of its own explicit node list, the same convention
-  // `sequenceCompositor.ts` uses for submodel contributions.
+  // The node count to fetch/cache Pattern/MovingPattern gradients for. Adding
+  // up a group's members matches "group" projection_mode, but is a known
+  // imprecision for "per_model", where each member can have its own count.
   const formCount = $derived.by(() => {
-    if (model) return model.ChannelCount / 3;
-    if (submodel) return submodel.nodes.length;
-    if (group) {
-      return group.members.reduce((sum, member) => {
-        if (member.kind === "model") {
-          const m = models.find((x) => x.Name === member.name);
-          return sum + (m ? m.ChannelCount / 3 : 0);
-        }
-        const s = submodels.find((x) => x.model === member.model && x.name === member.submodel);
-        return sum + (s ? s.nodes.length : 0);
-      }, 0);
-    }
-    return undefined;
+    if (!layer) return undefined;
+    const members = resolveTarget(index, layer.target);
+    if (members.length === 0) return undefined;
+    return members.reduce((sum, m) => sum + m.nodes.length, 0);
   });
 
   let dialogEl: HTMLDialogElement | undefined = $state();

@@ -25,43 +25,6 @@ export type AudioDevice = {
   name: string;
 };
 
-/**
- * Request body for baking a sequence-editor project's rendered frames into a
- * playable `.fseq` file
- */
-export type BakeRequest = {
-  /**
-   * Associated audio track filename
-   */
-  audio_track?: string | null;
-  /**
-   * Number of channels per frame
-   */
-  channel_count: number;
-  /**
-   * Number of frames present in `frame_data`
-   */
-  frame_count: number;
-  /**
-   * `frame_count * channel_count` bytes: every frame's channel bytes concatenated in order
-   */
-  frame_data: Array<number>;
-  /**
-   * The sequence-editor project filename this bake was produced from
-   */
-  source_project?: string | null;
-  /**
-   * Step time in milliseconds
-   */
-  step_time_ms: number;
-  /**
-   * Any additional variables to embed in the fseq's variable header block
-   */
-  variables: {
-    [key: string]: string;
-  };
-};
-
 export type BinaryFile = Blob | File;
 
 export type BluetoothConnect = {
@@ -102,17 +65,16 @@ export type Button = {
   status: string;
 };
 
-export type ChannelOutput = {
-  channelCount: number;
-  enabled: boolean;
-  startChannel: number;
-  timeout: number;
-  type: string;
-  universes: Array<Universe>;
-};
+/**
+ * Which model each part of a sequence's frames belongs to
+ */
+export type ChannelMap = Array<ChannelMapEntry>;
 
-export type Channels = {
-  channelOutputs: Array<ChannelOutput>;
+export type ChannelMapEntry = {
+  channel_offset: number;
+  channels_per_node: number;
+  model_id: string;
+  node_count: number;
 };
 
 export type Chase = {
@@ -126,38 +88,60 @@ export type Color = {
   r: number;
 };
 
-export type DiskUtilization = {
-  Media: FreeTotal;
-  Root: FreeTotal;
+export type Controller = {
+  address: string;
+  enabled: boolean;
+  id: string;
+  name: string;
+  /**
+   * What's connected, in data order
+   */
+  wiring: Array<WiringEntry>;
 };
 
 export type FileUpload = {
   /**
-   * File or files to upload
+   * File to upload. Can be repeated.
    */
-  myfile: Blob | File;
-};
-
-export type FreeTotal = {
-  Free: number;
-  Total: number;
+  file: Blob | File;
 };
 
 /**
- * A single member of a `ModelGroup`: either a whole model, or a specific
- * `Submodel` of one - so a group can mix, e.g., several whole reindeer
- * models with just the "Nose" submodel of a few others.
+ * An ordered set of models and submodels. Order sets the direction effects
+ * cascade in, so it must be preserved.
  */
+export type Group = {
+  id: string;
+  members: Array<GroupMember>;
+  name: string;
+};
+
 export type GroupMember =
   | {
       kind: "model";
-      name: string;
+      model_id: string;
     }
   | {
       kind: "submodel";
-      model: string;
-      submodel: string;
+      model_id: string;
+      submodel_id: string;
     };
+
+/**
+ * Everything about the physical show, stored as one document so models and
+ * wiring can't get out of step
+ */
+export type Layout = {
+  controllers: Array<Controller>;
+  groups: Array<Group>;
+  imported_channel_map?: ChannelMap | null;
+  models: Array<Model>;
+  /**
+   * Goes up every time the layout is saved
+   */
+  revision: number;
+  version: number;
+};
 
 export type Mesh = {
   id: number;
@@ -174,32 +158,26 @@ export type Mesh = {
 };
 
 export type Model = {
-  ChannelCount: number;
-  ChannelCountPerNode: number;
-  Name: string;
-  Orientation: string;
-  StartChannel: number;
-  StartCorner: string;
-  StrandsPerString: number;
-  StringCount: number;
-  Type: string;
-  xLights: boolean;
-};
-
-/**
- * A named, ordered group of models (and/or submodels), used by the
- * sequence editor to project a single effect across several targets at
- * once. `members` is an *ordered* list - order defines the cascade
- * direction when an effect is projected in "group" mode - and must be
- * preserved exactly as given, never sorted or deduplicated.
- */
-export type ModelGroup = {
-  members: Array<GroupMember>;
+  channels_per_node: number;
+  id: string;
   name: string;
-};
-
-export type Models = {
-  models: Array<Model>;
+  /**
+   * Node positions relative to the model, in data order
+   */
+  nodes: Array<Array<number>>;
+  placement: Placement;
+  /**
+   * Settings the editor uses to regenerate `nodes`. Only the frontend
+   * interprets this. Imported and custom models don't have one.
+   */
+  shape?: {
+    [key: string]: unknown;
+  } | null;
+  /**
+   * Number of nodes in each strand, in data order
+   */
+  strands: Array<number>;
+  submodels: Array<Submodel>;
 };
 
 export type NewButton = {
@@ -240,6 +218,11 @@ export type NewScene = {
   name: string;
 };
 
+export type NodeRange = {
+  count: number;
+  start: number;
+};
+
 export type NumberedPlaylist = {
   id: number;
   name: string;
@@ -268,6 +251,14 @@ export const Pattern = {
 
 export type Pattern = (typeof Pattern)[keyof typeof Pattern];
 
+export type Placement = {
+  position: [number, number, number];
+  /**
+   * Euler angles in radians, applied in XYZ order
+   */
+  rotation: [number, number, number];
+};
+
 export type PlayerState =
   | "schedule"
   | {
@@ -292,30 +283,27 @@ export const PlayerStatus = {
 export type PlayerStatus = (typeof PlayerStatus)[keyof typeof PlayerStatus];
 
 export type Playlist = {
-  desc: string;
-  empty: boolean;
-  leadIn: Array<PlaylistEntry>;
-  leadOut: Array<PlaylistEntry>;
-  loopCount: number;
-  mainPlaylist: Array<PlaylistEntry>;
-  name?: string | null;
-  playlistInfo?: PlaylistInfo | null;
-  random: boolean;
+  description: string;
+  entries: Array<PlaylistEntry>;
+  loop_count: number;
+  name: string;
+  /**
+   * Keep playing until stopped, ignoring `loop_count`
+   */
   repeat: boolean;
-  version: number;
 };
 
 export type PlaylistEntry = {
+  /**
+   * Length in seconds. Ignored when saving.
+   */
   duration?: number | null;
   enabled: boolean;
-  playOnce: boolean;
-  sequenceName: string;
-  type: string;
-};
-
-export type PlaylistInfo = {
-  total_duration: number;
-  total_items: number;
+  /**
+   * Move on after playing once, rather than repeating this sequence
+   */
+  play_once: boolean;
+  sequence: string;
 };
 
 /**
@@ -381,6 +369,17 @@ export type Schedule = {
   wednesday: boolean;
 };
 
+/**
+ * The part of a model a submodel covers
+ */
+export type Selection =
+  | {
+      nodes: Array<number>;
+    }
+  | {
+      strands: Array<number>;
+    };
+
 export type Sequence =
   | {
       solid: Color;
@@ -405,31 +404,24 @@ export type SequenceMeta = {
   /**
    * Associated audio track filename
    */
-  AudioTrack?: string | null;
+  audio_track?: string | null;
+  channel_count: number;
+  frame_count: number;
+  name: string;
   /**
-   * Number of channels
+   * Whether the layout has changed in a way that could affect how this
+   * looks since it was baked. Always false for sequences that weren't.
    */
-  ChannelCount: number;
+  out_of_date: boolean;
   /**
-   * ID of the sequence (Likely the creation timestamp)
+   * The project this was baked from
    */
-  ID: string;
-  /**
-   * Name of the sequence
-   */
-  Name: string;
-  /**
-   * Number of framess
-   */
-  NumFrames: number;
-  /**
-   * Step time in milliseconds
-   */
-  StepTime: number;
+  source_project?: string | null;
+  step_time_ms: number;
   /**
    * Any additional variables
    */
-  variableHeaders: {
+  variables: {
     [key: string]: string;
   };
 };
@@ -452,113 +444,30 @@ export type Status = {
   status: string;
 };
 
-/**
- * A named subset of a single model's nodes - the logical opposite of a
- * `ModelGroup` - used by the sequence editor to target part of a model
- * (e.g. a reindeer's nose, legs, or antlers) independently of the whole
- * model. `nodes` is a free-form set of node indices (the same
- * `(StartChannel - 1) / 3` node-index convention `DisplayNode`/`nodeRange` use
- * elsewhere): it need not be contiguous, need not cover every node in the model, and
- * may overlap another submodel of the same model.
- */
-export type Submodel = {
-  model: string;
+export type Submodel = Selection & {
+  id: string;
   name: string;
-  nodes: Array<number>;
 };
 
-export type SystemInfo = {
+/**
+ * The device LEDPlayr is running on
+ */
+export type System = {
+  hostname: string;
+  kernel: string;
   /**
-   * The CVS branch we're running on
+   * Load average over the last minute
    */
-  Branch: string;
+  load?: number | null;
   /**
-   * The description of this system
+   * Proportion of memory in use, from 0 to 1
    */
-  HostDescription: string;
+  memory?: number | null;
+  os?: string | null;
   /**
-   * Hostname of the system
+   * LEDPlayr's version
    */
-  HostName: string;
-  /**
-   * The IP addresses for this host
-   */
-  IPs: Array<string>;
-  /**
-   * The kernel version
-   */
-  Kernel: string;
-  /**
-   * The version for CVS
-   */
-  LocalGitVersion: string;
-  /**
-   * The logo of this system
-   */
-  Logo: string;
-  /**
-   * The mode of this system
-   */
-  Mode: string;
-  /**
-   * The OS Release
-   */
-  OSRelease: string;
-  /**
-   * The OS Version
-   */
-  OSVersion: string;
-  /**
-   * The platform we're running on
-   */
-  Platform: string;
-  /**
-   * The latest upstream CVS version
-   */
-  RemoteGitVersion: string;
-  /**
-   * Any additional contex to the platform
-   */
-  SubPlatform: string;
-  /**
-   * The location of updates
-   */
-  UpgradeSource: string;
-  /**
-   * The current system utilization
-   */
-  Utilization: SystemUtilization;
-  /**
-   * The platform we're running on
-   */
-  Variant: string;
-  /**
-   * The version of "FPPF" we're runnnig
-   */
-  Version: string;
-  /**
-   * The background color to use in the UI
-   */
-  backgroundColor: string;
-  /**
-   * Is multisync supported
-   */
-  multisync: boolean;
-  /**
-   * The type of system
-   */
-  typeId: number;
-  /**
-   * The persistent UUID for this system
-   */
-  uuid: string;
-};
-
-export type SystemUtilization = {
-  CPU: number;
-  Disk: DiskUtilization;
-  Memory: number;
-  Uptime: string;
+  version: string;
 };
 
 export type TestSpec = {
@@ -579,23 +488,22 @@ export type TimeAndTimezone = {
   timezone: string;
 };
 
-export type Universe = {
-  active: boolean;
-  address: string;
-  channelCount: number;
-  deDuplicate: boolean;
-  description: string;
-  id: number;
-  monitor: boolean;
-  priority: number;
-  startChannel: number;
-  type: number;
+export type UpdateSequence = {
+  /**
+   * Associated audio track filename, or null for none
+   */
+  audio_track?: string | null;
 };
 
-export type UpdateSequence = {
-  audio_track?: string | null;
-  source_project?: string | null;
-};
+export type WiringEntry =
+  | {
+      model_id: string;
+      range?: NodeRange | null;
+    }
+  | {
+      channels_per_node: number;
+      skip: number;
+    };
 
 export type NewButtonData = {
   body: NewButton;
@@ -752,60 +660,6 @@ export type ListButtonsResponses = {
 };
 
 export type ListButtonsResponse = ListButtonsResponses[keyof ListButtonsResponses];
-
-export type GetOutputsData = {
-  body?: never;
-  path?: never;
-  query?: never;
-  url: "/api/channel/output/universeOutputs";
-};
-
-export type GetOutputsErrors = {
-  /**
-   * Outputs not found
-   */
-  404: Status;
-  /**
-   * Something went wrong
-   */
-  500: Status;
-};
-
-export type GetOutputsError = GetOutputsErrors[keyof GetOutputsErrors];
-
-export type GetOutputsResponses = {
-  /**
-   * Ouputs downloaded successfully
-   */
-  200: Channels;
-};
-
-export type GetOutputsResponse = GetOutputsResponses[keyof GetOutputsResponses];
-
-export type UploadOutputsData = {
-  body: Channels;
-  path?: never;
-  query?: never;
-  url: "/api/channel/output/universeOutputs";
-};
-
-export type UploadOutputsErrors = {
-  /**
-   * Something went wrong
-   */
-  500: Status;
-};
-
-export type UploadOutputsError = UploadOutputsErrors[keyof UploadOutputsErrors];
-
-export type UploadOutputsResponses = {
-  /**
-   * Outputs uploaded successfully
-   */
-  200: Status;
-};
-
-export type UploadOutputsResponse = UploadOutputsResponses[keyof UploadOutputsResponses];
 
 export type SetDefaultAudioDeviceData = {
   body: SetDefaultAudio;
@@ -1038,59 +892,63 @@ export type ListTimezonesResponses = {
 
 export type ListTimezonesResponse = ListTimezonesResponses[keyof ListTimezonesResponses];
 
-export type GetDisplayData = {
+export type GetLayoutData = {
   body?: never;
   path?: never;
   query?: never;
-  url: "/api/configfile/virtualdisplaymap";
+  url: "/api/layout";
 };
 
-export type GetDisplayErrors = {
-  /**
-   * VirtualDisplayMap not found
-   */
-  404: Status;
+export type GetLayoutErrors = {
   /**
    * Something went wrong
    */
   500: Status;
 };
 
-export type GetDisplayError = GetDisplayErrors[keyof GetDisplayErrors];
+export type GetLayoutError = GetLayoutErrors[keyof GetLayoutErrors];
 
-export type GetDisplayResponses = {
+export type GetLayoutResponses = {
   /**
-   * VirtualDisplayMap downloaded successfully
+   * The layout
    */
-  200: string;
+  200: Layout;
 };
 
-export type GetDisplayResponse = GetDisplayResponses[keyof GetDisplayResponses];
+export type GetLayoutResponse = GetLayoutResponses[keyof GetLayoutResponses];
 
-export type UploadDisplayData = {
-  body: Blob | File;
+export type SaveLayoutData = {
+  body: Layout;
   path?: never;
   query?: never;
-  url: "/api/configfile/virtualdisplaymap";
+  url: "/api/layout";
 };
 
-export type UploadDisplayErrors = {
+export type SaveLayoutErrors = {
+  /**
+   * The layout isn't valid
+   */
+  400: Status;
+  /**
+   * The layout has changed since it was read
+   */
+  409: Status;
   /**
    * Something went wrong
    */
   500: Status;
 };
 
-export type UploadDisplayError = UploadDisplayErrors[keyof UploadDisplayErrors];
+export type SaveLayoutError = SaveLayoutErrors[keyof SaveLayoutErrors];
 
-export type UploadDisplayResponses = {
+export type SaveLayoutResponses = {
   /**
-   * VDM uploaded successfully
+   * The saved layout, with its new revision
    */
-  200: Status;
+  200: Layout;
 };
 
-export type UploadDisplayResponse = UploadDisplayResponses[keyof UploadDisplayResponses];
+export type SaveLayoutResponse = SaveLayoutResponses[keyof SaveLayoutResponses];
 
 export type GetLogData = {
   body?: never;
@@ -1396,179 +1254,6 @@ export type ListMeshesResponses = {
 
 export type ListMeshesResponse = ListMeshesResponses[keyof ListMeshesResponses];
 
-export type DelModelGroupData = {
-  body?: never;
-  path: {
-    /**
-     * The group's name
-     */
-    name: string;
-  };
-  query?: never;
-  url: "/api/model-group/{name}";
-};
-
-export type DelModelGroupErrors = {
-  /**
-   * Something went wrong
-   */
-  500: Status;
-};
-
-export type DelModelGroupError = DelModelGroupErrors[keyof DelModelGroupErrors];
-
-export type DelModelGroupResponses = {
-  /**
-   * The group was removed
-   */
-  200: Status;
-};
-
-export type DelModelGroupResponse = DelModelGroupResponses[keyof DelModelGroupResponses];
-
-export type GetModelGroupData = {
-  body?: never;
-  path: {
-    /**
-     * The group's name
-     */
-    name: string;
-  };
-  query?: never;
-  url: "/api/model-group/{name}";
-};
-
-export type GetModelGroupErrors = {
-  /**
-   * The group wasn't found
-   */
-  404: Status;
-  /**
-   * Something went wrong
-   */
-  500: Status;
-};
-
-export type GetModelGroupError = GetModelGroupErrors[keyof GetModelGroupErrors];
-
-export type GetModelGroupResponses = {
-  /**
-   * The requested group
-   */
-  200: ModelGroup;
-};
-
-export type GetModelGroupResponse = GetModelGroupResponses[keyof GetModelGroupResponses];
-
-export type SaveModelGroupData = {
-  body: ModelGroup;
-  path: {
-    /**
-     * The group's name
-     */
-    name: string;
-  };
-  query?: never;
-  url: "/api/model-group/{name}";
-};
-
-export type SaveModelGroupErrors = {
-  /**
-   * Something went wrong
-   */
-  500: Status;
-};
-
-export type SaveModelGroupError = SaveModelGroupErrors[keyof SaveModelGroupErrors];
-
-export type SaveModelGroupResponses = {
-  /**
-   * The group was saved
-   */
-  200: Status;
-};
-
-export type SaveModelGroupResponse = SaveModelGroupResponses[keyof SaveModelGroupResponses];
-
-export type ListModelGroupsData = {
-  body?: never;
-  path?: never;
-  query?: never;
-  url: "/api/model-groups";
-};
-
-export type ListModelGroupsErrors = {
-  /**
-   * Something went wrong
-   */
-  500: Status;
-};
-
-export type ListModelGroupsError = ListModelGroupsErrors[keyof ListModelGroupsErrors];
-
-export type ListModelGroupsResponses = {
-  /**
-   * The list of model groups
-   */
-  200: Array<ModelGroup>;
-};
-
-export type ListModelGroupsResponse = ListModelGroupsResponses[keyof ListModelGroupsResponses];
-
-export type ListModelsData = {
-  body?: never;
-  path?: never;
-  query?: never;
-  url: "/api/models";
-};
-
-export type ListModelsErrors = {
-  /**
-   * Models not found
-   */
-  404: Status;
-  /**
-   * Something went wrong
-   */
-  500: Status;
-};
-
-export type ListModelsError = ListModelsErrors[keyof ListModelsErrors];
-
-export type ListModelsResponses = {
-  /**
-   * Models downloaded successfully
-   */
-  200: Array<Model>;
-};
-
-export type ListModelsResponse = ListModelsResponses[keyof ListModelsResponses];
-
-export type UploadModelsData = {
-  body: Models;
-  path?: never;
-  query?: never;
-  url: "/api/models";
-};
-
-export type UploadModelsErrors = {
-  /**
-   * Something went wrong
-   */
-  500: Status;
-};
-
-export type UploadModelsError = UploadModelsErrors[keyof UploadModelsErrors];
-
-export type UploadModelsResponses = {
-  /**
-   * Models uploaded successfully
-   */
-  200: Status;
-};
-
-export type UploadModelsResponse = UploadModelsResponses[keyof UploadModelsResponses];
-
 export type GetStatusData = {
   body?: never;
   path?: never;
@@ -1593,6 +1278,40 @@ export type GetStatusResponses = {
 };
 
 export type GetStatusResponse = GetStatusResponses[keyof GetStatusResponses];
+
+export type RunPlaylistData = {
+  body?: never;
+  path: {
+    /**
+     * The playlist to play
+     */
+    playlist: string;
+  };
+  query?: never;
+  url: "/api/player/playlist/{playlist}";
+};
+
+export type RunPlaylistErrors = {
+  /**
+   * The playlist wasn't found
+   */
+  404: Status;
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type RunPlaylistError = RunPlaylistErrors[keyof RunPlaylistErrors];
+
+export type RunPlaylistResponses = {
+  /**
+   * Player started ok
+   */
+  200: Status;
+};
+
+export type RunPlaylistResponse = RunPlaylistResponses[keyof RunPlaylistResponses];
 
 export type StartSchedulerData = {
   body?: never;
@@ -1632,6 +1351,10 @@ export type RunSequenceData = {
 };
 
 export type RunSequenceErrors = {
+  /**
+   * The sequence wasn't found
+   */
+  404: Status;
   /**
    * Something went wrong
    */
@@ -2412,22 +2135,43 @@ export type UpdateSequenceResponses = {
 export type UpdateSequenceResponse = UpdateSequenceResponses[keyof UpdateSequenceResponses];
 
 export type BakeSequenceData = {
-  body: BakeRequest;
+  body: Blob | File;
   path: {
     /**
      * The filename to save the baked sequence as
      */
     filename: string;
   };
-  query?: never;
+  query: {
+    /**
+     * Step time in milliseconds
+     */
+    step_time_ms: number;
+    /**
+     * Revision of the layout the frames were rendered with
+     */
+    layout_revision: number;
+    /**
+     * Associated audio track filename
+     */
+    audio_track?: string;
+    /**
+     * The project this was baked from
+     */
+    source_project?: string;
+  };
   url: "/api/sequence/{filename}/bake";
 };
 
 export type BakeSequenceErrors = {
   /**
-   * frame_data didn't match frame_count * channel_count
+   * The frames don't match the layout
    */
   400: Status;
+  /**
+   * The layout has changed since the frames were rendered
+   */
+  409: Status;
   /**
    * Something went wrong
    */
@@ -2504,152 +2248,21 @@ export type ListSequencesResponses = {
 
 export type ListSequencesResponse = ListSequencesResponses[keyof ListSequencesResponses];
 
-export type DelSubmodelData = {
-  body?: never;
-  path: {
-    /**
-     * The parent model's name
-     */
-    model: string;
-    /**
-     * The submodel's name
-     */
-    name: string;
-  };
-  query?: never;
-  url: "/api/submodel/{model}/{name}";
-};
-
-export type DelSubmodelErrors = {
-  /**
-   * Something went wrong
-   */
-  500: Status;
-};
-
-export type DelSubmodelError = DelSubmodelErrors[keyof DelSubmodelErrors];
-
-export type DelSubmodelResponses = {
-  /**
-   * The submodel was removed
-   */
-  200: Status;
-};
-
-export type DelSubmodelResponse = DelSubmodelResponses[keyof DelSubmodelResponses];
-
-export type GetSubmodelData = {
-  body?: never;
-  path: {
-    /**
-     * The parent model's name
-     */
-    model: string;
-    /**
-     * The submodel's name
-     */
-    name: string;
-  };
-  query?: never;
-  url: "/api/submodel/{model}/{name}";
-};
-
-export type GetSubmodelErrors = {
-  /**
-   * The submodel wasn't found
-   */
-  404: Status;
-  /**
-   * Something went wrong
-   */
-  500: Status;
-};
-
-export type GetSubmodelError = GetSubmodelErrors[keyof GetSubmodelErrors];
-
-export type GetSubmodelResponses = {
-  /**
-   * The requested submodel
-   */
-  200: Submodel;
-};
-
-export type GetSubmodelResponse = GetSubmodelResponses[keyof GetSubmodelResponses];
-
-export type SaveSubmodelData = {
-  body: Submodel;
-  path: {
-    /**
-     * The parent model's name
-     */
-    model: string;
-    /**
-     * The submodel's name
-     */
-    name: string;
-  };
-  query?: never;
-  url: "/api/submodel/{model}/{name}";
-};
-
-export type SaveSubmodelErrors = {
-  /**
-   * Something went wrong
-   */
-  500: Status;
-};
-
-export type SaveSubmodelError = SaveSubmodelErrors[keyof SaveSubmodelErrors];
-
-export type SaveSubmodelResponses = {
-  /**
-   * The submodel was saved
-   */
-  200: Status;
-};
-
-export type SaveSubmodelResponse = SaveSubmodelResponses[keyof SaveSubmodelResponses];
-
-export type ListSubmodelsData = {
+export type GetSystemData = {
   body?: never;
   path?: never;
   query?: never;
-  url: "/api/submodels";
+  url: "/api/system";
 };
 
-export type ListSubmodelsErrors = {
-  /**
-   * Something went wrong
-   */
-  500: Status;
-};
-
-export type ListSubmodelsError = ListSubmodelsErrors[keyof ListSubmodelsErrors];
-
-export type ListSubmodelsResponses = {
-  /**
-   * The list of submodels
-   */
-  200: Array<Submodel>;
-};
-
-export type ListSubmodelsResponse = ListSubmodelsResponses[keyof ListSubmodelsResponses];
-
-export type SystemInfoData = {
-  body?: never;
-  path?: never;
-  query?: never;
-  url: "/api/system/info";
-};
-
-export type SystemInfoResponses = {
+export type GetSystemResponses = {
   /**
    * System information
    */
-  200: SystemInfo;
+  200: System;
 };
 
-export type SystemInfoResponse = SystemInfoResponses[keyof SystemInfoResponses];
+export type GetSystemResponse = GetSystemResponses[keyof GetSystemResponses];
 
 export type GetTestPatternData = {
   body: Sequence;
@@ -2690,7 +2303,7 @@ export type FileUploadData = {
 
 export type FileUploadErrors = {
   /**
-   * Unrecognized file type
+   * The file can't be used
    */
   400: Status;
   /**
@@ -2709,41 +2322,3 @@ export type FileUploadResponses = {
 };
 
 export type FileUploadResponse = FileUploadResponses[keyof FileUploadResponses];
-
-export type FppCommandData = {
-  body?: never;
-  path?: never;
-  query: {
-    /**
-     * The FFP command
-     */
-    command: string;
-    /**
-     * The file to move
-     */
-    file: string;
-  };
-  url: "/fppxml.php";
-};
-
-export type FppCommandErrors = {
-  /**
-   * Unrecognized command
-   */
-  400: Status;
-  /**
-   * File doesn't exist
-   */
-  404: Status;
-};
-
-export type FppCommandError = FppCommandErrors[keyof FppCommandErrors];
-
-export type FppCommandResponses = {
-  /**
-   * File exists
-   */
-  200: Status;
-};
-
-export type FppCommandResponse = FppCommandResponses[keyof FppCommandResponses];

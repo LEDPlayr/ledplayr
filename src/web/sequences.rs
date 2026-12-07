@@ -1,13 +1,23 @@
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
+use anyhow::Context;
 use axum::{
+    body::Bytes,
     extract,
     response::{IntoResponse, Response},
     Json,
 };
+use ledplayr_layout::ChannelMap;
 use parking_lot::Mutex;
 
-use crate::{db, fseq, models::*, state::State, storage, web::error::APIError};
+use crate::{
+    db::{self, models::NewSequence},
+    fseq,
+    models::*,
+    state::State,
+    storage::{self, StorageType},
+    web::error::APIError,
+};
 
 /// List all sequences
 ///
@@ -52,7 +62,7 @@ pub async fn get_sequence(
 ) -> Response {
     let state = state.lock();
 
-    match storage::read_file(&state.cfg, &filename, storage::StorageType::Sequences) {
+    match storage::read_file(&state.cfg, &filename, StorageType::Sequences) {
         Ok(Some(data)) => data.into_response(),
         Ok(None) => APIError::NotFound("Sequence".into()).into_response(),
         Err(e) => APIError::UnexpectedError(e).into_response(),
@@ -80,7 +90,7 @@ pub async fn del_sequence(
 ) -> Response {
     let mut state = state.lock();
 
-    if let Err(e) = storage::del_file(&state.cfg, &filename, storage::StorageType::Sequences) {
+    if let Err(e) = storage::del_file(&state.cfg, &filename, StorageType::Sequences) {
         return APIError::UnexpectedError(e).into_response();
     }
 
@@ -114,16 +124,25 @@ pub async fn get_sequence_meta(
     let mut state = state.lock();
 
     match db::get_sequence(&mut state.db_conn, filename) {
-        Ok(Some((seq, vars))) => Json(SequenceMeta {
-            name: seq.name,
-            id: seq.timestamp,
-            step_time: seq.step_time as u8,
-            num_frames: seq.frames as u32,
-            channel_count: seq.channels as u32,
-            variables: vars.into_iter().map(|v| (v.name, v.value)).collect(),
-            audio_track: seq.audio_track,
-        })
-        .into_response(),
+        Ok(Some((seq, vars))) => {
+            let layout = match storage::read_layout(&state.cfg) {
+                Ok(layout) => layout.unwrap_or_default(),
+                Err(e) => return APIError::UnexpectedError(e).into_response(),
+            };
+            Json(SequenceMeta {
+                name: seq.name,
+                step_time_ms: seq.step_time as u32,
+                frame_count: seq.frames as u32,
+                channel_count: seq.channels as u32,
+                variables: vars.into_iter().map(|v| (v.name, v.value)).collect(),
+                audio_track: seq.audio_track,
+                source_project: seq.source_project,
+                out_of_date: seq
+                    .layout_fingerprint
+                    .is_some_and(|f| f != layout.fingerprint()),
+            })
+            .into_response()
+        }
         Ok(None) => APIError::NotFound("Sequence".into()).into_response(),
         Err(e) => APIError::UnexpectedError(e).into_response(),
     }
@@ -138,7 +157,7 @@ pub async fn get_sequence_meta(
     params(
         ("filename" = String, Path, description = "The sequence to update")
     ),
-    request_body = db::models::UpdateSequence,
+    request_body = UpdateSequence,
     responses(
         (status = 200, description = "The sequence was updated", body = Status),
         (status = 404, description = "The sequence wasn't found", body = Status),
@@ -149,11 +168,11 @@ pub async fn get_sequence_meta(
 pub async fn update_sequence(
     extract::State(state): extract::State<Arc<Mutex<State>>>,
     extract::Path(filename): extract::Path<String>,
-    Json(update): Json<db::models::UpdateSequence>,
+    Json(update): Json<UpdateSequence>,
 ) -> Response {
     let mut state = state.lock();
 
-    match db::update_sequence(&mut state.db_conn, filename, update) {
+    match db::set_audio_track(&mut state.db_conn, &filename, update.audio_track) {
         Ok(Some(_)) => APIError::Ok.into_response(),
         Ok(None) => APIError::NotFound("Sequence".into()).into_response(),
         Err(e) => APIError::UnexpectedError(e).into_response(),
@@ -162,20 +181,20 @@ pub async fn update_sequence(
 
 /// Bake a sequence-editor project into a playable sequence
 ///
-/// Accepts the fully-rendered raw channel data for every frame (produced
-/// client-side by the sequence editor) and writes it out as a normal `.fseq`
-/// file, indistinguishable to the rest of the app from one uploaded from
-/// xLights.
+/// The body is every frame's channels, one frame after another. Each frame has
+/// every node of every model, in the same order as the layout.
 #[utoipa::path(
     post,
     path = "/api/sequence/{filename}/bake",
     params(
-        ("filename" = String, Path, description = "The filename to save the baked sequence as")
+        ("filename" = String, Path, description = "The filename to save the baked sequence as"),
+        BakeOptions
     ),
-    request_body(content = BakeRequest),
+    request_body(content = inline(BinaryFile), content_type = "application/octet-stream"),
     responses(
         (status = 200, description = "The sequence was baked and saved", body = Status),
-        (status = 400, description = "frame_data didn't match frame_count * channel_count", body = Status),
+        (status = 400, description = "The frames don't match the layout", body = Status),
+        (status = 409, description = "The layout has changed since the frames were rendered", body = Status),
         (status = 500, description = "Something went wrong", body = Status)
     ),
     tag = "Sequences"
@@ -183,59 +202,61 @@ pub async fn update_sequence(
 pub async fn bake_sequence(
     extract::State(state): extract::State<Arc<Mutex<State>>>,
     extract::Path(filename): extract::Path<String>,
-    Json(req): Json<BakeRequest>,
+    extract::Query(options): extract::Query<BakeOptions>,
+    frames: Bytes,
 ) -> Response {
-    let expected_len = (req.frame_count * req.channel_count) as usize;
-    if req.frame_data.len() != expected_len {
-        return APIError::BadRequest(format!(
-            "frame_data length {} didn't match frame_count * channel_count ({})",
-            req.frame_data.len(),
-            expected_len
-        ))
-        .into_response();
+    match bake(&state, &filename, options, &frames) {
+        Ok(()) => APIError::Ok.into_response(),
+        Err(e) => e.into_response(),
+    }
+}
+
+fn bake(
+    state: &Mutex<State>,
+    filename: &str,
+    options: BakeOptions,
+    frames: &[u8],
+) -> Result<(), APIError> {
+    if !filename.ends_with(".fseq") {
+        return Err(APIError::BadRequest(
+            "The filename must end in .fseq".into(),
+        ));
     }
 
-    let bytes = match fseq::writer::write(
-        req.channel_count,
-        req.frame_count,
-        req.step_time_ms,
-        &req.variables,
-        &req.frame_data,
-    ) {
-        Ok(b) => b,
-        Err(e) => return APIError::UnexpectedError(e).into_response(),
-    };
+    let layout = storage::read_layout(&state.lock().cfg)?.unwrap_or_default();
+    if layout.revision != options.layout_revision {
+        return Err(APIError::Conflict(
+            "The layout has changed. Reload the project and bake it again.".into(),
+        ));
+    }
+
+    let map = ChannelMap::packed(&layout.models);
+    // This can take a while, so don't hold up the player by keeping the lock
+    let data = fseq::writer::write(
+        map.channels_needed(),
+        options.step_time_ms,
+        &HashMap::new(),
+        frames,
+    )
+    .map_err(|e| APIError::BadRequest(e.to_string()))?;
 
     let mut state = state.lock();
+    storage::write_file(&state.cfg, filename, StorageType::Sequences, &data)?;
+    let fseq = storage::read_sequence(&state.cfg, filename)?
+        .context("The sequence disappeared while it was being saved")?;
 
-    if let Err(e) = storage::upload_file(
-        &state.cfg,
-        &filename,
-        storage::StorageType::Sequences,
-        bytes,
-    ) {
-        return APIError::UnexpectedError(e).into_response();
-    }
+    let channel_map_id = db::save_channel_map(&mut state.db_conn, &map)?;
+    db::save_sequence(
+        &mut state.db_conn,
+        NewSequence {
+            audio_track: options.audio_track,
+            source_project: options.source_project,
+            channel_map_id: Some(channel_map_id),
+            layout_fingerprint: Some(layout.fingerprint()),
+            ..NewSequence::new(filename, &fseq)
+        },
+        &fseq.variables,
+    )?;
 
-    let meta = match storage::read_sequence_meta(&state.cfg, &filename) {
-        Ok(Some(meta)) => meta,
-        Ok(None) => {
-            return APIError::UnexpectedError(anyhow::anyhow!("Just-written sequence not found"))
-                .into_response()
-        }
-        Err(e) => return APIError::UnexpectedError(e).into_response(),
-    };
-
-    if let Err(e) = db::new_sequence(&mut state.db_conn, meta) {
-        return APIError::UnexpectedError(e).into_response();
-    }
-
-    let update = db::models::UpdateSequence {
-        audio_track: req.audio_track,
-        source_project: req.source_project,
-    };
-    match db::update_sequence(&mut state.db_conn, filename, update) {
-        Ok(_) => APIError::Ok.into_response(),
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+    Ok(())
 }

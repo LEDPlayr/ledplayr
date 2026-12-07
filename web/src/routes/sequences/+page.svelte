@@ -5,6 +5,7 @@
   import PhArrowsClockwise from "~icons/ph/arrows-clockwise";
   import PhCheckFatDuotone from "~icons/ph/check-fat-duotone";
   import PhClockCountdownDuotone from "~icons/ph/clock-countdown-duotone";
+  import PhPlayDuotone from "~icons/ph/play-duotone";
   import PhUploadSimple from "~icons/ph/upload-simple";
   import PhWarningDuotone from "~icons/ph/warning-duotone";
 
@@ -18,11 +19,12 @@
     getSequenceMeta,
     listMedia,
     listSequences,
+    runSequence,
     updateSequence,
   } from "#lib/client/index.js";
   import Delete from "#lib/components/Delete.svelte";
   import Panel from "#lib/components/Panel.svelte";
-  import { notify } from "#lib/utils.js";
+  import { notify, updateStatus } from "#lib/utils.js";
 
   interface Upload {
     icon: Component;
@@ -82,7 +84,7 @@
       u.status = "Uploading...";
       const { data, error } = await fileUpload({
         body: {
-          myfile: u.file,
+          file: u.file,
         },
       });
       if (data) {
@@ -105,7 +107,7 @@
     const { data } = await getSequenceMeta({ path: { filename } });
     if (data) {
       selectedSequence = data;
-      selectedAudio = data.AudioTrack || "";
+      selectedAudio = data.audio_track || "";
     }
   };
 
@@ -136,6 +138,15 @@
         selectedSequence = updated;
       }
     }
+  };
+
+  const playSequence = async () => {
+    if (!selectedSequenceName) return;
+    const { error } = await runSequence({ path: { sequence: selectedSequenceName } });
+    if (error) {
+      notify(`${error.error}`, "error");
+    }
+    await updateStatus();
   };
 
   const deleteMedia = async (filename: string) => {
@@ -248,12 +259,21 @@
         <div>
           <h3 class="mt-4 text-lg lg:mt-0">Sequence Info.</h3>
 
+          {#if selectedSequence.out_of_date}
+            <div role="alert" class="alert alert-warning my-2">
+              <span>
+                The layout has changed since this was baked. Bake
+                <b>{selectedSequence.source_project}</b> again to update it.
+              </span>
+            </div>
+          {/if}
+
           <table class="table">
             <tbody>
-              <tr><th>Name</th><td>{selectedSequence.Name}</td></tr>
-              <tr><th>Channel Count</th><td>{selectedSequence.ChannelCount}</td></tr>
-              <tr><th>Number of Frames</th><td>{selectedSequence.NumFrames}</td></tr>
-              <tr><th>Step Time (ms)</th><td>{selectedSequence.StepTime}</td></tr>
+              <tr><th>Name</th><td>{selectedSequence.name}</td></tr>
+              <tr><th>Channel Count</th><td>{selectedSequence.channel_count}</td></tr>
+              <tr><th>Number of Frames</th><td>{selectedSequence.frame_count}</td></tr>
+              <tr><th>Step Time (ms)</th><td>{selectedSequence.step_time_ms}</td></tr>
               <tr>
                 <th>Audio Track</th>
                 <td>
@@ -268,13 +288,20 @@
                   </button>
                 </td>
               </tr>
-              {#each Object.entries(selectedSequence.variableHeaders) as [k, v] (k)}
+              {#each Object.entries(selectedSequence.variables) as [k, v] (k)}
                 <tr><th>Variable {k}</th><td>{v}</td></tr>
               {/each}
             </tbody>
           </table>
 
-          <Delete callback={deleteSequence} />
+          <div class="mt-4 grid grid-cols-2 gap-4">
+            <Delete callback={deleteSequence} />
+
+            <button class="btn btn-primary" onclick={playSequence}>
+              <PhPlayDuotone />
+              Play
+            </button>
+          </div>
         </div>
       {/if}
     </div>

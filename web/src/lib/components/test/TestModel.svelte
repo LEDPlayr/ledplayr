@@ -40,7 +40,7 @@
     await tick();
 
     if ("pattern" in sequence || "moving_pattern" in sequence) {
-      const count = model.ChannelCount / 3;
+      const count = model.nodes.length;
 
       const { data } = await getTestPattern({
         body: sequence,
@@ -79,7 +79,7 @@
   <input type="checkbox" />
 
   <div class="collapse-title text-xl font-medium">
-    {model.Name} [ {summary} ]
+    {model.name} [ {summary} ]
   </div>
 
   <div class="collapse-content">

@@ -1,46 +1,31 @@
 <script lang="ts">
   import type { PerspectiveCamera } from "three";
   import type { Mesh } from "#lib/client/index.js";
+  import type { DisplayNode } from "#lib/layout.js";
   import type { CamPos } from "#lib/types.js";
 
   import { T, useThrelte } from "@threlte/core";
   import { GLTF, OrbitControls } from "@threlte/extras";
-  import { onMount } from "svelte";
   import { BufferGeometry, MOUSE } from "three";
   import { OrbitControls as ThreeOrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
-  import { getDisplay } from "#lib/client/index.js";
-  import { parseDisplayMap } from "#lib/displayMap.js";
-  import { notify } from "#lib/utils.js";
-
   interface Props {
+    /** Every light in the show, in the same order as `colors` */
+    nodes: DisplayNode[];
     colors: { r: number; g: number; b: number }[];
     light: number;
     meshes: Mesh[];
   }
-  const { colors, light, meshes }: Props = $props();
-  let display = $state("");
+  const { nodes, colors, light, meshes }: Props = $props();
   let cam: PerspectiveCamera | undefined = $state();
   let controls: ThreeOrbitControls | undefined = $state();
   const { invalidate } = useThrelte();
 
-  let points: Float32Array = $derived(
-    new Float32Array(parseDisplayMap(display).flatMap((n) => [n.x, n.y, n.z])),
-  );
+  let points: Float32Array = $derived(new Float32Array(nodes.flatMap((n) => [n.x, n.y, n.z])));
 
   let flatColors: Float32Array = $derived(
     new Float32Array(colors.map((c) => [c.r / 255, c.g / 255, c.b / 255]).flat()),
   );
-
-  onMount(async () => {
-    const { data, error } = await getDisplay();
-    if (data) {
-      display = data as string;
-    }
-    if (error) {
-      notify(`${error.error}`, "error");
-    }
-  });
 
   export function getCamera(): CamPos | undefined {
     if (cam && controls) {
@@ -77,7 +62,7 @@
   }
 </script>
 
-<T.PerspectiveCamera makeDefault position={[10, 5, 10]} lookAt.y={0.5} bind:ref={cam}>
+<T.PerspectiveCamera makeDefault position={[1.5, 0.75, 1.5]} lookAt.y={0.075} bind:ref={cam}>
   <OrbitControls
     bind:ref={controls}
     mouseButtons={{ LEFT: MOUSE.ROTATE, MIDDLE: MOUSE.PAN, RIGHT: MOUSE.DOLLY }} />
@@ -100,7 +85,7 @@
         return () => {};
       }} />
   </T.BufferGeometry>
-  <T.PointsMaterial size={0.5} vertexColors />
+  <T.PointsMaterial size={0.075} vertexColors />
 </T.Points>
 
 {#each meshes as m (m.name)}

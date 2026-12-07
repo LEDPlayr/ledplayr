@@ -1,42 +1,37 @@
 <script lang="ts">
-  import type { Model, Submodel } from "#lib/client/index.js";
-  import type { DisplayNode } from "#lib/displayMap.js";
+  import type { Layout, Submodel } from "#lib/client/index.js";
+  import type { DisplayNode } from "#lib/layout.js";
 
   import { Canvas } from "@threlte/core";
   import { onMount } from "svelte";
   import * as THREE from "three";
 
-  import {
-    delSubmodel,
-    getDisplay,
-    listModels,
-    listSubmodels,
-    saveSubmodel,
-  } from "#lib/client/index.js";
   import Panel from "#lib/components/Panel.svelte";
   import SubmodelPicker from "#lib/components/SubmodelPicker.svelte";
-  import { parseDisplayMap } from "#lib/displayMap.js";
-  import { nodesForModel } from "#lib/sequenceCompositor.js";
-  import { notify } from "#lib/utils.js";
+  import { loadLayout, submodelNodes, updateLayout } from "#lib/layout.js";
+  import { newId, notify } from "#lib/utils.js";
 
-  let models: Model[] = $state([]);
-  let displayNodes: DisplayNode[] = $state([]);
-  let submodels: Submodel[] = $state([]);
+  let layout: Layout | undefined = $state.raw();
 
-  let selectedModelName = $state("");
-  const selectedModel = $derived(models.find((m) => m.Name === selectedModelName));
-  const modelNodes = $derived(selectedModel ? nodesForModel(selectedModel, displayNodes) : []);
-  const submodelsForModel = $derived(submodels.filter((s) => s.model === selectedModelName));
+  let selectedModelId = $state("");
+  const selectedModel = $derived(layout?.models.find((m) => m.id === selectedModelId));
+  // Only this model is shown, so its own positions and numbering will do
+  const modelNodes: DisplayNode[] = $derived(
+    selectedModel?.nodes.map(([x, y, z], node) => ({ x, y, z, node })) ?? [],
+  );
 
-  // The submodel currently being created/edited - `undefined` name means
-  // "not editing anything yet", so the picker/save controls stay hidden
-  // until the user starts a new submodel or opens an existing one.
-  let editingName: string | undefined = $state(undefined);
+  // The submodel being created or edited. The picker and save controls stay
+  // hidden until there is one.
+  let editing: { id: string; name: string } | undefined = $state();
   let editingNodes: Set<number> = $state(new Set());
   let newSubmodelName = $state("");
 
   const otherSubmodelNodes = $derived(
-    new Set(submodelsForModel.filter((s) => s.name !== editingName).flatMap((s) => s.nodes)),
+    new Set(
+      selectedModel?.submodels
+        .filter((s) => s.id !== editing?.id)
+        .flatMap((s) => submodelNodes(selectedModel, s)),
+    ),
   );
 
   let pickerMode: "orbit" | "select" = $state("orbit");
@@ -44,74 +39,64 @@
     $state(undefined);
 
   onMount(async () => {
-    await Promise.all([loadModels(), loadDisplay(), loadSubmodels()]);
+    layout = await loadLayout();
   });
-
-  const loadModels = async () => {
-    const { data, error } = await listModels();
-    if (data) models = data;
-    if (error) notify(`${error.error}`, "error");
-  };
-
-  const loadDisplay = async () => {
-    const { data, error } = await getDisplay();
-    if (data) displayNodes = parseDisplayMap(data as string);
-    if (error) notify(`${error.error}`, "error");
-  };
-
-  const loadSubmodels = async () => {
-    const { data, error } = await listSubmodels();
-    if (data) submodels = data;
-    if (error) notify(`${error.error}`, "error");
-  };
 
   function startNew() {
     if (!newSubmodelName.trim()) return;
-    editingName = newSubmodelName.trim();
+    editing = { id: newId(), name: newSubmodelName.trim() };
     editingNodes = new Set();
     newSubmodelName = "";
   }
 
   function edit(submodel: Submodel) {
-    editingName = submodel.name;
-    editingNodes = new Set(submodel.nodes);
+    if (!selectedModel) return;
+    editing = { id: submodel.id, name: submodel.name };
+    editingNodes = new Set(submodelNodes(selectedModel, submodel));
   }
 
   function cancelEdit() {
-    editingName = undefined;
+    editing = undefined;
     editingNodes = new Set();
   }
 
   async function save() {
-    if (!selectedModelName || !editingName) return;
+    if (!layout || !editing) return;
 
-    const { error } = await saveSubmodel({
-      path: { model: selectedModelName, name: editingName },
-      body: { model: selectedModelName, name: editingName, nodes: [...editingNodes] },
+    const submodel = { ...editing, nodes: [...editingNodes].sort((a, b) => a - b) };
+    const saved = await updateLayout(layout, (draft) => {
+      const submodels = draft.models.find((m) => m.id === selectedModelId)?.submodels;
+      const existing = submodels?.findIndex((s) => s.id === submodel.id) ?? -1;
+      if (existing >= 0) submodels?.splice(existing, 1, submodel);
+      else submodels?.push(submodel);
     });
+    if (!saved) return;
 
-    if (error) {
-      notify(`${error.error}`, "error");
-      return;
-    }
-
+    layout = saved;
     notify("Submodel saved", "success");
-    await loadSubmodels();
     cancelEdit();
   }
 
   async function remove(submodel: Submodel) {
-    const { error } = await delSubmodel({
-      path: { model: submodel.model, name: submodel.name },
-    });
+    if (!layout) return;
 
-    if (error) {
-      notify(`${error.error}`, "error");
+    const groups = layout.groups.filter((g) =>
+      g.members.some((m) => m.kind === "submodel" && m.submodel_id === submodel.id),
+    );
+    if (groups.length > 0) {
+      const names = groups.map((g) => g.name).join(", ");
+      notify(`${submodel.name} is used by these groups: ${names}`, "error");
       return;
     }
 
-    await loadSubmodels();
-    if (editingName === submodel.name) cancelEdit();
+    const saved = await updateLayout(layout, (draft) => {
+      const model = draft.models.find((m) => m.id === selectedModelId);
+      if (model) model.submodels = model.submodels.filter((s) => s.id !== submodel.id);
+    });
+    if (!saved) return;
+
+    layout = saved;
+    if (editing?.id === submodel.id) cancelEdit();
   }
 </script>
 
@@ -128,30 +113,30 @@
         <label class="select select-sm">
           <span class="label">Model</span>
           <select
-            bind:value={selectedModelName}
+            bind:value={selectedModelId}
             onchange={() => {
               cancelEdit();
             }}>
             <option value="">Choose a model</option>
-            {#each models as m (m.Name)}
-              <option value={m.Name}>{m.Name}</option>
+            {#each layout?.models ?? [] as m (m.id)}
+              <option value={m.id}>{m.name}</option>
             {/each}
           </select>
         </label>
 
-        {#if selectedModelName}
+        {#if selectedModel}
           <div class="flex flex-col gap-1">
-            <span class="text-sm opacity-70">Submodels of {selectedModelName}</span>
-            {#if submodelsForModel.length === 0}
+            <span class="text-sm opacity-70">Submodels of {selectedModel.name}</span>
+            {#if selectedModel.submodels.length === 0}
               <span class="text-sm opacity-50">None yet</span>
             {/if}
-            {#each submodelsForModel as s (s.name)}
+            {#each selectedModel.submodels as s (s.id)}
               <div class="flex items-center gap-2">
                 <button
                   class="btn btn-ghost btn-xs grow justify-start"
-                  class:btn-active={editingName === s.name}
+                  class:btn-active={editing?.id === s.id}
                   onclick={() => edit(s)}>
-                  {s.name} ({s.nodes.length} nodes)
+                  {s.name} ({submodelNodes(selectedModel, s).length} lights)
                 </button>
                 <button class="btn btn-ghost btn-xs" onclick={() => remove(s)}>Delete</button>
               </div>
@@ -160,10 +145,10 @@
 
           <div class="divider my-1"></div>
 
-          {#if editingName}
+          {#if editing}
             <div class="flex flex-col gap-2">
               <span class="text-sm opacity-70">
-                Editing <b>{editingName}</b> ({editingNodes.size} nodes selected)
+                Editing <b>{editing.name}</b> ({editingNodes.size} lights selected)
               </span>
               <div class="join">
                 <button
@@ -207,7 +192,7 @@
 
     <Panel title="Picker">
       <div class="relative min-h-120">
-        {#if selectedModel && editingName}
+        {#if selectedModel && editing}
           <Canvas toneMapping={THREE.NoToneMapping}>
             <SubmodelPicker
               nodes={modelNodes}
@@ -224,9 +209,7 @@
           {/if}
         {:else}
           <div class="flex h-full items-center justify-center opacity-50">
-            {selectedModelName
-              ? "Start or select a submodel to edit its nodes"
-              : "Choose a model"}
+            {selectedModel ? "Start or select a submodel to edit its nodes" : "Choose a model"}
           </div>
         {/if}
       </div>

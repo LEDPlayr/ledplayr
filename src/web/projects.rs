@@ -21,7 +21,7 @@ use crate::{
 /// audio track, 0 layers" for one malformed file beats the whole listing
 /// erroring out.
 fn summarize_project(cfg: &Config, name: &str) -> ProjectSummary {
-    let value = storage::read_file(cfg, &name.to_string(), StorageType::Projects)
+    let value = storage::read_file(cfg, name, StorageType::Projects)
         .ok()
         .flatten()
         .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
@@ -155,7 +155,7 @@ pub async fn save_project(
         Err(e) => return APIError::UnexpectedError(e.into()).into_response(),
     };
 
-    match storage::upload_file(&state.cfg, &name, StorageType::Projects, bytes) {
+    match storage::write_file(&state.cfg, &name, StorageType::Projects, &bytes) {
         Ok(_) => APIError::Ok.into_response(),
         Err(e) => APIError::UnexpectedError(e).into_response(),
     }

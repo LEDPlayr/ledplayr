@@ -172,15 +172,15 @@ Do not start a milestone until the previous one's success criteria are met.
 **Goal:** A known-good version to go back to, since Milestone 1 breaks xLights uploads.
 
 ### Tasks
-1. Commit the current work and tag it. Any live show should run from this tag until
-   Milestone 2 is done.
+1. Commit the current work and keep it as a branch, `pre-layout`. Any live show should
+   run from this until Milestone 2 is done.
 2. Back up the instance's database and storage directory.
-3. Record a full xLights upload against the tagged version (discovery, outputs,
+3. Record a full xLights upload against that version (discovery, outputs,
    models, display map, sequences, media). Milestone 6 is built from this recording,
    and it's much harder to get once the endpoints are gone.
 
 ### Success criteria
-- The tagged build plays a sequence on real controllers.
+- The `pre-layout` build plays a sequence on real controllers.
 - The recording includes request and response bodies for every call xLights made.
 
 ---
@@ -190,19 +190,17 @@ Do not start a milestone until the previous one's success criteria are met.
 **Goal:** The backend, player and UI run on the new model, with existing layouts
 converted. No new editing features.
 
-**Progress:** Tasks 1 to 3 and 5 to 7 are done, except for moving the FPP code (task 1),
-saving fingerprints (task 3) and checking FSEQ files at upload. The UI still uses the FPP
-endpoints, so on this branch it can't control what the player does.
+**Status:** Done, except for checking the UI in a browser.
 
 ### Tasks
-1. Turn the repo into a Cargo workspace and add a `ledplayr-import` crate. Move the
-   discovery code (`src/fpp.rs`) and the FPP request types into it.
+1. Turn the repo into a Cargo workspace and add a `ledplayr-import` crate.
 2. Add the layout types and storage. Keep the layout in one document, written
    atomically, so models and wiring can't get out of step.
 3. Add a `channel_maps` table, and a reference to it from `sequences`. Also store a
    fingerprint of the layout when baking. It covers node positions and placements as well
    as light counts, since moving a model changes how 2D and 3D effects look on it.
-4. Add layout endpoints for models, controllers and wiring. Replace the FPP-shaped
+4. Add an endpoint to read and save the whole layout. Saving needs the revision that was
+   read, so two people can't undo each other's changes. Replace the FPP-shaped
    system info, sequence metadata and playlist types with first-party ones.
 5. Write the conversion in `ledplayr-import` as a plain function from FPP files to a
    layout, with a command that runs it on a storage directory:
@@ -231,7 +229,8 @@ endpoints, so on this branch it can't control what the player does.
    under a 5 MB request limit, which a short sequence can exceed. Review the same
    limit for uploads.
 10. Remove the FPP endpoints, discovery and the `multicast` option from the server.
-    Update the README, which lists xLights integration as a feature.
+    Update the README, which lists xLights integration as a feature. Milestone 6 needs
+    this code, so get it from the `pre-layout` branch (`src/fpp.rs` and `src/web/fpp.rs`).
 
 ### Details to watch
 - **Display map channels start at 0**, while `StartChannel` starts at 1.
@@ -252,7 +251,7 @@ endpoints, so on this branch it can't control what the player does.
 - Converting a copy of the local instance gives 12 models and 8 controllers. One
   controller has 2 models and one has 4.
 - For each existing sequence, the new player sends every controller the same bytes as
-  the tagged version. Check this with captured output, not by eye.
+  `pre-layout`. Check this with captured output, not by eye.
 - Moving a model to a different controller and replaying an *unchanged* sequence
   lights that model correctly.
 - Renaming a model breaks no groups, submodels or projects.
@@ -276,9 +275,10 @@ endpoints, so on this branch it can't control what the player does.
 4. Wiring: add models and skipped lights to a controller and reorder them by dragging.
    Show models that aren't wired, or are wired twice.
 5. Show data order in 3D, with the first light marked and a gradient along the wire.
-6. Replace the Outputs page with controllers and wiring.
-7. Mark sequences whose layout has changed since they were baked, and offer to re-bake
-   them.
+6. Move wiring into this page, or link the two closely. Milestone 1 replaced the Outputs
+   page with a Controllers page, where wiring is edited as a list.
+7. List every sequence that's out of date, and offer to re-bake them together. The
+   Sequences page already shows this for one sequence at a time.
 8. Undo and redo.
 
 ### Success criteria

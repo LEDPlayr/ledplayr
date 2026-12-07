@@ -52,10 +52,17 @@ export async function updateStatus() {
   }
 }
 
+/** A random UUID. `crypto.randomUUID` would be simpler, but browsers only provide
+ * it over HTTPS or on localhost, and LEDPlayr is usually neither. */
+export function newId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  return hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
+}
+
 export function rotate<T>(a: Array<T>, n: number): Array<T> {
   const count = -n % a.length;
   return [...a.slice(count, a.length), ...a.slice(0, count)];
 }
-
-// https://github.com/microsoft/TypeScript/issues/51572#issuecomment-1319153323
-export const entries = Object.entries as <T>(obj: T) => Array<[keyof T, T[keyof T]]>;

@@ -50,8 +50,8 @@
 
   interface Props {
     /** The node count to fetch/cache Pattern/MovingPattern gradients for -
-     * a model's own `ChannelCount / 3` for a model-targeted track, or a
-     * representative combined count for a group-targeted track (see
+     * the model's or submodel's own count for a layer that targets one, or a
+     * representative combined count for a group-targeted layer (see
      * `ClipModal`). */
     count: number;
     scenes: Scene[];
@@ -1073,20 +1073,20 @@
       {#if effect3DType === "shockwave3d"}
         <div class="grid grid-cols-3 gap-2">
           <label class="input input-sm">
-            <span class="label">Origin X</span>
+            <span class="label">Origin X (m)</span>
             <input type="number" step="0.1" bind:value={originX3D} />
           </label>
           <label class="input input-sm">
-            <span class="label">Origin Y</span>
+            <span class="label">Origin Y (m)</span>
             <input type="number" step="0.1" bind:value={originY3D} />
           </label>
           <label class="input input-sm">
-            <span class="label">Origin Z</span>
+            <span class="label">Origin Z (m)</span>
             <input type="number" step="0.1" bind:value={originZ3D} />
           </label>
         </div>
         <label class="input input-sm">
-          <span class="label">Shell Width</span>
+          <span class="label">Shell Width (m)</span>
           <input type="number" min="0.01" step="0.1" bind:value={ringWidth3D} />
         </label>
       {/if}
@@ -1102,15 +1102,15 @@
         </label>
         <div class="grid grid-cols-3 gap-2">
           <label class="input input-sm">
-            <span class="label">Center X</span>
+            <span class="label">Center X (m)</span>
             <input type="number" step="0.1" bind:value={orbitCenterX} />
           </label>
           <label class="input input-sm">
-            <span class="label">Center Y</span>
+            <span class="label">Center Y (m)</span>
             <input type="number" step="0.1" bind:value={orbitCenterY} />
           </label>
           <label class="input input-sm">
-            <span class="label">Center Z</span>
+            <span class="label">Center Z (m)</span>
             <input type="number" step="0.1" bind:value={orbitCenterZ} />
           </label>
         </div>

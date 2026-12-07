@@ -22,18 +22,16 @@
 
   let playlistToAdd: Playlist = $state({
     name: "",
-    desc: "",
-    empty: true,
-    leadIn: [],
-    leadOut: [],
-    loopCount: 1,
-    mainPlaylist: [],
-    random: false,
+    description: "",
     repeat: true,
-    version: 3,
+    loop_count: 1,
+    entries: [],
   });
   let selectedPlaylistName: string | undefined = $state();
   let selectedPlaylist: Playlist | undefined = $state();
+  const totalDuration = $derived(
+    selectedPlaylist?.entries.reduce((sum, e) => sum + (e.duration ?? 0), 0),
+  );
   let playlists: string[] = $state([]);
   let sequences: string[] = $state([]);
   let selectedSequenceName: string | undefined = $state();
@@ -72,9 +70,9 @@
     });
     if (data) {
       playlistToAdd.name = "";
-      playlistToAdd.desc = "";
+      playlistToAdd.description = "";
       playlistToAdd.repeat = true;
-      playlistToAdd.loopCount = 1;
+      playlistToAdd.loop_count = 1;
       await loadPlaylists();
     }
     if (error) {
@@ -117,11 +115,10 @@
   const addSequenceToPlaylist = async () => {
     if (!selectedSequenceName || !selectedPlaylist) return;
 
-    selectedPlaylist.mainPlaylist.push({
-      sequenceName: selectedSequenceName,
+    selectedPlaylist.entries.push({
+      sequence: selectedSequenceName,
       enabled: true,
-      playOnce: true,
-      type: "sequence",
+      play_once: true,
     });
 
     await savePlaylist();
@@ -129,21 +126,21 @@
 
   const moveSequenceUp = async (idx: number) => {
     if (!selectedPlaylist || idx - 1 < 0) return;
-    const removed = selectedPlaylist.mainPlaylist.splice(idx, 1);
-    selectedPlaylist.mainPlaylist.splice(idx - 1, 0, ...removed);
+    const removed = selectedPlaylist.entries.splice(idx, 1);
+    selectedPlaylist.entries.splice(idx - 1, 0, ...removed);
     await savePlaylist();
   };
 
   const moveSequenceDown = async (idx: number) => {
-    if (!selectedPlaylist || idx >= selectedPlaylist.mainPlaylist.length) return;
-    const removed = selectedPlaylist.mainPlaylist.splice(idx, 1);
-    selectedPlaylist.mainPlaylist.splice(idx + 1, 0, ...removed);
+    if (!selectedPlaylist || idx >= selectedPlaylist.entries.length) return;
+    const removed = selectedPlaylist.entries.splice(idx, 1);
+    selectedPlaylist.entries.splice(idx + 1, 0, ...removed);
     await savePlaylist();
   };
 
   const removeSequence = async (idx: number) => {
     if (!selectedPlaylist) return;
-    selectedPlaylist.mainPlaylist.splice(idx, 1);
+    selectedPlaylist.entries.splice(idx, 1);
     await savePlaylist();
   };
 
@@ -178,7 +175,7 @@
 
       <label class="input w-full max-w-xl">
         <span class="label">Description:</span>
-        <input type="text" bind:value={playlistToAdd.desc} placeholder="Description" />
+        <input type="text" bind:value={playlistToAdd.description} placeholder="Description" />
       </label>
 
       <label class="label">
@@ -191,7 +188,7 @@
         <input
           type="number"
           disabled={playlistToAdd.repeat}
-          bind:value={playlistToAdd.loopCount}
+          bind:value={playlistToAdd.loop_count}
           min={1} />
       </label>
     </fieldset>
@@ -245,7 +242,7 @@
                     type="text"
                     class="input input-sm w-full"
                     placeholder="Description"
-                    bind:value={selectedPlaylist.desc} />
+                    bind:value={selectedPlaylist.description} />
                 </td>
               </tr>
               <tr>
@@ -264,15 +261,15 @@
                     type="number"
                     class="input input-sm w-full"
                     min={1}
-                    bind:value={selectedPlaylist.loopCount} />
+                    bind:value={selectedPlaylist.loop_count} />
                 </td>
               </tr>
               <tr>
-                <th>Total Sequences</th><td>{selectedPlaylist.playlistInfo?.total_items}</td>
+                <th>Total Sequences</th><td>{selectedPlaylist.entries.length}</td>
               </tr>
               <tr>
                 <th>Total Duration (s)</th>
-                <td>{selectedPlaylist.playlistInfo?.total_duration}</td>
+                <td>{totalDuration}</td>
               </tr>
             </tbody>
           </table>
@@ -317,13 +314,13 @@
         <div>
           <h3 class="mt-4 text-lg lg:mt-0">List of seqeunces</h3>
 
-          {#if selectedPlaylist.mainPlaylist.length > 0}
+          {#if selectedPlaylist.entries.length > 0}
             <ul class="mt-4 flex flex-col gap-4">
-              {#each selectedPlaylist.mainPlaylist as s, i (i)}
+              {#each selectedPlaylist.entries as s, i (i)}
                 <li class="border-base-300 rounded-lg border p-4">
                   <div class="flex flex-col gap-2 lg:flex-row">
                     <span class="grow leading-8 {s.enabled ? '' : 'text-error'}">
-                      {s.sequenceName} ({s.duration}s)
+                      {s.sequence} ({s.duration}s)
                     </span>
 
                     <select
@@ -336,7 +333,7 @@
                     </select>
 
                     <select
-                      bind:value={s.playOnce}
+                      bind:value={s.play_once}
                       onchange={savePlaylist}
                       class="select select-sm grow"
                       aria-label="Determines whether this sequences play once, or repeats">
@@ -356,7 +353,7 @@
                       </button>
 
                       <button
-                        disabled={i == selectedPlaylist.mainPlaylist.length - 1}
+                        disabled={i == selectedPlaylist.entries.length - 1}
                         onclick={async () => {
                           await moveSequenceDown(i);
                         }}

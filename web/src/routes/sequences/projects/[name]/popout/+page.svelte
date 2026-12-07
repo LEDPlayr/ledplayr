@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { AudioEnvelope } from "#lib/audioEnvelope.js";
-  import type { Mesh, Model, ModelGroup, Scene, Submodel } from "#lib/client/index.js";
-  import type { DisplayNode } from "#lib/displayMap.js";
+  import type { Layout, Mesh, Scene } from "#lib/client/index.js";
   import type { SequenceProject } from "#lib/sequenceProject.js";
 
   import { Canvas } from "@threlte/core";
@@ -9,17 +8,9 @@
   import * as THREE from "three";
 
   import { emptyAudioEnvelope, loadProjectAudioEnvelope } from "#lib/audioEnvelope.js";
-  import {
-    getDisplay,
-    getProject,
-    listMeshes,
-    listModelGroups,
-    listModels,
-    listScenes,
-    listSubmodels,
-  } from "#lib/client/index.js";
+  import { getProject, listMeshes, listScenes } from "#lib/client/index.js";
   import VirtualDisplay from "#lib/components/VirtualDisplay.svelte";
-  import { parseDisplayMap } from "#lib/displayMap.js";
+  import { indexLayout, loadLayout } from "#lib/layout.js";
   import { composite } from "#lib/sequenceCompositor.js";
   import { normalizeProject, totalFrames } from "#lib/sequenceProject.js";
   import { createPreviewChannel, patterns } from "#lib/stores.js";
@@ -29,12 +20,10 @@
   const projectName = $derived(page.params.name ?? "");
 
   let project: SequenceProject | undefined = $state();
-  let models: Model[] = $state([]);
-  let groups: ModelGroup[] = $state([]);
-  let submodels: Submodel[] = $state([]);
+  let layout: Layout | undefined = $state.raw();
+  const index = $derived(layout && indexLayout(layout));
   let meshes: Mesh[] = $state([]);
   let scenes: Scene[] = $state([]);
-  let displayNodes: DisplayNode[] = $state([]);
   let light = $state(5);
   let selectedSceneName = $state("");
 
@@ -96,12 +85,11 @@
   onMount(async () => {
     await Promise.all([
       loadProject(),
-      loadModels(),
-      loadGroups(),
-      loadSubmodels(),
+      loadLayout().then((l) => {
+        layout = l;
+      }),
       loadMeshes(),
       loadScenes(),
-      loadDisplay(),
     ]);
   });
 
@@ -109,36 +97,6 @@
     const { data, error } = await getProject({ path: { name: projectName } });
     if (data) {
       project = normalizeProject(data);
-    }
-    if (error) {
-      notify(`${error.error}`, "error");
-    }
-  };
-
-  const loadModels = async () => {
-    const { data, error } = await listModels();
-    if (data) {
-      models = data;
-    }
-    if (error) {
-      notify(`${error.error}`, "error");
-    }
-  };
-
-  const loadGroups = async () => {
-    const { data, error } = await listModelGroups();
-    if (data) {
-      groups = data;
-    }
-    if (error) {
-      notify(`${error.error}`, "error");
-    }
-  };
-
-  const loadSubmodels = async () => {
-    const { data, error } = await listSubmodels();
-    if (data) {
-      submodels = data;
     }
     if (error) {
       notify(`${error.error}`, "error");
@@ -165,29 +123,9 @@
     }
   };
 
-  const loadDisplay = async () => {
-    const { data, error } = await getDisplay();
-    if (data) {
-      displayNodes = parseDisplayMap(data as string);
-    }
-    if (error) {
-      notify(`${error.error}`, "error");
-    }
-  };
-
   let colors = $derived(
-    project
-      ? composite(
-          project,
-          models,
-          displayNodes,
-          scenesByName,
-          $patterns,
-          groups,
-          submodels,
-          $channel.frame,
-          audioEnvelope,
-        )
+    project && index
+      ? composite(project, index, scenesByName, $patterns, $channel.frame, audioEnvelope)
       : [],
   );
 </script>
@@ -207,9 +145,9 @@
     </select>
   </label>
 
-  {#if project}
+  {#if project && index}
     <Canvas toneMapping={THREE.NoToneMapping}>
-      <VirtualDisplay {colors} {light} {meshes} bind:this={sceneRef} />
+      <VirtualDisplay nodes={index.nodes} {colors} {light} {meshes} bind:this={sceneRef} />
     </Canvas>
   {/if}
 </div>

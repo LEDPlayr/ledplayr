@@ -8,8 +8,8 @@ import { mulberry32 } from "#lib/rng.js";
 
 /**
  * Coordinate convention for every effect in this module: `x,y,z` are a
- * node's *real* world-space position (from the xLights virtual display map,
- * see `#lib/displayMap.ts`) - not a camera-projected `u,v` like
+ * node's *real* world-space position (in metres,
+ * see `#lib/layout.ts`) - not a camera-projected `u,v` like
  * `#lib/effects2d.ts`. That's the whole point of this module: these
  * effects look identical regardless of which saved camera/scene is being
  * viewed through, since they never go through `#lib/projection.ts` at all
@@ -47,7 +47,7 @@ export interface Rain3DParams {
   axis: Axis3D;
   /** 0-1: proportion of the model covered by falling streaks at any instant. */
   density: number;
-  /** How fast streaks fall, in world-units per second. */
+  /** How fast streaks fall, in metres per second. */
   speed: number;
   /** Spatial frequency across the two non-falling axes. */
   scale: number;
@@ -70,9 +70,9 @@ export interface Shockwave3DParams {
   origin: { x: number; y: number; z: number };
   color: Color;
   background: Color;
-  /** How fast the shockwave's radius grows, in world-units per second. */
+  /** How fast the shockwave's radius grows, in metres per second. */
   speed: number;
-  /** Shell thickness, in world-units. */
+  /** Shell thickness, in metres. */
   width: number;
 }
 

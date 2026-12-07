@@ -1,9 +1,9 @@
-import type { Color, SystemInfo } from "./client";
+import type { Color, System } from "./client";
 import type { Notification, PlayerStatus } from "./types";
 
 import { writable } from "svelte/store";
 
-export const sysInfo = writable<SystemInfo | undefined>(undefined);
+export const sysInfo = writable<System | undefined>(undefined);
 export const playerStatus = writable<PlayerStatus>("unknown");
 export const notifications = writable<Notification>(undefined);
 

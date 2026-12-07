@@ -64,7 +64,7 @@ pub async fn download_mesh(
 
     match storage::read_file(&state.cfg, &mesh_name, StorageType::Meshes) {
         Ok(Some(d)) => ([(header::CONTENT_TYPE, "model/gltf-binary")], d).into_response(),
-        Ok(None) => APIError::BadRequest("models.json not found".into()).into_response(),
+        Ok(None) => APIError::NotFound("Mesh".into()).into_response(),
         Err(e) => APIError::UnexpectedError(e).into_response(),
     }
 }

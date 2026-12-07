@@ -21,9 +21,6 @@ import type {
   DelMeshData,
   DelMeshErrors,
   DelMeshResponses,
-  DelModelGroupData,
-  DelModelGroupErrors,
-  DelModelGroupResponses,
   DelPlaylistData,
   DelPlaylistErrors,
   DelPlaylistResponses,
@@ -39,9 +36,6 @@ import type {
   DelSequenceData,
   DelSequenceErrors,
   DelSequenceResponses,
-  DelSubmodelData,
-  DelSubmodelErrors,
-  DelSubmodelResponses,
   DisconnectBluetoothDeviceData,
   DisconnectBluetoothDeviceErrors,
   DisconnectBluetoothDeviceResponses,
@@ -51,30 +45,21 @@ import type {
   FileUploadData,
   FileUploadErrors,
   FileUploadResponses,
-  FppCommandData,
-  FppCommandErrors,
-  FppCommandResponses,
   GetButtonData,
   GetButtonErrors,
   GetButtonResponses,
   GetCurrentTimeAndTimezoneData,
   GetCurrentTimeAndTimezoneErrors,
   GetCurrentTimeAndTimezoneResponses,
-  GetDisplayData,
-  GetDisplayErrors,
-  GetDisplayResponses,
+  GetLayoutData,
+  GetLayoutErrors,
+  GetLayoutResponses,
   GetLogData,
   GetLogErrors,
   GetLogResponses,
   GetMediaData,
   GetMediaErrors,
   GetMediaResponses,
-  GetModelGroupData,
-  GetModelGroupErrors,
-  GetModelGroupResponses,
-  GetOutputsData,
-  GetOutputsErrors,
-  GetOutputsResponses,
   GetPlaylistData,
   GetPlaylistErrors,
   GetPlaylistResponses,
@@ -96,9 +81,8 @@ import type {
   GetStatusData,
   GetStatusErrors,
   GetStatusResponses,
-  GetSubmodelData,
-  GetSubmodelErrors,
-  GetSubmodelResponses,
+  GetSystemData,
+  GetSystemResponses,
   GetTestPatternData,
   GetTestPatternErrors,
   GetTestPatternResponses,
@@ -120,12 +104,6 @@ import type {
   ListMeshesData,
   ListMeshesErrors,
   ListMeshesResponses,
-  ListModelGroupsData,
-  ListModelGroupsErrors,
-  ListModelGroupsResponses,
-  ListModelsData,
-  ListModelsErrors,
-  ListModelsResponses,
   ListPlaylistsData,
   ListPlaylistsErrors,
   ListPlaylistsNumberedData,
@@ -144,9 +122,6 @@ import type {
   ListSequencesData,
   ListSequencesErrors,
   ListSequencesResponses,
-  ListSubmodelsData,
-  ListSubmodelsErrors,
-  ListSubmodelsResponses,
   ListTimezonesData,
   ListTimezonesErrors,
   ListTimezonesResponses,
@@ -165,21 +140,21 @@ import type {
   NewScheduleData,
   NewScheduleErrors,
   NewScheduleResponses,
+  RunPlaylistData,
+  RunPlaylistErrors,
+  RunPlaylistResponses,
   RunSequenceData,
   RunSequenceErrors,
   RunSequenceResponses,
   RunTestData,
   RunTestErrors,
   RunTestResponses,
-  SaveModelGroupData,
-  SaveModelGroupErrors,
-  SaveModelGroupResponses,
+  SaveLayoutData,
+  SaveLayoutErrors,
+  SaveLayoutResponses,
   SaveProjectData,
   SaveProjectErrors,
   SaveProjectResponses,
-  SaveSubmodelData,
-  SaveSubmodelErrors,
-  SaveSubmodelResponses,
   SetDefaultAudioDeviceData,
   SetDefaultAudioDeviceErrors,
   SetDefaultAudioDeviceResponses,
@@ -192,8 +167,6 @@ import type {
   StopData,
   StopErrors,
   StopResponses,
-  SystemInfoData,
-  SystemInfoResponses,
   UpdateButtonData,
   UpdateButtonErrors,
   UpdateButtonResponses,
@@ -212,15 +185,6 @@ import type {
   UpdateSequenceData,
   UpdateSequenceErrors,
   UpdateSequenceResponses,
-  UploadDisplayData,
-  UploadDisplayErrors,
-  UploadDisplayResponses,
-  UploadModelsData,
-  UploadModelsErrors,
-  UploadModelsResponses,
-  UploadOutputsData,
-  UploadOutputsErrors,
-  UploadOutputsResponses,
 } from "./types.gen";
 
 import { formDataBodySerializer } from "./client";
@@ -317,36 +281,6 @@ export const listButtons = <ThrowOnError extends boolean = false>(
   (options?.client ?? client).get<ListButtonsResponses, ListButtonsErrors, ThrowOnError>({
     url: "/api/buttons",
     ...options,
-  });
-
-/**
- * Retrieve outputs.json
- *
- * Download the outputs in JSON format
- */
-export const getOutputs = <ThrowOnError extends boolean = false>(
-  options?: Options<GetOutputsData, ThrowOnError>,
-): RequestResult<GetOutputsResponses, GetOutputsErrors, ThrowOnError> =>
-  (options?.client ?? client).get<GetOutputsResponses, GetOutputsErrors, ThrowOnError>({
-    url: "/api/channel/output/universeOutputs",
-    ...options,
-  });
-
-/**
- * Upload outputs.json
- *
- * Upload the outputs in JSON format
- */
-export const uploadOutputs = <ThrowOnError extends boolean = false>(
-  options: Options<UploadOutputsData, ThrowOnError>,
-): RequestResult<UploadOutputsResponses, UploadOutputsErrors, ThrowOnError> =>
-  (options.client ?? client).post<UploadOutputsResponses, UploadOutputsErrors, ThrowOnError>({
-    url: "/api/channel/output/universeOutputs",
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...options.headers,
-    },
   });
 
 /**
@@ -493,32 +427,34 @@ export const listTimezones = <ThrowOnError extends boolean = false>(
   });
 
 /**
- * Retrieve VirtualDisplayMap
+ * Get the layout
  *
- * Download the VirtualDisplayMap
+ * Every model, controller and group in the show. A new install has an empty
+ * layout.
  */
-export const getDisplay = <ThrowOnError extends boolean = false>(
-  options?: Options<GetDisplayData, ThrowOnError>,
-): RequestResult<GetDisplayResponses, GetDisplayErrors, ThrowOnError> =>
-  (options?.client ?? client).get<GetDisplayResponses, GetDisplayErrors, ThrowOnError>({
-    url: "/api/configfile/virtualdisplaymap",
+export const getLayout = <ThrowOnError extends boolean = false>(
+  options?: Options<GetLayoutData, ThrowOnError>,
+): RequestResult<GetLayoutResponses, GetLayoutErrors, ThrowOnError> =>
+  (options?.client ?? client).get<GetLayoutResponses, GetLayoutErrors, ThrowOnError>({
+    url: "/api/layout",
     ...options,
   });
 
 /**
- * Upload VirtualDisplayMap
+ * Save the layout
  *
- * Upload the VirtualDisplayMap
+ * Replaces the whole layout. `revision` must match the saved layout, so that
+ * two people editing at once can't undo each other's changes. The player uses
+ * the new layout the next time it's started.
  */
-export const uploadDisplay = <ThrowOnError extends boolean = false>(
-  options: Options<UploadDisplayData, ThrowOnError>,
-): RequestResult<UploadDisplayResponses, UploadDisplayErrors, ThrowOnError> =>
-  (options.client ?? client).post<UploadDisplayResponses, UploadDisplayErrors, ThrowOnError>({
-    bodySerializer: null,
-    url: "/api/configfile/virtualdisplaymap",
+export const saveLayout = <ThrowOnError extends boolean = false>(
+  options: Options<SaveLayoutData, ThrowOnError>,
+): RequestResult<SaveLayoutResponses, SaveLayoutErrors, ThrowOnError> =>
+  (options.client ?? client).put<SaveLayoutResponses, SaveLayoutErrors, ThrowOnError>({
+    url: "/api/layout",
     ...options,
     headers: {
-      "Content-Type": "application/octet-stream",
+      "Content-Type": "application/json",
       ...options.headers,
     },
   });
@@ -661,95 +597,6 @@ export const listMeshes = <ThrowOnError extends boolean = false>(
   });
 
 /**
- * Delete a model group
- *
- * Remove a saved model group
- */
-export const delModelGroup = <ThrowOnError extends boolean = false>(
-  options: Options<DelModelGroupData, ThrowOnError>,
-): RequestResult<DelModelGroupResponses, DelModelGroupErrors, ThrowOnError> =>
-  (options.client ?? client).delete<DelModelGroupResponses, DelModelGroupErrors, ThrowOnError>({
-    url: "/api/model-group/{name}",
-    ...options,
-  });
-
-/**
- * Get a model group
- *
- * Fetch a single model group by name
- */
-export const getModelGroup = <ThrowOnError extends boolean = false>(
-  options: Options<GetModelGroupData, ThrowOnError>,
-): RequestResult<GetModelGroupResponses, GetModelGroupErrors, ThrowOnError> =>
-  (options.client ?? client).get<GetModelGroupResponses, GetModelGroupErrors, ThrowOnError>({
-    url: "/api/model-group/{name}",
-    ...options,
-  });
-
-/**
- * Save a model group
- *
- * Create or overwrite a model group. `models` order is preserved exactly -
- * it defines the cascade direction when this group is projected in "group"
- * mode by the sequence editor.
- */
-export const saveModelGroup = <ThrowOnError extends boolean = false>(
-  options: Options<SaveModelGroupData, ThrowOnError>,
-): RequestResult<SaveModelGroupResponses, SaveModelGroupErrors, ThrowOnError> =>
-  (options.client ?? client).put<SaveModelGroupResponses, SaveModelGroupErrors, ThrowOnError>({
-    url: "/api/model-group/{name}",
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...options.headers,
-    },
-  });
-
-/**
- * List all model groups
- *
- * List all saved model groups
- */
-export const listModelGroups = <ThrowOnError extends boolean = false>(
-  options?: Options<ListModelGroupsData, ThrowOnError>,
-): RequestResult<ListModelGroupsResponses, ListModelGroupsErrors, ThrowOnError> =>
-  (options?.client ?? client).get<
-    ListModelGroupsResponses,
-    ListModelGroupsErrors,
-    ThrowOnError
-  >({ url: "/api/model-groups", ...options });
-
-/**
- * Retrieve models.json
- *
- * Download the models in JSON format
- */
-export const listModels = <ThrowOnError extends boolean = false>(
-  options?: Options<ListModelsData, ThrowOnError>,
-): RequestResult<ListModelsResponses, ListModelsErrors, ThrowOnError> =>
-  (options?.client ?? client).get<ListModelsResponses, ListModelsErrors, ThrowOnError>({
-    url: "/api/models",
-    ...options,
-  });
-
-/**
- * Upload models.json
- *
- * Upload the models in JSON format
- */
-export const uploadModels = <ThrowOnError extends boolean = false>(
-  options: Options<UploadModelsData, ThrowOnError>,
-): RequestResult<UploadModelsResponses, UploadModelsErrors, ThrowOnError> =>
-  (options.client ?? client).post<UploadModelsResponses, UploadModelsErrors, ThrowOnError>({
-    url: "/api/models",
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...options.headers,
-    },
-  });
-
-/**
  * Get the player status
  */
 export const getStatus = <ThrowOnError extends boolean = false>(
@@ -761,15 +608,25 @@ export const getStatus = <ThrowOnError extends boolean = false>(
   });
 
 /**
+ * Play a single playlist
+ */
+export const runPlaylist = <ThrowOnError extends boolean = false>(
+  options: Options<RunPlaylistData, ThrowOnError>,
+): RequestResult<RunPlaylistResponses, RunPlaylistErrors, ThrowOnError> =>
+  (options.client ?? client).post<RunPlaylistResponses, RunPlaylistErrors, ThrowOnError>({
+    url: "/api/player/playlist/{playlist}",
+    ...options,
+  });
+
+/**
  * Start the player scheduling
  */
 export const startScheduler = <ThrowOnError extends boolean = false>(
   options?: Options<StartSchedulerData, ThrowOnError>,
 ): RequestResult<StartSchedulerResponses, StartSchedulerErrors, ThrowOnError> =>
-  (options?.client ?? client).get<StartSchedulerResponses, StartSchedulerErrors, ThrowOnError>({
-    url: "/api/player/schedule",
-    ...options,
-  });
+  (options?.client ?? client).post<StartSchedulerResponses, StartSchedulerErrors, ThrowOnError>(
+    { url: "/api/player/schedule", ...options },
+  );
 
 /**
  * Play a single sequence
@@ -777,7 +634,7 @@ export const startScheduler = <ThrowOnError extends boolean = false>(
 export const runSequence = <ThrowOnError extends boolean = false>(
   options: Options<RunSequenceData, ThrowOnError>,
 ): RequestResult<RunSequenceResponses, RunSequenceErrors, ThrowOnError> =>
-  (options.client ?? client).get<RunSequenceResponses, RunSequenceErrors, ThrowOnError>({
+  (options.client ?? client).post<RunSequenceResponses, RunSequenceErrors, ThrowOnError>({
     url: "/api/player/sequence/{sequence}",
     ...options,
   });
@@ -788,7 +645,7 @@ export const runSequence = <ThrowOnError extends boolean = false>(
 export const stop = <ThrowOnError extends boolean = false>(
   options?: Options<StopData, ThrowOnError>,
 ): RequestResult<StopResponses, StopErrors, ThrowOnError> =>
-  (options?.client ?? client).get<StopResponses, StopErrors, ThrowOnError>({
+  (options?.client ?? client).post<StopResponses, StopErrors, ThrowOnError>({
     url: "/api/player/stop",
     ...options,
   });
@@ -1145,19 +1002,18 @@ export const updateSequence = <ThrowOnError extends boolean = false>(
 /**
  * Bake a sequence-editor project into a playable sequence
  *
- * Accepts the fully-rendered raw channel data for every frame (produced
- * client-side by the sequence editor) and writes it out as a normal `.fseq`
- * file, indistinguishable to the rest of the app from one uploaded from
- * xLights.
+ * The body is every frame's channels, one frame after another. Each frame has
+ * every node of every model, in the same order as the layout.
  */
 export const bakeSequence = <ThrowOnError extends boolean = false>(
   options: Options<BakeSequenceData, ThrowOnError>,
 ): RequestResult<BakeSequenceResponses, BakeSequenceErrors, ThrowOnError> =>
   (options.client ?? client).post<BakeSequenceResponses, BakeSequenceErrors, ThrowOnError>({
+    bodySerializer: null,
     url: "/api/sequence/{filename}/bake",
     ...options,
     headers: {
-      "Content-Type": "application/json",
+      "Content-Type": "application/octet-stream",
       ...options.headers,
     },
   });
@@ -1188,76 +1044,13 @@ export const listSequences = <ThrowOnError extends boolean = false>(
   });
 
 /**
- * Delete a submodel
- *
- * Remove a saved submodel
+ * Get information about the device LEDPlayr is running on
  */
-export const delSubmodel = <ThrowOnError extends boolean = false>(
-  options: Options<DelSubmodelData, ThrowOnError>,
-): RequestResult<DelSubmodelResponses, DelSubmodelErrors, ThrowOnError> =>
-  (options.client ?? client).delete<DelSubmodelResponses, DelSubmodelErrors, ThrowOnError>({
-    url: "/api/submodel/{model}/{name}",
-    ...options,
-  });
-
-/**
- * Get a submodel
- *
- * Fetch a single submodel by its parent model name and submodel name
- */
-export const getSubmodel = <ThrowOnError extends boolean = false>(
-  options: Options<GetSubmodelData, ThrowOnError>,
-): RequestResult<GetSubmodelResponses, GetSubmodelErrors, ThrowOnError> =>
-  (options.client ?? client).get<GetSubmodelResponses, GetSubmodelErrors, ThrowOnError>({
-    url: "/api/submodel/{model}/{name}",
-    ...options,
-  });
-
-/**
- * Save a submodel
- *
- * Create or overwrite a submodel. `nodes` is preserved exactly as given -
- * it need not be contiguous, need not cover every node in the model, and
- * may overlap another submodel of the same model.
- */
-export const saveSubmodel = <ThrowOnError extends boolean = false>(
-  options: Options<SaveSubmodelData, ThrowOnError>,
-): RequestResult<SaveSubmodelResponses, SaveSubmodelErrors, ThrowOnError> =>
-  (options.client ?? client).put<SaveSubmodelResponses, SaveSubmodelErrors, ThrowOnError>({
-    url: "/api/submodel/{model}/{name}",
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...options.headers,
-    },
-  });
-
-/**
- * List all submodels
- *
- * List every saved submodel, across every model. Callers filter by
- * `model` client-side, the same flat-collection pattern `ModelGroup` uses.
- */
-export const listSubmodels = <ThrowOnError extends boolean = false>(
-  options?: Options<ListSubmodelsData, ThrowOnError>,
-): RequestResult<ListSubmodelsResponses, ListSubmodelsErrors, ThrowOnError> =>
-  (options?.client ?? client).get<ListSubmodelsResponses, ListSubmodelsErrors, ThrowOnError>({
-    url: "/api/submodels",
-    ...options,
-  });
-
-/**
- * Get system info.
- *
- * Get the high-level system information. This endpoint is used
- * to simulate FPP and make us discoverable by other software such
- * as xLights. Some values are hard-coded to ensure compatibility.
- */
-export const systemInfo = <ThrowOnError extends boolean = false>(
-  options?: Options<SystemInfoData, ThrowOnError>,
-): RequestResult<SystemInfoResponses, unknown, ThrowOnError> =>
-  (options?.client ?? client).get<SystemInfoResponses, unknown, ThrowOnError>({
-    url: "/api/system/info",
+export const getSystem = <ThrowOnError extends boolean = false>(
+  options?: Options<GetSystemData, ThrowOnError>,
+): RequestResult<GetSystemResponses, unknown, ThrowOnError> =>
+  (options?.client ?? client).get<GetSystemResponses, unknown, ThrowOnError>({
+    url: "/api/system",
     ...options,
   });
 
@@ -1277,12 +1070,12 @@ export const getTestPattern = <ThrowOnError extends boolean = false>(
   });
 
 /**
- * Upload a file
+ * Upload files
  *
- * Accepts fseq sequences or media files such as
- * images and videos. The uploaded file is automatically
- * sorted into the relevant upload directory so a call to
- * `moveFile` isn't required and will be ignore.
+ * Accepts FSEQ sequences and audio files, and works out which is which.
+ *
+ * A sequence has to be for the layout that was imported, as there's no other
+ * way to tell which model each channel is for.
  */
 export const fileUpload = <ThrowOnError extends boolean = false>(
   options: Options<FileUploadData, ThrowOnError>,
@@ -1295,20 +1088,4 @@ export const fileUpload = <ThrowOnError extends boolean = false>(
       "Content-Type": null,
       ...options.headers,
     },
-  });
-
-/**
- * Run an FPP Command
- *
- * This method isn't really implemented. The only command you
- * can issue is `moveFile` and all that really does is check
- * whether a file exists or not - it doesn't move it because
- * that's handled at upload time.
- */
-export const fppCommand = <ThrowOnError extends boolean = false>(
-  options: Options<FppCommandData, ThrowOnError>,
-): RequestResult<FppCommandResponses, FppCommandErrors, ThrowOnError> =>
-  (options.client ?? client).get<FppCommandResponses, FppCommandErrors, ThrowOnError>({
-    url: "/fppxml.php",
-    ...options,
   });

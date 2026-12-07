@@ -10,7 +10,7 @@
 
   import "../app.css";
 
-  import { systemInfo } from "#lib/client/index.js";
+  import { getSystem } from "#lib/client/index.js";
   import { updateStatus } from "#lib/utils.js";
 
   let { children } = $props();
@@ -60,7 +60,7 @@
     await updateStatus();
 
     try {
-      $sysInfo = (await systemInfo()).data;
+      $sysInfo = (await getSystem()).data;
     } catch (_err) {
       $sysInfo = undefined;
     }

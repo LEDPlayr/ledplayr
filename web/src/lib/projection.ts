@@ -1,5 +1,5 @@
 import type { Scene } from "#lib/client/index.js";
-import type { DisplayNode } from "#lib/displayMap.js";
+import type { DisplayNode } from "#lib/layout.js";
 
 import { PerspectiveCamera, Vector3 } from "three";
 
@@ -37,7 +37,7 @@ function projectViaCamera(scene: Scene, nodes: DisplayNode[]): UV[] {
 }
 
 /** A genuine bird's-eye view: `y` is the vertical/"up" axis in this scene
- * (see `VirtualDisplay.svelte`'s `position={[10, 5, 10]}` camera, standard
+ * (see `VirtualDisplay.svelte`'s `default` camera, standard
  * three.js Y-up convention), so looking straight down means collapsing `y`
  * and projecting onto the `x,z` ground plane - not `x,y` (which would be a
  * front-on view, not a top-down one). */

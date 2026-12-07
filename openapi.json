@@ -264,88 +264,6 @@
         }
       }
     },
-    "/api/channel/output/universeOutputs": {
-      "get": {
-        "tags": [
-          "FPP Compatibility"
-        ],
-        "summary": "Retrieve outputs.json",
-        "description": "Download the outputs in JSON format",
-        "operationId": "get_outputs",
-        "responses": {
-          "200": {
-            "description": "Ouputs downloaded successfully",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Channels"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Outputs not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Status"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Something went wrong",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Status"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "FPP Compatibility"
-        ],
-        "summary": "Upload outputs.json",
-        "description": "Upload the outputs in JSON format",
-        "operationId": "upload_outputs",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Channels"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Outputs uploaded successfully",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Status"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Something went wrong",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Status"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/config/audio/default": {
       "post": {
         "tags": [
@@ -699,31 +617,21 @@
         }
       }
     },
-    "/api/configfile/virtualdisplaymap": {
+    "/api/layout": {
       "get": {
         "tags": [
-          "FPP Compatibility"
+          "Layout"
         ],
-        "summary": "Retrieve VirtualDisplayMap",
-        "description": "Download the VirtualDisplayMap",
-        "operationId": "get_display",
+        "summary": "Get the layout",
+        "description": "Every model, controller and group in the show. A new install has an empty\nlayout.",
+        "operationId": "get_layout",
         "responses": {
           "200": {
-            "description": "VirtualDisplayMap downloaded successfully",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "VirtualDisplayMap not found",
+            "description": "The layout",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Status"
+                  "$ref": "#/components/schemas/Layout"
                 }
               }
             }
@@ -740,19 +648,18 @@
           }
         }
       },
-      "post": {
+      "put": {
         "tags": [
-          "FPP Compatibility"
+          "Layout"
         ],
-        "summary": "Upload VirtualDisplayMap",
-        "description": "Upload the VirtualDisplayMap",
-        "operationId": "upload_display",
+        "summary": "Save the layout",
+        "description": "Replaces the whole layout. `revision` must match the saved layout, so that\ntwo people editing at once can't undo each other's changes. The player uses\nthe new layout the next time it's started.",
+        "operationId": "save_layout",
         "requestBody": {
           "content": {
-            "application/octet-stream": {
+            "application/json": {
               "schema": {
-                "type": "string",
-                "format": "binary"
+                "$ref": "#/components/schemas/Layout"
               }
             }
           },
@@ -760,7 +667,27 @@
         },
         "responses": {
           "200": {
-            "description": "VDM uploaded successfully",
+            "description": "The saved layout, with its new revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Layout"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The layout isn't valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The layout has changed since it was read",
             "content": {
               "application/json": {
                 "schema": {
@@ -1251,271 +1178,6 @@
         }
       }
     },
-    "/api/model-group/{name}": {
-      "get": {
-        "tags": [
-          "ModelGroups"
-        ],
-        "summary": "Get a model group",
-        "description": "Fetch a single model group by name",
-        "operationId": "get_model_group",
-        "parameters": [
-          {
-            "name": "name",
-            "in": "path",
-            "description": "The group's name",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The requested group",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ModelGroup"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "The group wasn't found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Status"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Something went wrong",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Status"
-                }
-              }
-            }
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "ModelGroups"
-        ],
-        "summary": "Save a model group",
-        "description": "Create or overwrite a model group. `models` order is preserved exactly -\nit defines the cascade direction when this group is projected in \"group\"\nmode by the sequence editor.",
-        "operationId": "save_model_group",
-        "parameters": [
-          {
-            "name": "name",
-            "in": "path",
-            "description": "The group's name",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ModelGroup"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "The group was saved",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Status"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Something went wrong",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Status"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "ModelGroups"
-        ],
-        "summary": "Delete a model group",
-        "description": "Remove a saved model group",
-        "operationId": "del_model_group",
-        "parameters": [
-          {
-            "name": "name",
-            "in": "path",
-            "description": "The group's name",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The group was removed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Status"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Something went wrong",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Status"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/model-groups": {
-      "get": {
-        "tags": [
-          "ModelGroups"
-        ],
-        "summary": "List all model groups",
-        "description": "List all saved model groups",
-        "operationId": "list_model_groups",
-        "responses": {
-          "200": {
-            "description": "The list of model groups",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ModelGroup"
-                  }
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Something went wrong",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Status"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/models": {
-      "get": {
-        "tags": [
-          "FPP Compatibility"
-        ],
-        "summary": "Retrieve models.json",
-        "description": "Download the models in JSON format",
-        "operationId": "list_models",
-        "responses": {
-          "200": {
-            "description": "Models downloaded successfully",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/Model"
-                  }
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Models not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Status"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Something went wrong",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Status"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "FPP Compatibility"
-        ],
-        "summary": "Upload models.json",
-        "description": "Upload the models in JSON format",
-        "operationId": "upload_models",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Models"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Models uploaded successfully",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Status"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Something went wrong",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Status"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/player": {
       "get": {
         "tags": [
@@ -1547,8 +1209,60 @@
         }
       }
     },
+    "/api/player/playlist/{playlist}": {
+      "post": {
+        "tags": [
+          "Player"
+        ],
+        "summary": "Play a single playlist",
+        "operationId": "run_playlist",
+        "parameters": [
+          {
+            "name": "playlist",
+            "in": "path",
+            "description": "The playlist to play",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Player started ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The playlist wasn't found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/player/schedule": {
-      "get": {
+      "post": {
         "tags": [
           "Player"
         ],
@@ -1579,7 +1293,7 @@
       }
     },
     "/api/player/sequence/{sequence}": {
-      "get": {
+      "post": {
         "tags": [
           "Player"
         ],
@@ -1607,6 +1321,16 @@
               }
             }
           },
+          "404": {
+            "description": "The sequence wasn't found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Something went wrong",
             "content": {
@@ -1621,7 +1345,7 @@
       }
     },
     "/api/player/stop": {
-      "get": {
+      "post": {
         "tags": [
           "Player"
         ],
@@ -2827,7 +2551,7 @@
           "Sequences"
         ],
         "summary": "Bake a sequence-editor project into a playable sequence",
-        "description": "Accepts the fully-rendered raw channel data for every frame (produced\nclient-side by the sequence editor) and writes it out as a normal `.fseq`\nfile, indistinguishable to the rest of the app from one uploaded from\nxLights.",
+        "description": "The body is every frame's channels, one frame after another. Each frame has\nevery node of every model, in the same order as the layout.",
         "operationId": "bake_sequence",
         "parameters": [
           {
@@ -2838,13 +2562,55 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "step_time_ms",
+            "in": "query",
+            "description": "Step time in milliseconds",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "example": 25
+          },
+          {
+            "name": "layout_revision",
+            "in": "query",
+            "description": "Revision of the layout the frames were rendered with",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "audio_track",
+            "in": "query",
+            "description": "Associated audio track filename",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "source_project",
+            "in": "query",
+            "description": "The project this was baked from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
           "content": {
-            "application/json": {
+            "application/octet-stream": {
               "schema": {
-                "$ref": "#/components/schemas/BakeRequest"
+                "type": "string",
+                "format": "binary"
               }
             }
           },
@@ -2862,7 +2628,17 @@
             }
           },
           "400": {
-            "description": "frame_data didn't match frame_count * channel_count",
+            "description": "The frames don't match the layout",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The layout has changed since the frames were rendered",
             "content": {
               "application/json": {
                 "schema": {
@@ -2972,228 +2748,20 @@
         }
       }
     },
-    "/api/submodel/{model}/{name}": {
+    "/api/system": {
       "get": {
         "tags": [
-          "Submodels"
+          "System"
         ],
-        "summary": "Get a submodel",
-        "description": "Fetch a single submodel by its parent model name and submodel name",
-        "operationId": "get_submodel",
-        "parameters": [
-          {
-            "name": "model",
-            "in": "path",
-            "description": "The parent model's name",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "name",
-            "in": "path",
-            "description": "The submodel's name",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The requested submodel",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Submodel"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "The submodel wasn't found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Status"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Something went wrong",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Status"
-                }
-              }
-            }
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "Submodels"
-        ],
-        "summary": "Save a submodel",
-        "description": "Create or overwrite a submodel. `nodes` is preserved exactly as given -\nit need not be contiguous, need not cover every node in the model, and\nmay overlap another submodel of the same model.",
-        "operationId": "save_submodel",
-        "parameters": [
-          {
-            "name": "model",
-            "in": "path",
-            "description": "The parent model's name",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "name",
-            "in": "path",
-            "description": "The submodel's name",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Submodel"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "The submodel was saved",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Status"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Something went wrong",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Status"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "Submodels"
-        ],
-        "summary": "Delete a submodel",
-        "description": "Remove a saved submodel",
-        "operationId": "del_submodel",
-        "parameters": [
-          {
-            "name": "model",
-            "in": "path",
-            "description": "The parent model's name",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "name",
-            "in": "path",
-            "description": "The submodel's name",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The submodel was removed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Status"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Something went wrong",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Status"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/submodels": {
-      "get": {
-        "tags": [
-          "Submodels"
-        ],
-        "summary": "List all submodels",
-        "description": "List every saved submodel, across every model. Callers filter by\n`model` client-side, the same flat-collection pattern `ModelGroup` uses.",
-        "operationId": "list_submodels",
-        "responses": {
-          "200": {
-            "description": "The list of submodels",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/Submodel"
-                  }
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Something went wrong",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Status"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/system/info": {
-      "get": {
-        "tags": [
-          "FPP Compatibility"
-        ],
-        "summary": "Get system info.",
-        "description": "Get the high-level system information. This endpoint is used\nto simulate FPP and make us discoverable by other software such\nas xLights. Some values are hard-coded to ensure compatibility.",
-        "operationId": "system_info",
+        "summary": "Get information about the device LEDPlayr is running on",
+        "operationId": "get_system",
         "responses": {
           "200": {
             "description": "System information",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SystemInfo"
+                  "$ref": "#/components/schemas/System"
                 }
               }
             }
@@ -3262,8 +2830,8 @@
         "tags": [
           "Upload"
         ],
-        "summary": "Upload a file",
-        "description": "Accepts fseq sequences or media files such as\nimages and videos. The uploaded file is automatically\nsorted into the relevant upload directory so a call to\n`moveFile` isn't required and will be ignore.",
+        "summary": "Upload files",
+        "description": "Accepts FSEQ sequences and audio files, and works out which is which.\n\nA sequence has to be for the layout that was imported, as there's no other\nway to tell which model each channel is for.",
         "operationId": "file_upload",
         "requestBody": {
           "content": {
@@ -3287,7 +2855,7 @@
             }
           },
           "400": {
-            "description": "Unrecognized file type",
+            "description": "The file can't be used",
             "content": {
               "application/json": {
                 "schema": {
@@ -3298,70 +2866,6 @@
           },
           "500": {
             "description": "Something went wrong",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Status"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/fppxml.php": {
-      "get": {
-        "tags": [
-          "FPP Compatibility"
-        ],
-        "summary": "Run an FPP Command",
-        "description": "This method isn't really implemented. The only command you\ncan issue is `moveFile` and all that really does is check\nwhether a file exists or not - it doesn't move it because\nthat's handled at upload time.",
-        "operationId": "fpp_command",
-        "parameters": [
-          {
-            "name": "command",
-            "in": "query",
-            "description": "The FFP command",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "example": "moveFile"
-          },
-          {
-            "name": "file",
-            "in": "query",
-            "description": "The file to move",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "example": "file.fseq"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "File exists",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Status"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Unrecognized command",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Status"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "File doesn't exist",
             "content": {
               "application/json": {
                 "schema": {
@@ -3400,78 +2904,6 @@
           "name": {
             "type": "string",
             "description": "Device name"
-          }
-        }
-      },
-      "BakeRequest": {
-        "type": "object",
-        "description": "Request body for baking a sequence-editor project's rendered frames into a\nplayable `.fseq` file",
-        "required": [
-          "step_time_ms",
-          "frame_count",
-          "channel_count",
-          "variables",
-          "frame_data"
-        ],
-        "properties": {
-          "audio_track": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Associated audio track filename",
-            "example": "music.mp3"
-          },
-          "channel_count": {
-            "type": "integer",
-            "format": "int32",
-            "description": "Number of channels per frame",
-            "example": 6,
-            "minimum": 0
-          },
-          "frame_count": {
-            "type": "integer",
-            "format": "int32",
-            "description": "Number of frames present in `frame_data`",
-            "example": 100,
-            "minimum": 0
-          },
-          "frame_data": {
-            "type": "array",
-            "items": {
-              "type": "integer",
-              "format": "int32",
-              "minimum": 0
-            },
-            "description": "`frame_count * channel_count` bytes: every frame's channel bytes concatenated in order"
-          },
-          "source_project": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The sequence-editor project filename this bake was produced from",
-            "example": "my-project.json"
-          },
-          "step_time_ms": {
-            "type": "integer",
-            "format": "int32",
-            "description": "Step time in milliseconds",
-            "example": 25,
-            "minimum": 0
-          },
-          "variables": {
-            "type": "object",
-            "description": "Any additional variables to embed in the fseq's variable header block",
-            "additionalProperties": {
-              "type": "string"
-            },
-            "propertyNames": {
-              "type": "string"
-            },
-            "example": {
-              "sp": "LEDPlayr"
-            }
           }
         }
       },
@@ -3569,56 +3001,39 @@
           }
         }
       },
-      "ChannelOutput": {
+      "ChannelMap": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/ChannelMapEntry"
+        },
+        "description": "Which model each part of a sequence's frames belongs to"
+      },
+      "ChannelMapEntry": {
         "type": "object",
         "required": [
-          "type",
-          "startChannel",
-          "enabled",
-          "timeout",
-          "channelCount",
-          "universes"
+          "model_id",
+          "channel_offset",
+          "node_count",
+          "channels_per_node"
         ],
         "properties": {
-          "channelCount": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "enabled": {
-            "type": "boolean"
-          },
-          "startChannel": {
+          "channel_offset": {
             "type": "integer",
             "format": "int32",
             "minimum": 0
           },
-          "timeout": {
+          "channels_per_node": {
             "type": "integer",
             "format": "int32",
             "minimum": 0
           },
-          "type": {
+          "model_id": {
             "type": "string"
           },
-          "universes": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Universe"
-            }
-          }
-        }
-      },
-      "Channels": {
-        "type": "object",
-        "required": [
-          "channelOutputs"
-        ],
-        "properties": {
-          "channelOutputs": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ChannelOutput"
-            }
+          "node_count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           }
         }
       },
@@ -3663,50 +3078,71 @@
           }
         }
       },
-      "DiskUtilization": {
+      "Controller": {
         "type": "object",
         "required": [
-          "Media",
-          "Root"
+          "id",
+          "name",
+          "address",
+          "enabled",
+          "wiring"
         ],
         "properties": {
-          "Media": {
-            "$ref": "#/components/schemas/FreeTotal"
+          "address": {
+            "type": "string",
+            "format": "ipv4"
           },
-          "Root": {
-            "$ref": "#/components/schemas/FreeTotal"
+          "enabled": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "wiring": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WiringEntry"
+            },
+            "description": "What's connected, in data order"
           }
         }
       },
       "FileUpload": {
         "type": "object",
         "required": [
-          "myfile"
+          "file"
         ],
         "properties": {
-          "myfile": {
+          "file": {
             "type": "string",
             "format": "binary",
-            "description": "File or files to upload"
+            "description": "File to upload. Can be repeated."
           }
         }
       },
-      "FreeTotal": {
+      "Group": {
         "type": "object",
+        "description": "An ordered set of models and submodels. Order sets the direction effects\ncascade in, so it must be preserved.",
         "required": [
-          "Free",
-          "Total"
+          "id",
+          "name",
+          "members"
         ],
         "properties": {
-          "Free": {
-            "type": "integer",
-            "format": "int64",
-            "minimum": 0
+          "id": {
+            "type": "string"
           },
-          "Total": {
-            "type": "integer",
-            "format": "int64",
-            "minimum": 0
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GroupMember"
+            }
+          },
+          "name": {
+            "type": "string"
           }
         }
       },
@@ -3715,7 +3151,7 @@
           {
             "type": "object",
             "required": [
-              "name",
+              "model_id",
               "kind"
             ],
             "properties": {
@@ -3725,17 +3161,16 @@
                   "model"
                 ]
               },
-              "name": {
-                "type": "string",
-                "example": "Tree1"
+              "model_id": {
+                "type": "string"
               }
             }
           },
           {
             "type": "object",
             "required": [
-              "model",
-              "submodel",
+              "model_id",
+              "submodel_id",
               "kind"
             ],
             "properties": {
@@ -3745,18 +3180,68 @@
                   "submodel"
                 ]
               },
-              "model": {
-                "type": "string",
-                "example": "Reindeer"
+              "model_id": {
+                "type": "string"
               },
-              "submodel": {
-                "type": "string",
-                "example": "Nose"
+              "submodel_id": {
+                "type": "string"
               }
             }
           }
+        ]
+      },
+      "Layout": {
+        "type": "object",
+        "description": "Everything about the physical show, stored as one document so models and\nwiring can't get out of step",
+        "required": [
+          "version",
+          "revision",
+          "models",
+          "controllers",
+          "groups"
         ],
-        "description": "A single member of a `ModelGroup`: either a whole model, or a specific\n`Submodel` of one - so a group can mix, e.g., several whole reindeer\nmodels with just the \"Nose\" submodel of a few others."
+        "properties": {
+          "controllers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Controller"
+            }
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Group"
+            }
+          },
+          "imported_channel_map": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ChannelMap",
+                "description": "Describes sequences that came from elsewhere, so have no map of their own"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Model"
+            }
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Goes up every time the layout is saved",
+            "minimum": 0
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
       },
       "Mesh": {
         "type": "object",
@@ -3822,100 +3307,60 @@
       "Model": {
         "type": "object",
         "required": [
-          "Name",
-          "xLights",
-          "ChannelCount",
-          "Orientation",
-          "StartChannel",
-          "StringCount",
-          "ChannelCountPerNode",
-          "StrandsPerString",
-          "StartCorner",
-          "Type"
-        ],
-        "properties": {
-          "ChannelCount": {
-            "type": "integer",
-            "format": "int32",
-            "example": 6,
-            "minimum": 0
-          },
-          "ChannelCountPerNode": {
-            "type": "integer",
-            "format": "int32",
-            "example": 3,
-            "minimum": 0
-          },
-          "Name": {
-            "type": "string",
-            "example": "Single_line"
-          },
-          "Orientation": {
-            "type": "string",
-            "example": "horizontal"
-          },
-          "StartChannel": {
-            "type": "integer",
-            "format": "int32",
-            "example": 1,
-            "minimum": 0
-          },
-          "StartCorner": {
-            "type": "string",
-            "example": "BL"
-          },
-          "StrandsPerString": {
-            "type": "integer",
-            "format": "int32",
-            "example": 1,
-            "minimum": 0
-          },
-          "StringCount": {
-            "type": "integer",
-            "format": "int32",
-            "example": 1,
-            "minimum": 0
-          },
-          "Type": {
-            "type": "string",
-            "example": "Channel"
-          },
-          "xLights": {
-            "type": "boolean",
-            "example": true
-          }
-        }
-      },
-      "ModelGroup": {
-        "type": "object",
-        "description": "A named, ordered group of models (and/or submodels), used by the\nsequence editor to project a single effect across several targets at\nonce. `members` is an *ordered* list - order defines the cascade\ndirection when an effect is projected in \"group\" mode - and must be\npreserved exactly as given, never sorted or deduplicated.",
-        "required": [
+          "id",
           "name",
-          "members"
+          "channels_per_node",
+          "nodes",
+          "strands",
+          "placement",
+          "submodels"
         ],
         "properties": {
-          "members": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/GroupMember"
-            }
+          "channels_per_node": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string"
           },
           "name": {
-            "type": "string",
-            "example": "Christmas Trees"
-          }
-        }
-      },
-      "Models": {
-        "type": "object",
-        "required": [
-          "models"
-        ],
-        "properties": {
-          "models": {
+            "type": "string"
+          },
+          "nodes": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Model"
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "float"
+              }
+            },
+            "description": "Node positions relative to the model, in data order"
+          },
+          "placement": {
+            "$ref": "#/components/schemas/Placement"
+          },
+          "shape": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Settings the editor uses to regenerate `nodes`. Only the frontend\ninterprets this. Imported and custom models don't have one."
+          },
+          "strands": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "Number of nodes in each strand, in data order"
+          },
+          "submodels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Submodel"
             }
           }
         }
@@ -4089,6 +3534,25 @@
           }
         }
       },
+      "NodeRange": {
+        "type": "object",
+        "required": [
+          "start",
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "start": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
       "NumberedPlaylist": {
         "type": "object",
         "required": [
@@ -4129,6 +3593,34 @@
           "sinebow",
           "rainbow"
         ]
+      },
+      "Placement": {
+        "type": "object",
+        "required": [
+          "position",
+          "rotation"
+        ],
+        "properties": {
+          "position": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "float"
+            },
+            "maxItems": 3,
+            "minItems": 3
+          },
+          "rotation": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "float"
+            },
+            "description": "Euler angles in radians, applied in XYZ order",
+            "maxItems": 3,
+            "minItems": 3
+          }
+        }
       },
       "PlayerState": {
         "oneOf": [
@@ -4192,88 +3684,45 @@
       "Playlist": {
         "type": "object",
         "required": [
-          "version",
+          "name",
+          "description",
           "repeat",
-          "loopCount",
-          "empty",
-          "desc",
-          "random",
-          "leadIn",
-          "mainPlaylist",
-          "leadOut"
+          "loop_count",
+          "entries"
         ],
         "properties": {
-          "desc": {
+          "description": {
             "type": "string",
             "example": ""
           },
-          "empty": {
-            "type": "boolean",
-            "example": true
-          },
-          "leadIn": {
+          "entries": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PlaylistEntry"
             }
           },
-          "leadOut": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PlaylistEntry"
-            }
-          },
-          "loopCount": {
+          "loop_count": {
             "type": "integer",
             "format": "int32",
-            "example": 0
-          },
-          "mainPlaylist": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PlaylistEntry"
-            }
+            "example": 1
           },
           "name": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "example": "sample"
-          },
-          "playlistInfo": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/PlaylistInfo"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "random": {
-            "type": "boolean",
-            "example": false
+            "type": "string",
+            "example": "Christmas"
           },
           "repeat": {
             "type": "boolean",
+            "description": "Keep playing until stopped, ignoring `loop_count`",
             "example": false
-          },
-          "version": {
-            "type": "integer",
-            "format": "int32",
-            "example": 3,
-            "minimum": 0
           }
         }
       },
       "PlaylistEntry": {
         "type": "object",
         "required": [
-          "sequenceName",
-          "playOnce",
+          "sequence",
           "enabled",
-          "type"
+          "play_once"
         ],
         "properties": {
           "duration": {
@@ -4282,42 +3731,21 @@
               "null"
             ],
             "format": "float",
+            "description": "Length in seconds. Ignored when saving.",
             "example": 30
           },
           "enabled": {
             "type": "boolean",
             "example": true
           },
-          "playOnce": {
+          "play_once": {
             "type": "boolean",
-            "example": false
+            "description": "Move on after playing once, rather than repeating this sequence",
+            "example": true
           },
-          "sequenceName": {
+          "sequence": {
             "type": "string",
             "example": "sequence.fseq"
-          },
-          "type": {
-            "type": "string",
-            "example": "sequence"
-          }
-        }
-      },
-      "PlaylistInfo": {
-        "type": "object",
-        "required": [
-          "total_duration",
-          "total_items"
-        ],
-        "properties": {
-          "total_duration": {
-            "type": "number",
-            "format": "float",
-            "example": 0
-          },
-          "total_items": {
-            "type": "integer",
-            "format": "int32",
-            "example": 0
           }
         }
       },
@@ -4506,6 +3934,43 @@
           }
         }
       },
+      "Selection": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "nodes"
+            ],
+            "properties": {
+              "nodes": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "strands"
+            ],
+            "properties": {
+              "strands": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          }
+        ],
+        "description": "The part of a model a submodel covers"
+      },
       "Sequence": {
         "oneOf": [
           {
@@ -4585,15 +4050,15 @@
       "SequenceMeta": {
         "type": "object",
         "required": [
-          "Name",
-          "ID",
-          "StepTime",
-          "NumFrames",
-          "ChannelCount",
-          "variableHeaders"
+          "name",
+          "step_time_ms",
+          "frame_count",
+          "channel_count",
+          "variables",
+          "out_of_date"
         ],
         "properties": {
-          "AudioTrack": {
+          "audio_track": {
             "type": [
               "string",
               "null"
@@ -4601,38 +4066,41 @@
             "description": "Associated audio track filename",
             "example": "music.mp3"
           },
-          "ChannelCount": {
+          "channel_count": {
             "type": "integer",
             "format": "int32",
-            "description": "Number of channels",
             "example": 10,
             "minimum": 0
           },
-          "ID": {
-            "type": "string",
-            "description": "ID of the sequence (Likely the creation timestamp)",
-            "example": "12345"
-          },
-          "Name": {
-            "type": "string",
-            "description": "Name of the sequence",
-            "example": "sequence.fseq"
-          },
-          "NumFrames": {
+          "frame_count": {
             "type": "integer",
             "format": "int32",
-            "description": "Number of framess",
             "example": 100,
             "minimum": 0
           },
-          "StepTime": {
+          "name": {
+            "type": "string",
+            "example": "sequence.fseq"
+          },
+          "out_of_date": {
+            "type": "boolean",
+            "description": "Whether the layout has changed in a way that could affect how this\nlooks since it was baked. Always false for sequences that weren't."
+          },
+          "source_project": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The project this was baked from",
+            "example": "my-project"
+          },
+          "step_time_ms": {
             "type": "integer",
             "format": "int32",
-            "description": "Step time in milliseconds",
             "example": 50,
             "minimum": 0
           },
-          "variableHeaders": {
+          "variables": {
             "type": "object",
             "description": "Any additional variables",
             "additionalProperties": {
@@ -4681,198 +4149,73 @@
         }
       },
       "Submodel": {
-        "type": "object",
-        "description": "A named subset of a single model's nodes - the logical opposite of a\n`ModelGroup` - used by the sequence editor to target part of a model\n(e.g. a reindeer's nose, legs, or antlers) independently of the whole\nmodel. `nodes` is a free-form set of node indices (the same\n`(StartChannel - 1) / 3` node-index convention `DisplayNode`/`nodeRange` use\nelsewhere): it need not be contiguous, need not cover every node in the model, and\nmay overlap another submodel of the same model.",
-        "required": [
-          "model",
-          "name",
-          "nodes"
-        ],
-        "properties": {
-          "model": {
-            "type": "string",
-            "example": "Reindeer"
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Selection"
           },
-          "name": {
-            "type": "string",
-            "example": "Nose"
-          },
-          "nodes": {
-            "type": "array",
-            "items": {
-              "type": "integer",
-              "format": "int32",
-              "minimum": 0
-            },
-            "example": [
-              120,
-              121,
-              122
-            ]
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "name"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            }
           }
-        }
+        ]
       },
-      "SystemInfo": {
+      "System": {
         "type": "object",
+        "description": "The device LEDPlayr is running on",
         "required": [
-          "HostName",
-          "HostDescription",
-          "Platform",
-          "Variant",
-          "SubPlatform",
-          "backgroundColor",
-          "Mode",
-          "Logo",
-          "Version",
-          "Branch",
-          "multisync",
-          "OSVersion",
-          "OSRelease",
-          "uuid",
-          "Utilization",
-          "Kernel",
-          "LocalGitVersion",
-          "RemoteGitVersion",
-          "UpgradeSource",
-          "IPs",
-          "typeId"
+          "hostname",
+          "version",
+          "kernel"
         ],
         "properties": {
-          "Branch": {
+          "hostname": {
             "type": "string",
-            "description": "The CVS branch we're running on",
-            "example": "main"
+            "example": "raspberrypi"
           },
-          "HostDescription": {
+          "kernel": {
             "type": "string",
-            "description": "The description of this system",
-            "example": "Rust based FPP alternative"
-          },
-          "HostName": {
-            "type": "string",
-            "description": "Hostname of the system",
-            "example": "localhost"
-          },
-          "IPs": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "The IP addresses for this host",
-            "example": [
-              "127.0.0.1"
-            ]
-          },
-          "Kernel": {
-            "type": "string",
-            "description": "The kernel version",
             "example": "6.4.4"
           },
-          "LocalGitVersion": {
+          "load": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float",
+            "description": "Load average over the last minute",
+            "example": 0.25
+          },
+          "memory": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float",
+            "description": "Proportion of memory in use, from 0 to 1",
+            "example": 0.5
+          },
+          "os": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "Debian GNU/Linux 12 (bookworm)"
+          },
+          "version": {
             "type": "string",
-            "description": "The version for CVS",
-            "example": "1.0.0"
-          },
-          "Logo": {
-            "type": "string",
-            "description": "The logo of this system",
-            "example": "debian.png"
-          },
-          "Mode": {
-            "type": "string",
-            "description": "The mode of this system",
-            "example": "player"
-          },
-          "OSRelease": {
-            "type": "string",
-            "description": "The OS Release",
-            "example": ""
-          },
-          "OSVersion": {
-            "type": "string",
-            "description": "The OS Version",
-            "example": "Stretch"
-          },
-          "Platform": {
-            "type": "string",
-            "description": "The platform we're running on",
-            "example": "Linux"
-          },
-          "RemoteGitVersion": {
-            "type": "string",
-            "description": "The latest upstream CVS version",
-            "example": "1.0.0"
-          },
-          "SubPlatform": {
-            "type": "string",
-            "description": "Any additional contex to the platform",
-            "example": ""
-          },
-          "UpgradeSource": {
-            "type": "string",
-            "description": "The location of updates",
-            "example": "git"
-          },
-          "Utilization": {
-            "$ref": "#/components/schemas/SystemUtilization",
-            "description": "The current system utilization"
-          },
-          "Variant": {
-            "type": "string",
-            "description": "The platform we're running on",
-            "example": "Debian"
-          },
-          "Version": {
-            "type": "string",
-            "description": "The version of \"FPPF\" we're runnnig",
-            "example": "6.0"
-          },
-          "backgroundColor": {
-            "type": "string",
-            "description": "The background color to use in the UI",
-            "example": "#c01015"
-          },
-          "multisync": {
-            "type": "boolean",
-            "description": "Is multisync supported",
-            "example": false
-          },
-          "typeId": {
-            "type": "integer",
-            "format": "int32",
-            "description": "The type of system",
-            "example": 1,
-            "minimum": 0
-          },
-          "uuid": {
-            "type": "string",
-            "description": "The persistent UUID for this system",
-            "example": "82ae0c57-9a54-4911-9dc2-a1d2e512da7b"
-          }
-        }
-      },
-      "SystemUtilization": {
-        "type": "object",
-        "required": [
-          "CPU",
-          "Memory",
-          "Uptime",
-          "Disk"
-        ],
-        "properties": {
-          "CPU": {
-            "type": "number",
-            "format": "float"
-          },
-          "Disk": {
-            "$ref": "#/components/schemas/DiskUtilization"
-          },
-          "Memory": {
-            "type": "number",
-            "format": "float"
-          },
-          "Uptime": {
-            "type": "string"
+            "description": "LEDPlayr's version",
+            "example": "v0.5.0"
           }
         }
       },
@@ -4916,64 +4259,6 @@
           }
         }
       },
-      "Universe": {
-        "type": "object",
-        "required": [
-          "description",
-          "active",
-          "address",
-          "startChannel",
-          "channelCount",
-          "id",
-          "deDuplicate",
-          "priority",
-          "monitor",
-          "type"
-        ],
-        "properties": {
-          "active": {
-            "type": "boolean"
-          },
-          "address": {
-            "type": "string",
-            "format": "ipv4"
-          },
-          "channelCount": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "deDuplicate": {
-            "type": "boolean"
-          },
-          "description": {
-            "type": "string"
-          },
-          "id": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "monitor": {
-            "type": "boolean"
-          },
-          "priority": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "startChannel": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "type": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          }
-        }
-      },
       "UpdateSequence": {
         "type": "object",
         "properties": {
@@ -4981,15 +4266,57 @@
             "type": [
               "string",
               "null"
-            ]
-          },
-          "source_project": {
-            "type": [
-              "string",
-              "null"
-            ]
+            ],
+            "description": "Associated audio track filename, or null for none",
+            "example": "music.mp3"
           }
         }
+      },
+      "WiringEntry": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "model_id"
+            ],
+            "properties": {
+              "model_id": {
+                "type": "string"
+              },
+              "range": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/NodeRange",
+                    "description": "Only needed when a model is split, or has skipped lights part-way along"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Lights that exist on the wire but are always off",
+            "required": [
+              "skip",
+              "channels_per_node"
+            ],
+            "properties": {
+              "channels_per_node": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "skip": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          }
+        ]
       }
     }
   }

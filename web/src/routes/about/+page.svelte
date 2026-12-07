@@ -15,9 +15,9 @@
       <img class="m-auto my-4" src={asset("logo.png")} alt="LEDplayr Logo" />
       <h1 class="text-5xl font-bold">LEDPlayr</h1>
       <div class="py-6">
-        <p>{$sysInfo?.LocalGitVersion ?? "Version Unknown"}</p>
-        <p>{$sysInfo?.OSRelease ?? "OS Unknown"}</p>
-        <p>{$sysInfo?.Kernel ?? "Kernel Unknown"}</p>
+        <p>{$sysInfo?.version ?? "Version Unknown"}</p>
+        <p>{$sysInfo?.os ?? "OS Unknown"}</p>
+        <p>{$sysInfo?.kernel ?? "Kernel Unknown"}</p>
       </div>
       <a
         class="btn btn-primary"

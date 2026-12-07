@@ -1,5 +1,3 @@
-use std::path::Path;
-
 use anyhow::{anyhow, bail, Context, Result};
 use chrono::{Datelike, Timelike};
 use diesel::{
@@ -64,46 +62,39 @@ pub fn get_sequence(
     }
 }
 
-pub fn new_sequence(conn: &mut SqliteConnection, seq: fseq::parser::FSeq) -> Result<()> {
-    let filename = match Path::new(&seq.filename).file_name() {
-        Some(f) => f.to_string_lossy().to_string(),
-        None => "".to_string(),
-    };
+/// Create or replace a sequence
+pub fn save_sequence(
+    conn: &mut SqliteConnection,
+    sequence: NewSequence,
+    variables: &[fseq::parser::Variable],
+) -> Result<()> {
+    conn.transaction(|conn| {
+        diesel::insert_into(sequences::table)
+            .values(&sequence)
+            .on_conflict(sequences::name)
+            .do_update()
+            .set(&sequence)
+            .execute(conn)?;
 
-    let ns = NewSequence {
-        name: filename,
-        timestamp: seq.uuid.to_string(),
-        step_time: seq.step_time_ms as i32,
-        frames: seq.frame_count as i32,
-        channels: seq.channel_count as i32,
-        audio_track: None,
-        source_project: None,
-    };
+        let sequence_id = sequences::table
+            .filter(sequences::name.eq(&sequence.name))
+            .select(sequences::id)
+            .first::<i32>(conn)?;
 
-    diesel::insert_into(sequences::table)
-        .values(&ns)
-        .on_conflict(sequences::name)
-        .do_update()
-        .set(&ns)
-        .execute(conn)?;
-
-    let id = sequences::table
-        .select(diesel::dsl::max(sequences::id))
-        .first::<Option<i32>>(conn)?;
-
-    if let Some(id) = id {
-        for v in seq.variables.into_iter() {
+        diesel::delete(variables::table.filter(variables::sequence_id.eq(sequence_id)))
+            .execute(conn)?;
+        for v in variables {
             NewVariable {
-                sequence_id: id,
-                name: v.code,
-                value: v.data,
+                sequence_id,
+                name: v.code.clone(),
+                value: v.data.clone(),
             }
             .insert_into(variables::table)
             .execute(conn)?;
         }
-    }
 
-    Ok(())
+        Ok(())
+    })
 }
 
 pub fn del_sequence(conn: &mut SqliteConnection, n: String) -> Result<Option<()>> {
@@ -123,20 +114,31 @@ pub fn del_sequence(conn: &mut SqliteConnection, n: String) -> Result<Option<()>
     }
 }
 
-pub fn update_sequence(
+pub fn set_audio_track(
     conn: &mut SqliteConnection,
-    n: String,
-    update: UpdateSequence,
+    name: &str,
+    audio_track: Option<String>,
 ) -> Result<Option<()>> {
-    match diesel::update(sequences::table)
-        .set(&update)
-        .filter(sequences::name.eq(n))
-        .execute(conn)
-    {
-        Ok(0) => Ok(None),
-        Ok(_) => Ok(Some(())),
-        Err(e) => Err(anyhow!(e)),
-    }
+    let updated = diesel::update(sequences::table)
+        .set(sequences::audio_track.eq(audio_track))
+        .filter(sequences::name.eq(name))
+        .execute(conn)?;
+
+    Ok((updated > 0).then_some(()))
+}
+
+/// Store a channel map, if it isn't already, and return its ID
+pub fn save_channel_map(conn: &mut SqliteConnection, map: &ChannelMap) -> Result<String> {
+    let id = map.id();
+    diesel::insert_into(channel_maps::table)
+        .values((
+            channel_maps::id.eq(&id),
+            channel_maps::map.eq(serde_json::to_string(map)?),
+        ))
+        .on_conflict_do_nothing()
+        .execute(conn)?;
+
+    Ok(id)
 }
 
 pub fn get_channel_map(conn: &mut SqliteConnection, id: &str) -> Result<Option<ChannelMap>> {
