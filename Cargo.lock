@@ -1824,6 +1824,7 @@ dependencies = [
  "futures-util",
  "humanize-duration",
  "image",
+ "ledplayr-layout",
  "local-ip-address",
  "mime_guess",
  "parking_lot 0.13.0",
@@ -1851,6 +1852,29 @@ dependencies = [
  "utoipa-rapidoc",
  "utoipauto",
  "zstd",
+]
+
+[[package]]
+name = "ledplayr-import"
+version = "0.5.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "diesel",
+ "ledplayr-layout",
+ "serde",
+ "serde_json",
+ "uuid",
+]
+
+[[package]]
+name = "ledplayr-layout"
+version = "0.5.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "utoipa",
 ]
 
 [[package]]

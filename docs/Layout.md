@@ -210,9 +210,9 @@ converted. No new editing features.
      instance this is about 0.151, based on the Matrix having 10mm spacing. Apply the same
      scale to house meshes and saved camera positions, or they'll no longer line up.
      3D effect settings that use distances, such as speed, need converting too.
-   - Set strands from `StringCount` and `StrandsPerString` where they divide the model
-     evenly. Otherwise use one strand. Check the result, as the fields don't always
-     describe the physical prop: the Drain Pipe spiral is stored as 20 strings.
+   - Split a model into strands where there are unusually large gaps between lights, if
+     that gives strands of equal length. xLights' own string counts don't reliably match
+     the physical prop: the Drain Pipe is one spiral, but is stored as 20 strings.
    - Make submodel nodes relative to their model. Point groups and project targets at
      IDs.
    - Create one channel map from the old start channels, and attach it to every

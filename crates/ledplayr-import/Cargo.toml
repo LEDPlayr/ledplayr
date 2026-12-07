@@ -1,0 +1,14 @@
+[package]
+name = "ledplayr-import"
+version = "0.5.0"
+edition = "2021"
+description = "Moves an xLights show into LEDPlayr"
+
+[dependencies]
+anyhow = "1.0.105"
+clap = "4.6.10"
+diesel = { version = "2.4.1", features = ["sqlite"] }
+ledplayr-layout = { path = "../ledplayr-layout" }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+uuid = { version = "1", features = ["v4"] }

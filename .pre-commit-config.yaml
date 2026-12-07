@@ -61,6 +61,7 @@ repos:
             types: [rust]
             entry: cargo fmt
             args:
+                - --all
                 - --
 
           - id: cargo-clippy
@@ -70,6 +71,7 @@ repos:
             pass_filenames: false
             entry: cargo clippy
             args:
+                - --workspace
                 - --all-features
                 - --all-targets
                 - --
