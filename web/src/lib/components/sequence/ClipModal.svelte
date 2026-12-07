@@ -3,6 +3,7 @@
   import type { LayoutIndex } from "#lib/layout.js";
   import type { Clip, ClipEffect, Layer } from "#lib/sequenceProject.js";
 
+  import PhFloppyDiskDuotone from "~icons/ph/floppy-disk-duotone";
   import PhTrashDuotone from "~icons/ph/trash-duotone";
 
   import ClipForm from "#lib/components/sequence/ClipForm.svelte";
@@ -39,6 +40,8 @@
   );
 
   let dialogEl: HTMLDialogElement | undefined = $state();
+  let form: ReturnType<typeof ClipForm> | undefined = $state();
+  let canSubmit = $state(false);
 
   $effect(() => {
     if (target && targetExists) {
@@ -50,52 +53,56 @@
 </script>
 
 <dialog bind:this={dialogEl} class="modal" onclose={onClose}>
-  <div class="modal-box">
-    <h3 class="text-lg font-bold">
+  <!-- Only the form scrolls, so the buttons can always be reached -->
+  <div class="modal-box flex max-h-[90dvh] flex-col p-0">
+    <h3 class="border-base-300 border-b px-6 py-4 text-lg font-bold">
       {target?.clip ? "Edit Clip" : "Add Clip"}
     </h3>
 
-    {#if layer?.target.type === "group"}
-      <label class="select select-sm mb-2 w-fit">
-        <span class="label">Projection</span>
-        <select
-          value={layer.target.projection_mode ?? "per_model"}
-          onchange={(e) => {
-            if (layer.target.type === "group") {
-              layer.target.projection_mode = e.currentTarget.value as "per_model" | "group";
-            }
-          }}>
-          <option value="per_model">Per-model (each member independently)</option>
-          <option value="group">Group (cascade across the whole group)</option>
-        </select>
-      </label>
-    {/if}
+    <div class="min-h-0 grow overflow-y-auto px-6 py-4">
+      {#if layer?.target.type === "group"}
+        <label class="select select-sm mb-2 w-fit">
+          <span class="label">Projection</span>
+          <select
+            value={layer.target.projection_mode ?? "per_model"}
+            onchange={(e) => {
+              if (layer.target.type === "group") {
+                layer.target.projection_mode = e.currentTarget.value as "per_model" | "group";
+              }
+            }}>
+            <option value="per_model">Per-model (each member independently)</option>
+            <option value="group">Group (cascade across the whole group)</option>
+          </select>
+        </label>
+      {/if}
 
-    {#if target && targetExists}
-      {#key target.clip?.id ?? "add"}
-        <ClipForm {scenes} initial={target.clip} {currentFrame} {onSave} />
-      {/key}
-    {/if}
+      {#if target && targetExists}
+        {#key target.clip?.id ?? "add"}
+          <ClipForm
+            bind:this={form}
+            bind:canSubmit
+            {scenes}
+            initial={target.clip}
+            {currentFrame}
+            {onSave} />
+        {/key}
+      {/if}
+    </div>
 
-    <div class="modal-action">
+    <div class="border-base-300 flex items-center gap-2 border-t px-6 py-4">
       {#if target?.clip}
-        <button
-          type="button"
-          class="btn btn-error"
-          onclick={() => {
-            onDelete();
-          }}>
+        <button class="btn btn-sm btn-error btn-outline" onclick={onDelete}>
           <PhTrashDuotone />
           Delete
         </button>
       {/if}
+      <button class="btn btn-sm ml-auto" onclick={() => dialogEl?.close()}>Cancel</button>
       <button
-        type="button"
-        class="btn"
-        onclick={() => {
-          dialogEl?.close();
-        }}>
-        Cancel
+        class="btn btn-sm btn-primary"
+        disabled={!canSubmit}
+        onclick={() => form?.submit()}>
+        <PhFloppyDiskDuotone />
+        {target?.clip ? "Save" : "Add"}
       </button>
     </div>
   </div>

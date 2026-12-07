@@ -121,6 +121,42 @@ export type Effect3DClipEffect =
 /** Either the existing 1D `Sequence` effect vocabulary, a 2D effect, or a 3D effect. */
 export type ClipEffect = Sequence | Effect2DClipEffect | Effect3DClipEffect;
 
+/** What each effect is called in the UI */
+export const EFFECT_2D_NAMES: Record<Effect2DClipEffect["effect"], string> = {
+  rain: "Rain",
+  puddles: "Puddles",
+  fire: "Fire",
+  explosion: "Explosion",
+  plasma: "Plasma",
+  ripples: "Ripples",
+  twinkle: "Twinkle",
+  spiral: "Spiral",
+  bars: "Bars / Curtain Wipe",
+  meteors: "Meteors",
+  vu_bars: "VU / Spectrum Bars",
+  beat_strobe: "Beat Strobe",
+  spectrum_wash: "Spectrum Wash",
+  fireworks: "Fireworks",
+  lightning: "Lightning",
+};
+
+export const EFFECT_3D_NAMES: Record<Effect3DClipEffect["effect"], string> = {
+  rain3d: "Rain / Snow (3D)",
+  shockwave3d: "Shockwave (3D)",
+  orbit3d: "Orbit",
+  volumetric_noise: "Volumetric Noise",
+};
+
+export function effectName(effect: ClipEffect): string {
+  if (isEffect2D(effect)) return EFFECT_2D_NAMES[effect.effect];
+  if (isEffect3D(effect)) return EFFECT_3D_NAMES[effect.effect];
+  if ("solid" in effect) return "Solid";
+  if ("chase" in effect) return "Chase";
+  if ("pattern" in effect) return `Pattern: ${effect.pattern}`;
+  if ("moving_pattern" in effect) return `Moving: ${effect.moving_pattern}`;
+  return "custom_pattern" in effect ? "Custom Pattern" : "Custom Moving Pattern";
+}
+
 export function isEffect2D(effect: ClipEffect): effect is Effect2DClipEffect {
   return "kind" in effect && effect.kind === "effect2d";
 }

@@ -9,7 +9,12 @@
   import PaletteEditor from "#lib/components/sequence/PaletteEditor.svelte";
   import PatternPicker from "#lib/components/test/PatternPicker.svelte";
   import { DEFAULT_FIRE_PALETTE } from "#lib/effects2d.js";
-  import { isEffect2D, isEffect3D } from "#lib/sequenceProject.js";
+  import {
+    EFFECT_2D_NAMES,
+    EFFECT_3D_NAMES,
+    isEffect2D,
+    isEffect3D,
+  } from "#lib/sequenceProject.js";
   import { hexToRGB8, rgb8ToHex } from "#lib/utils.js";
 
   // Reasonable starting gradients for the two new palette-driven effects -
@@ -58,12 +63,15 @@
       speed: number;
       effect: ClipEffect;
     }) => void;
+    /** Whether an effect has been chosen, so the clip can be saved */
+    canSubmit: boolean;
   }
-  const {
+  let {
     scenes,
     initial: initialProp,
     currentFrame: currentFrameProp,
     onSave,
+    canSubmit = $bindable(),
   }: Props = $props();
 
   // Deliberately captured once, not reactively: this form's whole state model
@@ -73,8 +81,6 @@
   // reactively re-syncing mid-edit and clobbering in-progress user input.
   const initial = untrack(() => initialProp);
   const currentFrame = untrack(() => currentFrameProp);
-
-  const isEdit = initial !== undefined;
 
   // --- timing fields, shared across both effect families ---
   let startFrame = $state(initial?.start_frame ?? currentFrame);
@@ -651,7 +657,8 @@
     }
   }
 
-  function submit() {
+  /** Save the clip. Only does anything while `canSubmit` is true. */
+  export function submit() {
     const effect =
       tab === "1d" ? build1DEffect() : tab === "2d" ? build2DEffect() : build3DEffect();
     if (!effect) return;
@@ -659,19 +666,19 @@
     onSave({ start_frame: startFrame, length_frames: lengthFrames, speed, effect });
   }
 
-  const canSubmit = $derived(
-    tab === "1d" ? !!sequenceType : tab === "2d" ? !!effect2DType : !!effect3DType,
-  );
+  $effect(() => {
+    canSubmit = tab === "1d" ? !!sequenceType : tab === "2d" ? !!effect2DType : !!effect3DType;
+  });
 </script>
 
 <div class="flex flex-col gap-2">
-  <div class="grid grid-cols-3 gap-2">
+  <div class="grid grid-cols-3 gap-2" title="Start and length are in frames">
     <label class="input input-sm">
-      <span class="label">Start Frame</span>
+      <span class="label">Start</span>
       <input type="number" min="0" bind:value={startFrame} />
     </label>
     <label class="input input-sm">
-      <span class="label">Length (frames)</span>
+      <span class="label">Length</span>
       <input type="number" min="1" bind:value={lengthFrames} />
     </label>
     <label class="input input-sm">
@@ -744,21 +751,9 @@
         <span class="label">Effect</span>
         <select bind:value={effect2DType}>
           <option value={undefined}>Choose an effect</option>
-          <option value="rain">Rain</option>
-          <option value="puddles">Puddles</option>
-          <option value="fire">Fire</option>
-          <option value="explosion">Explosion</option>
-          <option value="plasma">Plasma</option>
-          <option value="ripples">Ripples</option>
-          <option value="twinkle">Twinkle</option>
-          <option value="spiral">Spiral</option>
-          <option value="bars">Bars / Curtain Wipe</option>
-          <option value="meteors">Meteors</option>
-          <option value="vu_bars">VU / Spectrum Bars</option>
-          <option value="beat_strobe">Beat Strobe</option>
-          <option value="spectrum_wash">Spectrum Wash</option>
-          <option value="fireworks">Fireworks</option>
-          <option value="lightning">Lightning</option>
+          {#each Object.entries(EFFECT_2D_NAMES) as [value, label] (value)}
+            <option {value}>{label}</option>
+          {/each}
         </select>
       </label>
 
@@ -1007,10 +1002,9 @@
         <span class="label">Effect</span>
         <select bind:value={effect3DType}>
           <option value={undefined}>Choose an effect</option>
-          <option value="rain3d">Rain / Snow (3D)</option>
-          <option value="shockwave3d">Shockwave (3D)</option>
-          <option value="orbit3d">Orbit</option>
-          <option value="volumetric_noise">Volumetric Noise</option>
+          {#each Object.entries(EFFECT_3D_NAMES) as [value, label] (value)}
+            <option {value}>{label}</option>
+          {/each}
         </select>
       </label>
 
@@ -1111,8 +1105,4 @@
       {/if}
     </div>
   {/if}
-
-  <button class="btn btn-primary btn-sm" disabled={!canSubmit} onclick={submit}>
-    {isEdit ? "Save Changes" : "Add Clip"}
-  </button>
 </div>

@@ -16,7 +16,7 @@
   import PhTrashDuotone from "~icons/ph/trash-duotone";
 
   import { decodeAudio } from "#lib/audioDecode.js";
-  import { totalFrames as computeTotalFrames, isEffect2D } from "#lib/sequenceProject.js";
+  import { totalFrames as computeTotalFrames, effectName } from "#lib/sequenceProject.js";
   import { newId } from "#lib/utils.js";
   import AudioWaveform from "./AudioWaveform.svelte";
 
@@ -427,21 +427,6 @@
 
   const RULER_STEP_FRAMES = 20;
 
-  function effectLabel(clip: Clip): string {
-    const e = clip.effect;
-
-    if (isEffect2D(e)) {
-      return e.effect;
-    }
-    if ("solid" in e) return "solid";
-    if ("chase" in e) return "chase";
-    if ("pattern" in e) return `pattern:${e.pattern}`;
-    if ("moving_pattern" in e) return `moving:${e.moving_pattern}`;
-    if ("custom_pattern" in e) return "custom";
-    if ("custom_moving_pattern" in e) return "custom-moving";
-    return "?";
-  }
-
   const total = $derived(computeTotalFrames(project));
 
   const rulerMarks = $derived(
@@ -699,7 +684,7 @@
                 onpointermove={onResizeMove}
                 onpointerup={endResize}>
               </div>
-              {effectLabel(clip)}
+              {effectName(clip.effect)}
               <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
               <div
                 class="absolute top-0 right-0 h-full w-1.5 cursor-ew-resize"

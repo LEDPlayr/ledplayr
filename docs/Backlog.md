@@ -25,3 +25,8 @@ It leaves the app, unlike the rest of the menu, so show that with a small icon.
 The local one is 138 MB, so it takes a while to appear, especially from a Pi. Waiting for a
 newer scan of the house. Most of a scan's size is usually its textures, so try resizing
 those first.
+
+## Sequence editor on phones
+
+The column of layer names takes up almost the whole width, which leaves no room for the
+timeline.
