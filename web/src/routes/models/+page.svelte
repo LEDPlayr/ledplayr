@@ -69,7 +69,10 @@
           </table>
         </div>
       {:else}
-        <p class="text-gray-500">No models yet.</p>
+        <p class="text-gray-500">
+          No models yet. If you used an earlier version of LEDPlayr, your data needs converting
+          first: see "Moving from xLights" in the README.
+        </p>
       {/if}
     </Panel>
 

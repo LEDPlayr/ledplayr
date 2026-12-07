@@ -34,7 +34,7 @@ import { projectNodes } from "#lib/projection.js";
 import { activeClip, isEffect2D, isEffect3D } from "#lib/sequenceProject.js";
 import { rotate } from "#lib/utils.js";
 
-const GRAY: Color = { r: 25, g: 25, b: 25 };
+const OFF: Color = { r: 0, g: 0, b: 0 };
 
 /**
  * Evaluate a 1D-effect clip (Solid/Chase/Pattern/MovingPattern/CustomPattern)
@@ -56,7 +56,7 @@ function evaluate1DClip(
   if ("solid" in s) {
     return Array(count).fill(s.solid);
   } else if ("chase" in s) {
-    const data: Color[] = Array(count).fill(GRAY);
+    const data: Color[] = Array(count).fill(OFF);
     const width = Math.min(s.chase.width, count);
     for (let i = 0; i < width; i++) {
       data[i] = s.chase.color;
@@ -82,7 +82,7 @@ function evaluate1DClip(
     }
   }
 
-  return Array(count).fill(GRAY);
+  return Array(count).fill(OFF);
 }
 
 /**
@@ -242,10 +242,9 @@ export function resolveTarget(index: LayoutIndex, target: Layer["target"]): Reso
  * Composite every layer/clip of `project` at `frame` into one color per light,
  * in the same order as `index.nodes`.
  *
- * Layers are painted in order onto a background covering the whole show. Each
+ * Layers are painted in order, starting with every light off. Each
  * only touches the lights its target covers, so a submodel layered over its
- * model leaves the rest of the model as it was. Lights nothing touches keep the
- * background color, so the result always covers every light.
+ * model leaves the rest of the model as it was. Lights nothing touches are off.
  *
  * `patterns` is the gradient cache filled by `getTestPattern`, keyed by
  * `${pattern}@${count}`.
@@ -258,7 +257,7 @@ export function composite(
   frame: number,
   audioEnvelope: AudioEnvelope,
 ): Color[] {
-  const result: Color[] = Array(index.nodes.length).fill(GRAY);
+  const result: Color[] = Array(index.nodes.length).fill(OFF);
 
   const evaluate = (clip: Clip, nodes: DisplayNode[]): Color[] => {
     const effect = clip.effect;

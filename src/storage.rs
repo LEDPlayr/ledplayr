@@ -11,6 +11,18 @@ use thiserror::Error;
 
 use crate::{config::Config, fseq};
 
+/// Warn if this storage is from before LEDPlayr had its own layout
+pub fn check_converted(cfg: &Config) {
+    let old_models = Path::new(&cfg.storage).join("other").join("models.json");
+    if old_models.exists() && !layout_path(cfg).exists() {
+        tracing::warn!(
+            "{} is from an earlier version and has no layout. \
+             Convert it with ledplayr-import, then use the converted copy.",
+            cfg.storage
+        );
+    }
+}
+
 /// A name that would put a file somewhere it shouldn't be
 #[derive(Debug, Error)]
 #[error("'{0}' isn't a valid filename")]

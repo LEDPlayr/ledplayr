@@ -29,7 +29,7 @@
   import { patterns, playerStatus } from "#lib/stores.js";
   import { isPlaying, notify, rotate, updateStatus } from "#lib/utils.js";
 
-  const gray: Color = { r: 25, g: 25, b: 25 };
+  const off: Color = { r: 0, g: 0, b: 0 };
 
   let layout: Layout | undefined = $state.raw();
   const nodes = $derived(layout ? indexLayout(layout).nodes : []);
@@ -114,7 +114,7 @@
           if ("solid" in s) {
             return Array(count).fill(s.solid);
           } else if ("chase" in s) {
-            let data = Array(count).fill(gray);
+            let data = Array(count).fill(off);
             let width = Math.min(s.chase.width, count);
             for (let i = 0; i < width; i++) {
               data[i] = s.chase.color;
@@ -134,7 +134,7 @@
           }
         }
 
-        return Array(count).fill(gray);
+        return Array(count).fill(off);
       })
       .flat();
   });

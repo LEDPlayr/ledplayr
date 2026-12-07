@@ -23,8 +23,18 @@
 
   let points: Float32Array = $derived(new Float32Array(nodes.flatMap((n) => [n.x, n.y, n.z])));
 
+  // Lights that are off are drawn dimly, so the layout can still be seen. This
+  // is only for display: the real lights are off.
+  const UNLIT = 25;
+
   let flatColors: Float32Array = $derived(
-    new Float32Array(colors.map((c) => [c.r / 255, c.g / 255, c.b / 255]).flat()),
+    new Float32Array(
+      colors.flatMap((c) =>
+        Math.max(c.r, c.g, c.b) < UNLIT
+          ? [UNLIT / 255, UNLIT / 255, UNLIT / 255]
+          : [c.r / 255, c.g / 255, c.b / 255],
+      ),
+    ),
   );
 
   export function getCamera(): CamPos | undefined {

@@ -79,6 +79,7 @@ async fn main() -> Result<()> {
 
     tracing::info!("Configuring storage");
     storage::init(&cfg)?;
+    storage::check_converted(&cfg);
 
     let tracker = TaskTracker::new();
     let cancel = CancellationToken::new();
