@@ -9,6 +9,7 @@ use tokio::sync::mpsc::{self, Receiver, Sender};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 use crate::{
+    audio,
     db::{self, models::NextSchedule},
     models::{PlayerState, PlayerStatus},
     patterns,
@@ -81,7 +82,7 @@ pub async fn start_scheduler(
                             let cancel = cancel.child_token();
                             tester(state.clone(), cancel.clone(), &mut next_state, tests).await;
                         },
-                        _ => {}
+                        s => tracing::warn!("Unhandled next_state: {s:?}")
                     }
                 }
             }
@@ -214,6 +215,7 @@ async fn play_schedule(
     let mut loop_count = 0;
     let mut seq_idx = 0;
     let mut seq = None;
+    let mut audio_cancel = None;
 
     while !cancel.is_cancelled() && (playlist.repeat || loop_count < playlist.loop_count) {
         let (play_once, sequence) = sequences.get(seq_idx).context("Couldn't get sequence")?;
@@ -230,9 +232,29 @@ async fn play_schedule(
 
         if seq.is_none() {
             tracing::info!("Loading sequence: {}", sequence.name);
-            let state = state.lock();
-            seq = storage::read_sequence_meta(&state.cfg, &sequence.name)
-                .context("Couldn't read sequence meta")?;
+            let audio_info = {
+                let state = state.lock();
+                seq = storage::read_sequence_meta(&state.cfg, &sequence.name)
+                    .context("Couldn't read sequence meta")?;
+                let storage_path = state.cfg.storage.clone();
+                let device_name = state
+                    .cfg
+                    .audio
+                    .as_ref()
+                    .and_then(|a| a.default_device.clone());
+                sequence.audio_track.as_ref().map(|audio_file| {
+                    let audio_path = std::path::Path::new(&storage_path)
+                        .join(storage::StorageType::Media.to_string())
+                        .join(audio_file);
+                    (audio_path.to_str().unwrap().to_string(), device_name)
+                })
+            };
+
+            if let Some((audio_path, device_name)) = audio_info {
+                let cancel = cancel.child_token();
+                audio::play_audio(&audio_path, device_name.as_deref(), cancel.clone());
+                audio_cancel = Some(cancel);
+            }
         }
 
         let mut frame = 0;
@@ -242,12 +264,25 @@ async fn play_schedule(
 
         while frame < sequence.frames {
             tokio::select! {
-                _ = cancel.cancelled() => return Ok(()),
-                _ = end.tick() => return Ok(()),
+                _ = cancel.cancelled() => {
+                    if let Some(cancel) = audio_cancel {
+                        cancel.cancel();
+                    }
+                    return Ok(())
+                },
+                _ = end.tick() => {
+                    if let Some(cancel) = audio_cancel {
+                        cancel.cancel();
+                    }
+                    return Ok(())
+                },
                 s = player_state.recv() => {
                     if let Some(s) = s {
                         if s == PlayerState::Stop {
                             cancel.cancel();
+                            if let Some(cancel) = audio_cancel {
+                                cancel.cancel();
+                            }
                             return Ok(());
                         }
                     }
@@ -268,6 +303,11 @@ async fn play_schedule(
                     frame += 1;
                 }
             }
+        }
+
+        if let Some(cancel) = audio_cancel {
+            cancel.cancel();
+            audio_cancel = None;
         }
 
         if *play_once {
@@ -313,8 +353,7 @@ async fn start_senders(state: Arc<Mutex<State>>, tracker: &TaskTracker) -> Resul
 
     let mut senders = Vec::new();
 
-    let mut port = 4048;
-    for (ip, start, len) in controllers.iter() {
+    for (port, (ip, start, len)) in (4048..).zip(controllers.iter()) {
         let (data_out, sender_rx) = mpsc::channel::<Data>(1);
         tracker.spawn(sender(*ip, port, *len, sender_rx));
         senders.push(SenderConfig {
@@ -322,10 +361,9 @@ async fn start_senders(state: Arc<Mutex<State>>, tracker: &TaskTracker) -> Resul
             len: *len,
             chan: data_out,
         });
-        port += 1;
     }
 
-    senders.sort_by(|a, b| a.offset.cmp(&b.offset));
+    senders.sort_by_key(|a| a.offset);
 
     // Spawn the demuxer
     let (s, r) = mpsc::channel::<Data>(1);
@@ -478,7 +516,7 @@ async fn tester(
             return;
         }
     }
-    test_setup.sort_by(|a, b| a.0.cmp(&b.0));
+    test_setup.sort_by_key(|a| a.0);
 
     let mut intvl = tokio::time::interval(time::Duration::from_millis(tests.step_ms));
     intvl.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);

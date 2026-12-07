@@ -43,7 +43,15 @@ repos:
       rev: v0.9.3
       hooks:
           - id: taplo-format
+          # taplo 0.9.3 can't read the online schema catalog, so use schemas directly
           - id: taplo-lint
+            name: taplo-lint (Cargo.toml)
+            files: ^Cargo\.toml$
+            args: [--schema, https://www.schemastore.org/cargo.json]
+          - id: taplo-lint
+            name: taplo-lint (other)
+            exclude: ^Cargo\.toml$
+            args: [--no-schema]
 
     - repo: local
       hooks:

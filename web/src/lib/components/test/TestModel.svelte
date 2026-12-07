@@ -1,11 +1,11 @@
 <script lang="ts">
-  import type { Model, Pattern, Sequence } from "$lib/client";
+  import type { Model, Pattern, Sequence } from "#lib/client/index.js";
 
   import { tick } from "svelte";
 
-  import { getTestPattern } from "$lib/client";
-  import { patterns } from "$lib/stores";
-  import { hexToRGB8 } from "$lib/utils";
+  import { getTestPattern } from "#lib/client/index.js";
+  import { patterns } from "#lib/stores.js";
+  import { hexToRGB8 } from "#lib/utils.js";
   import PatternPicker from "./PatternPicker.svelte";
 
   type Props = {
@@ -84,7 +84,7 @@
 
   <div class="collapse-content">
     <div class="flex flex-col gap-2">
-      <label class="select select-bordered">
+      <label class="select">
         <span class="label">Test Mode</span>
         <select
           bind:value={sequence_type}
@@ -100,21 +100,21 @@
       </label>
 
       {#if sequence_type == "solid" || sequence_type == "chase"}
-        <label class="input input-bordered cursor-pointer">
+        <label class="input cursor-pointer">
           <span class="label">Color</span>
           <input type="color" bind:value={color} />
         </label>
       {/if}
 
       {#if sequence_type == "chase"}
-        <label class="input input-bordered cursor-pointer">
+        <label class="input cursor-pointer">
           <span class="label">Width</span>
           <input type="number" min="1" bind:value={width} />
         </label>
       {/if}
 
       {#if sequence_type == "pattern" || sequence_type == "moving_pattern"}
-        <label class="select select-bordered pt-7 pb-7">
+        <label class="select py-7">
           <span class="label">Pattern</span>
           <PatternPicker bind:pattern onChange={loadPattern} />
         </label>

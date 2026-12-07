@@ -7,14 +7,15 @@
 <div class="flex max-h-full min-h-full flex-col">
   <div class="bg-base-200 text-base-content w-80 p-4 text-center">
     <a href={resolve("/")}>
-      <img src={asset("/logo.png")} alt="LEDplayr Logo" class="m-auto w-32 md:w-64" />
+      <img src={asset("logo.png")} alt="LEDplayr Logo" class="m-auto w-32 md:w-64" />
     </a>
   </div>
-  <ul class="menu bg-base-200 text-base-content w-80 flex-grow flex-nowrap overflow-auto p-4">
+  <ul class="menu bg-base-200 text-base-content w-80 grow flex-nowrap overflow-auto p-4">
     <li>
       <h2 class="menu-title">Scheduler</h2>
       <ul>
         <li><a href={resolve("/sequences")}>Manage Sequences</a></li>
+        <li><a href={resolve("/sequences/projects")}>Sequence Editor</a></li>
         <li><a href={resolve("/playlists")}>Manage Playlists</a></li>
         <li><a href={resolve("/schedules")}>Manage Schedules</a></li>
       </ul>
@@ -24,6 +25,7 @@
       <ul>
         <li><a href={resolve("/outputs")}>Manage Outputs</a></li>
         <li><a href={resolve("/models")}>View Models</a></li>
+        <li><a href={resolve("/submodels")}>Manage Submodels</a></li>
         <li><a href={resolve("/display")}>Test Display</a></li>
       </ul>
     </li>

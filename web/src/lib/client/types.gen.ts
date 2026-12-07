@@ -25,6 +25,43 @@ export type AudioDevice = {
   name: string;
 };
 
+/**
+ * Request body for baking a sequence-editor project's rendered frames into a
+ * playable `.fseq` file
+ */
+export type BakeRequest = {
+  /**
+   * Associated audio track filename
+   */
+  audio_track?: string | null;
+  /**
+   * Number of channels per frame
+   */
+  channel_count: number;
+  /**
+   * Number of frames present in `frame_data`
+   */
+  frame_count: number;
+  /**
+   * `frame_count * channel_count` bytes: every frame's channel bytes concatenated in order
+   */
+  frame_data: Array<number>;
+  /**
+   * The sequence-editor project filename this bake was produced from
+   */
+  source_project?: string | null;
+  /**
+   * Step time in milliseconds
+   */
+  step_time_ms: number;
+  /**
+   * Any additional variables to embed in the fseq's variable header block
+   */
+  variables: {
+    [key: string]: string;
+  };
+};
+
 export type BinaryFile = Blob | File;
 
 export type BluetoothConnect = {
@@ -106,6 +143,22 @@ export type FreeTotal = {
   Total: number;
 };
 
+/**
+ * A single member of a `ModelGroup`: either a whole model, or a specific
+ * `Submodel` of one - so a group can mix, e.g., several whole reindeer
+ * models with just the "Nose" submodel of a few others.
+ */
+export type GroupMember =
+  | {
+      kind: "model";
+      name: string;
+    }
+  | {
+      kind: "submodel";
+      model: string;
+      submodel: string;
+    };
+
 export type Mesh = {
   id: number;
   name: string;
@@ -133,12 +186,24 @@ export type Model = {
   xLights: boolean;
 };
 
+/**
+ * A named, ordered group of models (and/or submodels), used by the
+ * sequence editor to project a single effect across several targets at
+ * once. `members` is an *ordered* list - order defines the cascade
+ * direction when an effect is projected in "group" mode - and must be
+ * preserved exactly as given, never sorted or deduplicated.
+ */
+export type ModelGroup = {
+  members: Array<GroupMember>;
+  name: string;
+};
+
 export type Models = {
   models: Array<Model>;
 };
 
 export type NewButton = {
-  action?: null | Action;
+  action?: Action | null;
   action_target?: string | null;
   battery: number;
   error: string;
@@ -234,7 +299,7 @@ export type Playlist = {
   loopCount: number;
   mainPlaylist: Array<PlaylistEntry>;
   name?: string | null;
-  playlistInfo?: null | PlaylistInfo;
+  playlistInfo?: PlaylistInfo | null;
   random: boolean;
   repeat: boolean;
   version: number;
@@ -251,6 +316,37 @@ export type PlaylistEntry = {
 export type PlaylistInfo = {
   total_duration: number;
   total_items: number;
+};
+
+/**
+ * An editable sequence-editor project document. The shape is owned and
+ * validated by the frontend; the backend only stores/retrieves it as opaque JSON.
+ */
+export type ProjectDocument = {
+  [key: string]: unknown;
+};
+
+/**
+ * A lightweight summary of a saved sequence-editor project, for the
+ * listing page - avoids the frontend needing to fetch every project's
+ * full (and only frontend-shaped) document just to show a few at-a-glance
+ * fields. Extracted from the opaque JSON document via plain field access
+ * (see `web/src/lib/sequenceProject.ts`'s `SequenceProject`/`Layer` shape,
+ * which the backend otherwise never parses); any project document that
+ * doesn't have a given field simply reports the listed default rather than
+ * failing the whole listing.
+ */
+export type ProjectSummary = {
+  /**
+   * Number of clips on the project's audio lane - a legacy project still
+   * holding the old single `audio_track` string (and no `audio_clips`
+   * array) reports 1, matching what the frontend's `normalizeProject`
+   * would synthesize on load.
+   */
+  audio_clip_count: number;
+  duration_frames: number;
+  layer_count: number;
+  name: string;
 };
 
 export type Scene = {
@@ -307,6 +403,10 @@ export type Sequence =
 
 export type SequenceMeta = {
   /**
+   * Associated audio track filename
+   */
+  AudioTrack?: string | null;
+  /**
    * Number of channels
    */
   ChannelCount: number;
@@ -350,6 +450,21 @@ export type Status = {
    * Status
    */
   status: string;
+};
+
+/**
+ * A named subset of a single model's nodes - the logical opposite of a
+ * `ModelGroup` - used by the sequence editor to target part of a model
+ * (e.g. a reindeer's nose, legs, or antlers) independently of the whole
+ * model. `nodes` is a free-form set of node indices (the same
+ * `(StartChannel - 1) / 3` node-index convention `DisplayNode`/`nodeRange` use
+ * elsewhere): it need not be contiguous, need not cover every node in the model, and
+ * may overlap another submodel of the same model.
+ */
+export type Submodel = {
+  model: string;
+  name: string;
+  nodes: Array<number>;
 };
 
 export type SystemInfo = {
@@ -475,6 +590,11 @@ export type Universe = {
   priority: number;
   startChannel: number;
   type: number;
+};
+
+export type UpdateSequence = {
+  audio_track?: string | null;
+  source_project?: string | null;
 };
 
 export type NewButtonData = {
@@ -1031,6 +1151,95 @@ export type ListLogsResponses = {
 
 export type ListLogsResponse = ListLogsResponses[keyof ListLogsResponses];
 
+export type ListMediaData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/media";
+};
+
+export type ListMediaErrors = {
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type ListMediaError = ListMediaErrors[keyof ListMediaErrors];
+
+export type ListMediaResponses = {
+  /**
+   * The requested media files
+   */
+  200: Array<string>;
+};
+
+export type ListMediaResponse = ListMediaResponses[keyof ListMediaResponses];
+
+export type DelMediaData = {
+  body?: never;
+  path: {
+    /**
+     * The media file to delete
+     */
+    filename: string;
+  };
+  query?: never;
+  url: "/api/media/{filename}";
+};
+
+export type DelMediaErrors = {
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type DelMediaError = DelMediaErrors[keyof DelMediaErrors];
+
+export type DelMediaResponses = {
+  /**
+   * The media file was removed
+   */
+  200: Status;
+};
+
+export type DelMediaResponse = DelMediaResponses[keyof DelMediaResponses];
+
+export type GetMediaData = {
+  body?: never;
+  path: {
+    /**
+     * The media file to download
+     */
+    filename: string;
+  };
+  query?: never;
+  url: "/api/media/{filename}";
+};
+
+export type GetMediaErrors = {
+  /**
+   * The media file wasn't found
+   */
+  404: Status;
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type GetMediaError = GetMediaErrors[keyof GetMediaErrors];
+
+export type GetMediaResponses = {
+  /**
+   * The requested media file
+   */
+  200: Blob | File;
+};
+
+export type GetMediaResponse = GetMediaResponses[keyof GetMediaResponses];
+
 export type NewMeshData = {
   body: NewMesh;
   path?: never;
@@ -1187,6 +1396,125 @@ export type ListMeshesResponses = {
 
 export type ListMeshesResponse = ListMeshesResponses[keyof ListMeshesResponses];
 
+export type DelModelGroupData = {
+  body?: never;
+  path: {
+    /**
+     * The group's name
+     */
+    name: string;
+  };
+  query?: never;
+  url: "/api/model-group/{name}";
+};
+
+export type DelModelGroupErrors = {
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type DelModelGroupError = DelModelGroupErrors[keyof DelModelGroupErrors];
+
+export type DelModelGroupResponses = {
+  /**
+   * The group was removed
+   */
+  200: Status;
+};
+
+export type DelModelGroupResponse = DelModelGroupResponses[keyof DelModelGroupResponses];
+
+export type GetModelGroupData = {
+  body?: never;
+  path: {
+    /**
+     * The group's name
+     */
+    name: string;
+  };
+  query?: never;
+  url: "/api/model-group/{name}";
+};
+
+export type GetModelGroupErrors = {
+  /**
+   * The group wasn't found
+   */
+  404: Status;
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type GetModelGroupError = GetModelGroupErrors[keyof GetModelGroupErrors];
+
+export type GetModelGroupResponses = {
+  /**
+   * The requested group
+   */
+  200: ModelGroup;
+};
+
+export type GetModelGroupResponse = GetModelGroupResponses[keyof GetModelGroupResponses];
+
+export type SaveModelGroupData = {
+  body: ModelGroup;
+  path: {
+    /**
+     * The group's name
+     */
+    name: string;
+  };
+  query?: never;
+  url: "/api/model-group/{name}";
+};
+
+export type SaveModelGroupErrors = {
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type SaveModelGroupError = SaveModelGroupErrors[keyof SaveModelGroupErrors];
+
+export type SaveModelGroupResponses = {
+  /**
+   * The group was saved
+   */
+  200: Status;
+};
+
+export type SaveModelGroupResponse = SaveModelGroupResponses[keyof SaveModelGroupResponses];
+
+export type ListModelGroupsData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/model-groups";
+};
+
+export type ListModelGroupsErrors = {
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type ListModelGroupsError = ListModelGroupsErrors[keyof ListModelGroupsErrors];
+
+export type ListModelGroupsResponses = {
+  /**
+   * The list of model groups
+   */
+  200: Array<ModelGroup>;
+};
+
+export type ListModelGroupsResponse = ListModelGroupsResponses[keyof ListModelGroupsResponses];
+
 export type ListModelsData = {
   body?: never;
   path?: never;
@@ -1290,6 +1618,36 @@ export type StartSchedulerResponses = {
 };
 
 export type StartSchedulerResponse = StartSchedulerResponses[keyof StartSchedulerResponses];
+
+export type RunSequenceData = {
+  body?: never;
+  path: {
+    /**
+     * The sequence to play
+     */
+    sequence: string;
+  };
+  query?: never;
+  url: "/api/player/sequence/{sequence}";
+};
+
+export type RunSequenceErrors = {
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type RunSequenceError = RunSequenceErrors[keyof RunSequenceErrors];
+
+export type RunSequenceResponses = {
+  /**
+   * Player started ok
+   */
+  200: Status;
+};
+
+export type RunSequenceResponse = RunSequenceResponses[keyof RunSequenceResponses];
 
 export type StopData = {
   body?: never;
@@ -1523,6 +1881,125 @@ export type ListPlaylistsNumberedResponses = {
 
 export type ListPlaylistsNumberedResponse =
   ListPlaylistsNumberedResponses[keyof ListPlaylistsNumberedResponses];
+
+export type DelProjectData = {
+  body?: never;
+  path: {
+    /**
+     * The project's filename
+     */
+    name: string;
+  };
+  query?: never;
+  url: "/api/project/{name}";
+};
+
+export type DelProjectErrors = {
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type DelProjectError = DelProjectErrors[keyof DelProjectErrors];
+
+export type DelProjectResponses = {
+  /**
+   * The project was removed
+   */
+  200: Status;
+};
+
+export type DelProjectResponse = DelProjectResponses[keyof DelProjectResponses];
+
+export type GetProjectData = {
+  body?: never;
+  path: {
+    /**
+     * The project's filename
+     */
+    name: string;
+  };
+  query?: never;
+  url: "/api/project/{name}";
+};
+
+export type GetProjectErrors = {
+  /**
+   * The project wasn't found
+   */
+  404: Status;
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type GetProjectError = GetProjectErrors[keyof GetProjectErrors];
+
+export type GetProjectResponses = {
+  /**
+   * The requested project
+   */
+  200: ProjectDocument;
+};
+
+export type GetProjectResponse = GetProjectResponses[keyof GetProjectResponses];
+
+export type SaveProjectData = {
+  body: ProjectDocument;
+  path: {
+    /**
+     * The project's filename
+     */
+    name: string;
+  };
+  query?: never;
+  url: "/api/project/{name}";
+};
+
+export type SaveProjectErrors = {
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type SaveProjectError = SaveProjectErrors[keyof SaveProjectErrors];
+
+export type SaveProjectResponses = {
+  /**
+   * The project was saved
+   */
+  200: Status;
+};
+
+export type SaveProjectResponse = SaveProjectResponses[keyof SaveProjectResponses];
+
+export type ListProjectsData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/projects";
+};
+
+export type ListProjectsErrors = {
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type ListProjectsError = ListProjectsErrors[keyof ListProjectsErrors];
+
+export type ListProjectsResponses = {
+  /**
+   * The list of saved projects
+   */
+  200: Array<ProjectSummary>;
+};
+
+export type ListProjectsResponse = ListProjectsResponses[keyof ListProjectsResponses];
 
 export type NewSceneData = {
   body: NewScene;
@@ -1900,6 +2377,74 @@ export type GetSequenceResponses = {
 
 export type GetSequenceResponse = GetSequenceResponses[keyof GetSequenceResponses];
 
+export type UpdateSequenceData = {
+  body: UpdateSequence;
+  path: {
+    /**
+     * The sequence to update
+     */
+    filename: string;
+  };
+  query?: never;
+  url: "/api/sequence/{filename}";
+};
+
+export type UpdateSequenceErrors = {
+  /**
+   * The sequence wasn't found
+   */
+  404: Status;
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type UpdateSequenceError = UpdateSequenceErrors[keyof UpdateSequenceErrors];
+
+export type UpdateSequenceResponses = {
+  /**
+   * The sequence was updated
+   */
+  200: Status;
+};
+
+export type UpdateSequenceResponse = UpdateSequenceResponses[keyof UpdateSequenceResponses];
+
+export type BakeSequenceData = {
+  body: BakeRequest;
+  path: {
+    /**
+     * The filename to save the baked sequence as
+     */
+    filename: string;
+  };
+  query?: never;
+  url: "/api/sequence/{filename}/bake";
+};
+
+export type BakeSequenceErrors = {
+  /**
+   * frame_data didn't match frame_count * channel_count
+   */
+  400: Status;
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type BakeSequenceError = BakeSequenceErrors[keyof BakeSequenceErrors];
+
+export type BakeSequenceResponses = {
+  /**
+   * The sequence was baked and saved
+   */
+  200: Status;
+};
+
+export type BakeSequenceResponse = BakeSequenceResponses[keyof BakeSequenceResponses];
+
 export type GetSequenceMetaData = {
   body?: never;
   path: {
@@ -1959,6 +2504,137 @@ export type ListSequencesResponses = {
 
 export type ListSequencesResponse = ListSequencesResponses[keyof ListSequencesResponses];
 
+export type DelSubmodelData = {
+  body?: never;
+  path: {
+    /**
+     * The parent model's name
+     */
+    model: string;
+    /**
+     * The submodel's name
+     */
+    name: string;
+  };
+  query?: never;
+  url: "/api/submodel/{model}/{name}";
+};
+
+export type DelSubmodelErrors = {
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type DelSubmodelError = DelSubmodelErrors[keyof DelSubmodelErrors];
+
+export type DelSubmodelResponses = {
+  /**
+   * The submodel was removed
+   */
+  200: Status;
+};
+
+export type DelSubmodelResponse = DelSubmodelResponses[keyof DelSubmodelResponses];
+
+export type GetSubmodelData = {
+  body?: never;
+  path: {
+    /**
+     * The parent model's name
+     */
+    model: string;
+    /**
+     * The submodel's name
+     */
+    name: string;
+  };
+  query?: never;
+  url: "/api/submodel/{model}/{name}";
+};
+
+export type GetSubmodelErrors = {
+  /**
+   * The submodel wasn't found
+   */
+  404: Status;
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type GetSubmodelError = GetSubmodelErrors[keyof GetSubmodelErrors];
+
+export type GetSubmodelResponses = {
+  /**
+   * The requested submodel
+   */
+  200: Submodel;
+};
+
+export type GetSubmodelResponse = GetSubmodelResponses[keyof GetSubmodelResponses];
+
+export type SaveSubmodelData = {
+  body: Submodel;
+  path: {
+    /**
+     * The parent model's name
+     */
+    model: string;
+    /**
+     * The submodel's name
+     */
+    name: string;
+  };
+  query?: never;
+  url: "/api/submodel/{model}/{name}";
+};
+
+export type SaveSubmodelErrors = {
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type SaveSubmodelError = SaveSubmodelErrors[keyof SaveSubmodelErrors];
+
+export type SaveSubmodelResponses = {
+  /**
+   * The submodel was saved
+   */
+  200: Status;
+};
+
+export type SaveSubmodelResponse = SaveSubmodelResponses[keyof SaveSubmodelResponses];
+
+export type ListSubmodelsData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/submodels";
+};
+
+export type ListSubmodelsErrors = {
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type ListSubmodelsError = ListSubmodelsErrors[keyof ListSubmodelsErrors];
+
+export type ListSubmodelsResponses = {
+  /**
+   * The list of submodels
+   */
+  200: Array<Submodel>;
+};
+
+export type ListSubmodelsResponse = ListSubmodelsResponses[keyof ListSubmodelsResponses];
+
 export type SystemInfoData = {
   body?: never;
   path?: never;
@@ -1967,6 +2643,9 @@ export type SystemInfoData = {
 };
 
 export type SystemInfoResponses = {
+  /**
+   * System information
+   */
   200: SystemInfo;
 };
 

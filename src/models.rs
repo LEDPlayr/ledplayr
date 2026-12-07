@@ -148,6 +148,36 @@ pub struct SequenceMeta {
     #[schema(example = json!({"sp": "xLights"}))]
     #[serde(rename = "variableHeaders")]
     pub variables: HashMap<String, String>,
+    /// Associated audio track filename
+    #[schema(example = "music.mp3")]
+    #[serde(rename = "AudioTrack")]
+    pub audio_track: Option<String>,
+}
+
+/// Request body for baking a sequence-editor project's rendered frames into a
+/// playable `.fseq` file
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct BakeRequest {
+    /// Step time in milliseconds
+    #[schema(example = 25)]
+    pub step_time_ms: u8,
+    /// Number of frames present in `frame_data`
+    #[schema(example = 100)]
+    pub frame_count: u32,
+    /// Number of channels per frame
+    #[schema(example = 6)]
+    pub channel_count: u32,
+    /// Any additional variables to embed in the fseq's variable header block
+    #[schema(example = json!({"sp": "LEDPlayr"}))]
+    pub variables: HashMap<String, String>,
+    /// Associated audio track filename
+    #[schema(example = "music.mp3")]
+    pub audio_track: Option<String>,
+    /// The sequence-editor project filename this bake was produced from
+    #[schema(example = "my-project.json")]
+    pub source_project: Option<String>,
+    /// `frame_count * channel_count` bytes: every frame's channel bytes concatenated in order
+    pub frame_data: Vec<u8>,
 }
 
 #[derive(Debug, Default, Serialize, ToSchema)]
@@ -169,7 +199,7 @@ pub struct CommandQuery {
 #[derive(TryFromMultipart, ToSchema)]
 pub struct FileUpload {
     /// File or files to upload
-    #[form_data(limit = "2MiB")]
+    #[form_data(limit = "5MiB")]
     #[schema(value_type = String, format = Binary)]
     pub myfile: Vec<FieldData<Bytes>>,
 }
@@ -177,6 +207,36 @@ pub struct FileUpload {
 #[derive(ToSchema)]
 #[schema(value_type = String, format = Binary)]
 pub struct BinaryFile(pub Vec<u8>);
+
+/// An editable sequence-editor project document. The shape is owned and
+/// validated by the frontend; the backend only stores/retrieves it as opaque JSON.
+#[derive(ToSchema)]
+#[schema(value_type = Object)]
+pub struct ProjectDocument(pub Value);
+
+/// A lightweight summary of a saved sequence-editor project, for the
+/// listing page - avoids the frontend needing to fetch every project's
+/// full (and only frontend-shaped) document just to show a few at-a-glance
+/// fields. Extracted from the opaque JSON document via plain field access
+/// (see `web/src/lib/sequenceProject.ts`'s `SequenceProject`/`Layer` shape,
+/// which the backend otherwise never parses); any project document that
+/// doesn't have a given field simply reports the listed default rather than
+/// failing the whole listing.
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct ProjectSummary {
+    #[schema(example = "Reindeer Display")]
+    pub name: String,
+    /// Number of clips on the project's audio lane - a legacy project still
+    /// holding the old single `audio_track` string (and no `audio_clips`
+    /// array) reports 1, matching what the frontend's `normalizeProject`
+    /// would synthesize on load.
+    #[schema(example = 2)]
+    pub audio_clip_count: usize,
+    #[schema(example = 5)]
+    pub layer_count: usize,
+    #[schema(example = 4120)]
+    pub duration_frames: u32,
+}
 
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 pub struct Playlist {
@@ -268,6 +328,53 @@ pub struct Model {
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 pub struct Models {
     pub models: Vec<Model>,
+}
+
+/// A single member of a `ModelGroup`: either a whole model, or a specific
+/// `Submodel` of one - so a group can mix, e.g., several whole reindeer
+/// models with just the "Nose" submodel of a few others.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum GroupMember {
+    Model {
+        #[schema(example = "Tree1")]
+        name: String,
+    },
+    Submodel {
+        #[schema(example = "Reindeer")]
+        model: String,
+        #[schema(example = "Nose")]
+        submodel: String,
+    },
+}
+
+/// A named, ordered group of models (and/or submodels), used by the
+/// sequence editor to project a single effect across several targets at
+/// once. `members` is an *ordered* list - order defines the cascade
+/// direction when an effect is projected in "group" mode - and must be
+/// preserved exactly as given, never sorted or deduplicated.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct ModelGroup {
+    #[schema(example = "Christmas Trees")]
+    pub name: String,
+    pub members: Vec<GroupMember>,
+}
+
+/// A named subset of a single model's nodes - the logical opposite of a
+/// `ModelGroup` - used by the sequence editor to target part of a model
+/// (e.g. a reindeer's nose, legs, or antlers) independently of the whole
+/// model. `nodes` is a free-form set of node indices (the same
+/// `(StartChannel - 1) / 3` node-index convention `DisplayNode`/`nodeRange` use
+/// elsewhere): it need not be contiguous, need not cover every node in the model, and
+/// may overlap another submodel of the same model.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct Submodel {
+    #[schema(example = "Reindeer")]
+    pub model: String,
+    #[schema(example = "Nose")]
+    pub name: String,
+    #[schema(example = json!([120, 121, 122]))]
+    pub nodes: Vec<u32>,
 }
 
 #[derive(Debug, Deserialize, Serialize, ToSchema)]

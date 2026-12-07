@@ -65,11 +65,15 @@ pub async fn file_upload(
 
             // Check sequences are valid and add to database
             if let storage::StorageType::Sequences = dir {
-                if let Ok(Some(meta)) = storage::read_sequence_meta(&state.cfg, &filename) {
-                    if let Err(e) = db::new_sequence(&mut state.db_conn, meta) {
-                        tracing::error!("Error adding sequence to database: {e}");
-                        return APIError::UnexpectedError(e).into_response();
+                match storage::read_sequence_meta(&state.cfg, &filename) {
+                    Ok(Some(meta)) => {
+                        if let Err(e) = db::new_sequence(&mut state.db_conn, meta) {
+                            tracing::error!("Error adding sequence to database: {e}");
+                            return APIError::UnexpectedError(e).into_response();
+                        }
                     }
+                    Ok(None) => tracing::warn!("No metadata for {filename}"),
+                    Err(e) => tracing::error!("Could not read metadata: {e}"),
                 }
             }
         }

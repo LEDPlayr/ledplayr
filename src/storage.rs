@@ -1,11 +1,11 @@
 use std::{
     fmt::Display,
-    fs::{File, OpenOptions},
+    fs::OpenOptions,
     io::{Read, Write},
     path::Path,
 };
 
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{anyhow, Context, Result};
 use rustix::path::Arg;
 
 use crate::{
@@ -19,6 +19,7 @@ pub enum StorageType {
     Media,
     Other,
     Meshes,
+    Projects,
 }
 
 impl Display for StorageType {
@@ -28,6 +29,7 @@ impl Display for StorageType {
             Self::Media => f.write_str("media"),
             Self::Meshes => f.write_str("meshes"),
             Self::Other => f.write_str("other"),
+            Self::Projects => f.write_str("projects"),
         }
     }
 }
@@ -50,6 +52,10 @@ pub fn init(cfg: &Config) -> Result<()> {
     tracing::debug!("Creating 'meshes' directory");
     let other = path.join(StorageType::Meshes.to_string());
     std::fs::create_dir_all(other).context("Couldn't create 'meshes' directory")?;
+
+    tracing::debug!("Creating 'projects' directory");
+    let projects = path.join(StorageType::Projects.to_string());
+    std::fs::create_dir_all(projects).context("Couldn't create 'projects' directory")?;
 
     Ok(())
 }
@@ -84,25 +90,29 @@ pub fn get_dir(filename: &String) -> Option<StorageType> {
     }
 }
 
+pub fn list_files(cfg: &Config, st: StorageType) -> Result<Vec<String>> {
+    let path = Path::new(&cfg.storage).join(st.to_string());
+
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(&path)? {
+        let entry = entry?;
+        if entry.file_type()?.is_file() {
+            if let Some(name) = entry.file_name().to_str() {
+                files.push(name.to_string());
+            }
+        }
+    }
+
+    Ok(files)
+}
+
 pub fn read_file(cfg: &Config, filename: &String, st: StorageType) -> Result<Option<Vec<u8>>> {
     let path = Path::new(&cfg.storage).join(st.to_string()).join(filename);
 
-    if path.exists() {
-        match File::open(path) {
-            Ok(mut f) => match f.metadata() {
-                Ok(meta) => {
-                    let mut buf = vec![0; meta.len() as usize];
-                    match f.read_exact(&mut buf) {
-                        Ok(_) => Ok(Some(buf)),
-                        Err(e) => bail!("Could not read file: {e}"),
-                    }
-                }
-                Err(e) => bail!("Could not read file metadata: {e}"),
-            },
-            Err(e) => bail!("Could not open file: {e}"),
-        }
-    } else {
-        Ok(None)
+    match std::fs::read(&path) {
+        Ok(data) => Ok(Some(data)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(anyhow!(e)),
     }
 }
 
@@ -181,4 +191,35 @@ pub fn output_exists(cfg: &Config) -> bool {
         .join(StorageType::Other.to_string())
         .join("outputs.json")
         .exists()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn init_creates_projects_dir() {
+        let tmp = tempfile::tempdir().expect("Couldn't create tempdir");
+
+        let cfg = Config {
+            database_url: ":memory:".into(),
+            multicast: None,
+            storage: tmp.path().to_string_lossy().to_string(),
+            uuid: "test".into(),
+            web: None,
+            scheduler: None,
+            buttons: None,
+            bluetooth: None,
+            log: None,
+            audio: None,
+        };
+
+        init(&cfg).expect("init should succeed");
+
+        assert!(tmp.path().join("projects").exists());
+        assert!(tmp.path().join("sequences").exists());
+        assert!(tmp.path().join("media").exists());
+        assert!(tmp.path().join("other").exists());
+        assert!(tmp.path().join("meshes").exists());
+    }
 }

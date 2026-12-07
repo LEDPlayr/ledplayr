@@ -19,10 +19,14 @@ impl LogPeriod {
     // https://docs.rs/tracing-appender/latest/src/tracing_appender/rolling.rs.html#495
     pub fn date_format(&self) -> Vec<format_description::FormatItem<'static>> {
         match *self {
-            LogPeriod::Minute => format_description::parse("[year]-[month]-[day]-[hour]-[minute]"),
-            LogPeriod::Hour => format_description::parse("[year]-[month]-[day]-[hour]"),
-            LogPeriod::Day => format_description::parse("[year]-[month]-[day]"),
-            LogPeriod::Never => format_description::parse("[year]-[month]-[day]"),
+            LogPeriod::Minute => {
+                format_description::parse_borrowed::<1>("[year]-[month]-[day]-[hour]-[minute]")
+            }
+            LogPeriod::Hour => {
+                format_description::parse_borrowed::<1>("[year]-[month]-[day]-[hour]")
+            }
+            LogPeriod::Day => format_description::parse_borrowed::<1>("[year]-[month]-[day]"),
+            LogPeriod::Never => format_description::parse_borrowed::<1>("[year]-[month]-[day]"),
         }
         .expect("Unable to create a formatter; this is a bug in tracing-appender")
     }

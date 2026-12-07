@@ -98,6 +98,8 @@ diesel::table! {
         step_time -> Integer,
         frames -> Integer,
         channels -> Integer,
+        audio_track -> Nullable<Text>,
+        source_project -> Nullable<Text>,
     }
 }
 

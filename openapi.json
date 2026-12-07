@@ -868,6 +868,136 @@
         }
       }
     },
+    "/api/media": {
+      "get": {
+        "tags": [
+          "Media"
+        ],
+        "summary": "List media files",
+        "description": "List all media files",
+        "operationId": "list_media",
+        "responses": {
+          "200": {
+            "description": "The requested media files",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/media/{filename}": {
+      "get": {
+        "tags": [
+          "Media"
+        ],
+        "summary": "Get a media file",
+        "description": "Download/stream a media (audio) file - used by the sequence editor's\n`<audio>` element to play a project's audio track in sync with the\ntimeline; not used by the server's own scheduled playback, which plays\naudio locally via `crate::audio` instead.",
+        "operationId": "get_media",
+        "parameters": [
+          {
+            "name": "filename",
+            "in": "path",
+            "description": "The media file to download",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The requested media file",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The media file wasn't found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Media"
+        ],
+        "summary": "Delete a media file",
+        "description": "Remove a media file",
+        "operationId": "del_media",
+        "parameters": [
+          {
+            "name": "filename",
+            "in": "path",
+            "description": "The media file to delete",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The media file was removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/mesh": {
       "post": {
         "tags": [
@@ -1121,6 +1251,186 @@
         }
       }
     },
+    "/api/model-group/{name}": {
+      "get": {
+        "tags": [
+          "ModelGroups"
+        ],
+        "summary": "Get a model group",
+        "description": "Fetch a single model group by name",
+        "operationId": "get_model_group",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The group's name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The requested group",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelGroup"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The group wasn't found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "ModelGroups"
+        ],
+        "summary": "Save a model group",
+        "description": "Create or overwrite a model group. `models` order is preserved exactly -\nit defines the cascade direction when this group is projected in \"group\"\nmode by the sequence editor.",
+        "operationId": "save_model_group",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The group's name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelGroup"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The group was saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "ModelGroups"
+        ],
+        "summary": "Delete a model group",
+        "description": "Remove a saved model group",
+        "operationId": "del_model_group",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The group's name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The group was removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/model-groups": {
+      "get": {
+        "tags": [
+          "ModelGroups"
+        ],
+        "summary": "List all model groups",
+        "description": "List all saved model groups",
+        "operationId": "list_model_groups",
+        "responses": {
+          "200": {
+            "description": "The list of model groups",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ModelGroup"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/models": {
       "get": {
         "tags": [
@@ -1244,6 +1554,48 @@
         ],
         "summary": "Start the player scheduling",
         "operationId": "start_scheduler",
+        "responses": {
+          "200": {
+            "description": "Player started ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/player/sequence/{sequence}": {
+      "get": {
+        "tags": [
+          "Player"
+        ],
+        "summary": "Play a single sequence",
+        "operationId": "run_sequence",
+        "parameters": [
+          {
+            "name": "sequence",
+            "in": "path",
+            "description": "The sequence to play",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Player started ok",
@@ -1609,6 +1961,186 @@
                   "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/NumberedPlaylist"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/project/{name}": {
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Get a sequence-editor project",
+        "description": "Fetch the raw JSON document for a saved project",
+        "operationId": "get_project",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The project's filename",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The requested project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectDocument"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The project wasn't found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Save a sequence-editor project",
+        "description": "Create or overwrite the raw JSON document for a project",
+        "operationId": "save_project",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The project's filename",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectDocument"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The project was saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Delete a sequence-editor project",
+        "description": "Remove a saved project document",
+        "operationId": "del_project",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The project's filename",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The project was removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects": {
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "summary": "List all sequence-editor projects",
+        "description": "List a summary of every saved sequence-editor project (name, audio\ntrack, layer count, duration) - not the full documents, which are\nfrontend-shaped and only meaningful once opened in the editor.",
+        "operationId": "list_projects",
+        "responses": {
+          "200": {
+            "description": "The list of saved projects",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProjectSummary"
                   }
                 }
               }
@@ -2186,6 +2718,67 @@
           }
         }
       },
+      "put": {
+        "tags": [
+          "Sequences"
+        ],
+        "summary": "Update a sequence",
+        "description": "Update sequence metadata",
+        "operationId": "update_sequence",
+        "parameters": [
+          {
+            "name": "filename",
+            "in": "path",
+            "description": "The sequence to update",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSequence"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The sequence was updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The sequence wasn't found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      },
       "delete": {
         "tags": [
           "Sequences"
@@ -2207,6 +2800,69 @@
         "responses": {
           "200": {
             "description": "The sequence was removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sequence/{filename}/bake": {
+      "post": {
+        "tags": [
+          "Sequences"
+        ],
+        "summary": "Bake a sequence-editor project into a playable sequence",
+        "description": "Accepts the fully-rendered raw channel data for every frame (produced\nclient-side by the sequence editor) and writes it out as a normal `.fseq`\nfile, indistinguishable to the rest of the app from one uploaded from\nxLights.",
+        "operationId": "bake_sequence",
+        "parameters": [
+          {
+            "name": "filename",
+            "in": "path",
+            "description": "The filename to save the baked sequence as",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BakeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The sequence was baked and saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "frame_data didn't match frame_count * channel_count",
             "content": {
               "application/json": {
                 "schema": {
@@ -2316,6 +2972,213 @@
         }
       }
     },
+    "/api/submodel/{model}/{name}": {
+      "get": {
+        "tags": [
+          "Submodels"
+        ],
+        "summary": "Get a submodel",
+        "description": "Fetch a single submodel by its parent model name and submodel name",
+        "operationId": "get_submodel",
+        "parameters": [
+          {
+            "name": "model",
+            "in": "path",
+            "description": "The parent model's name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The submodel's name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The requested submodel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Submodel"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The submodel wasn't found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Submodels"
+        ],
+        "summary": "Save a submodel",
+        "description": "Create or overwrite a submodel. `nodes` is preserved exactly as given -\nit need not be contiguous, need not cover every node in the model, and\nmay overlap another submodel of the same model.",
+        "operationId": "save_submodel",
+        "parameters": [
+          {
+            "name": "model",
+            "in": "path",
+            "description": "The parent model's name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The submodel's name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Submodel"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The submodel was saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Submodels"
+        ],
+        "summary": "Delete a submodel",
+        "description": "Remove a saved submodel",
+        "operationId": "del_submodel",
+        "parameters": [
+          {
+            "name": "model",
+            "in": "path",
+            "description": "The parent model's name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The submodel's name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The submodel was removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/submodels": {
+      "get": {
+        "tags": [
+          "Submodels"
+        ],
+        "summary": "List all submodels",
+        "description": "List every saved submodel, across every model. Callers filter by\n`model` client-side, the same flat-collection pattern `ModelGroup` uses.",
+        "operationId": "list_submodels",
+        "responses": {
+          "200": {
+            "description": "The list of submodels",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Submodel"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/system/info": {
       "get": {
         "tags": [
@@ -2326,7 +3189,7 @@
         "operationId": "system_info",
         "responses": {
           "200": {
-            "description": "",
+            "description": "System information",
             "content": {
               "application/json": {
                 "schema": {
@@ -2537,6 +3400,78 @@
           "name": {
             "type": "string",
             "description": "Device name"
+          }
+        }
+      },
+      "BakeRequest": {
+        "type": "object",
+        "description": "Request body for baking a sequence-editor project's rendered frames into a\nplayable `.fseq` file",
+        "required": [
+          "step_time_ms",
+          "frame_count",
+          "channel_count",
+          "variables",
+          "frame_data"
+        ],
+        "properties": {
+          "audio_track": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Associated audio track filename",
+            "example": "music.mp3"
+          },
+          "channel_count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Number of channels per frame",
+            "example": 6,
+            "minimum": 0
+          },
+          "frame_count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Number of frames present in `frame_data`",
+            "example": 100,
+            "minimum": 0
+          },
+          "frame_data": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "`frame_count * channel_count` bytes: every frame's channel bytes concatenated in order"
+          },
+          "source_project": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The sequence-editor project filename this bake was produced from",
+            "example": "my-project.json"
+          },
+          "step_time_ms": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Step time in milliseconds",
+            "example": 25,
+            "minimum": 0
+          },
+          "variables": {
+            "type": "object",
+            "description": "Any additional variables to embed in the fseq's variable header block",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            },
+            "example": {
+              "sp": "LEDPlayr"
+            }
           }
         }
       },
@@ -2775,6 +3710,54 @@
           }
         }
       },
+      "GroupMember": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "name",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "model"
+                ]
+              },
+              "name": {
+                "type": "string",
+                "example": "Tree1"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "model",
+              "submodel",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "submodel"
+                ]
+              },
+              "model": {
+                "type": "string",
+                "example": "Reindeer"
+              },
+              "submodel": {
+                "type": "string",
+                "example": "Nose"
+              }
+            }
+          }
+        ],
+        "description": "A single member of a `ModelGroup`: either a whole model, or a specific\n`Submodel` of one - so a group can mix, e.g., several whole reindeer\nmodels with just the \"Nose\" submodel of a few others."
+      },
       "Mesh": {
         "type": "object",
         "required": [
@@ -2903,6 +3886,26 @@
           }
         }
       },
+      "ModelGroup": {
+        "type": "object",
+        "description": "A named, ordered group of models (and/or submodels), used by the\nsequence editor to project a single effect across several targets at\nonce. `members` is an *ordered* list - order defines the cascade\ndirection when an effect is projected in \"group\" mode - and must be\npreserved exactly as given, never sorted or deduplicated.",
+        "required": [
+          "name",
+          "members"
+        ],
+        "properties": {
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GroupMember"
+            }
+          },
+          "name": {
+            "type": "string",
+            "example": "Christmas Trees"
+          }
+        }
+      },
       "Models": {
         "type": "object",
         "required": [
@@ -2930,10 +3933,10 @@
           "action": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/Action"
               },
               {
-                "$ref": "#/components/schemas/Action"
+                "type": "null"
               }
             ]
           },
@@ -3241,10 +4244,10 @@
           "playlistInfo": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/PlaylistInfo"
               },
               {
-                "$ref": "#/components/schemas/PlaylistInfo"
+                "type": "null"
               }
             ]
           },
@@ -3315,6 +4318,43 @@
             "type": "integer",
             "format": "int32",
             "example": 0
+          }
+        }
+      },
+      "ProjectDocument": {
+        "type": "object",
+        "description": "An editable sequence-editor project document. The shape is owned and\nvalidated by the frontend; the backend only stores/retrieves it as opaque JSON."
+      },
+      "ProjectSummary": {
+        "type": "object",
+        "description": "A lightweight summary of a saved sequence-editor project, for the\nlisting page - avoids the frontend needing to fetch every project's\nfull (and only frontend-shaped) document just to show a few at-a-glance\nfields. Extracted from the opaque JSON document via plain field access\n(see `web/src/lib/sequenceProject.ts`'s `SequenceProject`/`Layer` shape,\nwhich the backend otherwise never parses); any project document that\ndoesn't have a given field simply reports the listed default rather than\nfailing the whole listing.",
+        "required": [
+          "name",
+          "audio_clip_count",
+          "layer_count",
+          "duration_frames"
+        ],
+        "properties": {
+          "audio_clip_count": {
+            "type": "integer",
+            "description": "Number of clips on the project's audio lane - a legacy project still\nholding the old single `audio_track` string (and no `audio_clips`\narray) reports 1, matching what the frontend's `normalizeProject`\nwould synthesize on load.",
+            "example": 2,
+            "minimum": 0
+          },
+          "duration_frames": {
+            "type": "integer",
+            "format": "int32",
+            "example": 4120,
+            "minimum": 0
+          },
+          "layer_count": {
+            "type": "integer",
+            "example": 5,
+            "minimum": 0
+          },
+          "name": {
+            "type": "string",
+            "example": "Reindeer Display"
           }
         }
       },
@@ -3553,6 +4593,14 @@
           "variableHeaders"
         ],
         "properties": {
+          "AudioTrack": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Associated audio track filename",
+            "example": "music.mp3"
+          },
           "ChannelCount": {
             "type": "integer",
             "format": "int32",
@@ -3629,6 +4677,38 @@
             "type": "string",
             "description": "Status",
             "example": "error"
+          }
+        }
+      },
+      "Submodel": {
+        "type": "object",
+        "description": "A named subset of a single model's nodes - the logical opposite of a\n`ModelGroup` - used by the sequence editor to target part of a model\n(e.g. a reindeer's nose, legs, or antlers) independently of the whole\nmodel. `nodes` is a free-form set of node indices (the same\n`(StartChannel - 1) / 3` node-index convention `DisplayNode`/`nodeRange` use\nelsewhere): it need not be contiguous, need not cover every node in the model, and\nmay overlap another submodel of the same model.",
+        "required": [
+          "model",
+          "name",
+          "nodes"
+        ],
+        "properties": {
+          "model": {
+            "type": "string",
+            "example": "Reindeer"
+          },
+          "name": {
+            "type": "string",
+            "example": "Nose"
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "example": [
+              120,
+              121,
+              122
+            ]
           }
         }
       },
@@ -3891,6 +4971,23 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          }
+        }
+      },
+      "UpdateSequence": {
+        "type": "object",
+        "properties": {
+          "audio_track": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_project": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       }

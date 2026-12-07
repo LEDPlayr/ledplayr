@@ -1,0 +1,682 @@
+<script lang="ts">
+  import type { AudioEnvelope } from "#lib/audioEnvelope.js";
+  import type { Mesh, Model, ModelGroup, Scene, Submodel } from "#lib/client/index.js";
+  import type { ClipModalTarget } from "#lib/components/sequence/ClipModal.svelte";
+  import type { DisplayNode } from "#lib/displayMap.js";
+  import type { Clip, ClipEffect, SequenceProject } from "#lib/sequenceProject.js";
+
+  import PhArrowLeft from "~icons/ph/arrow-left";
+  import PhArrowSquareOutDuotone from "~icons/ph/arrow-square-out-duotone";
+  import PhFireDuotone from "~icons/ph/fire-duotone";
+  import PhFloppyDiskDuotone from "~icons/ph/floppy-disk-duotone";
+  import PhPauseDuotone from "~icons/ph/pause-duotone";
+  import PhPlayDuotone from "~icons/ph/play-duotone";
+  import PhUsersThreeDuotone from "~icons/ph/users-three-duotone";
+
+  import { Canvas } from "@threlte/core";
+  import { AnimationFrames } from "runed";
+  import { onMount, untrack } from "svelte";
+  import * as THREE from "three";
+
+  import { emptyAudioEnvelope, loadProjectAudioEnvelope } from "#lib/audioEnvelope.js";
+  import { bakeProject } from "#lib/bake.js";
+  import {
+    getDisplay,
+    getProject,
+    listMedia,
+    listMeshes,
+    listModelGroups,
+    listModels,
+    listScenes,
+    listSubmodels,
+    saveProject,
+  } from "#lib/client/index.js";
+  import ModelGroupEditor from "#lib/components/ModelGroupEditor.svelte";
+  import Panel from "#lib/components/Panel.svelte";
+  import ClipModal from "#lib/components/sequence/ClipModal.svelte";
+  import Timeline from "#lib/components/sequence/Timeline.svelte";
+  import VirtualDisplay from "#lib/components/VirtualDisplay.svelte";
+  import { parseDisplayMap } from "#lib/displayMap.js";
+  import { composite } from "#lib/sequenceCompositor.js";
+  import { activeAudioClip, normalizeProject, totalFrames } from "#lib/sequenceProject.js";
+  import { createPreviewChannel, patterns } from "#lib/stores.js";
+  import { notify } from "#lib/utils.js";
+  import { goto } from "$app/navigation";
+  import { resolve } from "$app/paths";
+  import { page } from "$app/state";
+
+  const projectName = $derived(page.params.name ?? "");
+
+  const channel = createPreviewChannel(page.params.name ?? "");
+
+  let project: SequenceProject | undefined = $state();
+  let models: Model[] = $state([]);
+  let groups: ModelGroup[] = $state([]);
+  let submodels: Submodel[] = $state([]);
+  let meshes: Mesh[] = $state([]);
+  let scenes: Scene[] = $state([]);
+  let displayNodes: DisplayNode[] = $state([]);
+  let mediaFiles: string[] = $state([]);
+
+  let currentFrame = $state(0);
+  let playing = $state(false);
+  let light = $state(5);
+  let selectedSceneName = $state("");
+  let sceneRef: ReturnType<typeof VirtualDisplay> | undefined = $state();
+
+  // Timeline view preferences - not persisted to the project document.
+  let pxPerFrame = $state(4);
+  let snapEnabled = $state(false);
+
+  const fps = $derived(project ? 1000 / project.step_time_ms : 40);
+
+  let audioEl: HTMLAudioElement | undefined = $state();
+  // The `id` of whichever AudioClip audioEl.src currently points at - a
+  // plain variable, not reactive state: it's read/written only from
+  // `syncAudioToFrame` below, imperatively, never from a `$effect`.
+  let loadedAudioClipId: string | undefined;
+
+  /**
+   * Imperatively brings audioEl in line with `frame`: switches clips (with
+   * a `loadedmetadata`-gated seek+play), corrects large drift, and starts/
+   * stops playback to match `playing`. Called directly from the animation
+   * loop on every tick during playback, and from `seek()` for manual
+   * scrubs - deliberately *not* a `$effect` reacting to `currentFrame`.
+   *
+   * Earlier versions split this across two or three separate `$effect`s,
+   * each independently re-triggered by Svelte's reactivity whenever
+   * `currentFrame` changed - once per animation tick, i.e. constantly
+   * during playback. That put two independently-scheduled systems (the
+   * rAF loop driving `currentFrame`, and Svelte's effect scheduler
+   * reacting to it) in charge of the same mutable `<audio>` element with no
+   * shared ordering guarantee, which is exactly what produced the
+   * frame-44/45 stuck-loop bug during development. There's no ordering
+   * ambiguity to have in the first place if this is just a plain function
+   * called from one place at a time.
+   */
+  function syncAudioToFrame(frame: number) {
+    if (!audioEl || !project) return;
+
+    const clip = activeAudioClip(project, frame);
+    if (!clip) {
+      audioEl.pause();
+      return;
+    }
+
+    const targetTime =
+      clip.source_offset_seconds + ((frame - clip.start_frame) * project.step_time_ms) / 1000;
+    // Never ask the element to seek past what it actually reports it can
+    // play: `length_frames` is only as accurate as whatever computed it
+    // (e.g. a decoded-buffer-length estimate when the clip was added), and
+    // can end up longer than the file's real playable duration - a stray
+    // MP3 VBR header/encoder padding discrepancy is enough to cause this.
+    // Seeking beyond `audioEl.duration` doesn't clamp gracefully in every
+    // browser; some snap back to 0 instead, which sounds like the clip
+    // randomly restarting rather than ending.
+    const clampedTargetTime = Number.isFinite(audioEl.duration)
+      ? Math.min(targetTime, audioEl.duration)
+      : targetTime;
+
+    if (loadedAudioClipId !== clip.id) {
+      loadedAudioClipId = clip.id;
+      const el = audioEl;
+      el.src = `/api/media/${encodeURIComponent(clip.file)}`;
+      // Wait for metadata (duration/seekability) before seeking or playing,
+      // rather than doing both immediately after assigning `.src` - seeking
+      // and calling play() before the browser has loaded anything
+      // (readyState HAVE_NOTHING) is technically permitted by spec but is
+      // exactly the kind of ambiguous state that's worth avoiding rather
+      // than relying on every engine to queue it correctly.
+      el.addEventListener(
+        "loadedmetadata",
+        () => {
+          el.currentTime = Number.isFinite(el.duration)
+            ? Math.min(targetTime, el.duration)
+            : targetTime;
+          if (playing) {
+            el.play().catch((err) => {
+              notify(`Audio playback failed: ${err}`, "error");
+            });
+          }
+        },
+        { once: true },
+      );
+      return;
+    }
+
+    if (!playing || Math.abs(audioEl.currentTime - clampedTargetTime) > 0.75) {
+      // Only hard-seek when paused (scrubbing while stopped) or the drift
+      // is large enough to be a real desync (e.g. a big timeline jump).
+      // During active playback, small drift against the audio element's
+      // own real-time clock is left alone rather than fought with a seek
+      // on every single frame tick - the two clocks are both ultimately
+      // wall-clock-driven and stay close enough without help, and
+      // constant seeking is far more audibly disruptive than a few tens
+      // of milliseconds of drift.
+      audioEl.currentTime = clampedTargetTime;
+    }
+
+    if (playing && audioEl.paused) {
+      audioEl.play().catch((err) => {
+        notify(`Audio playback failed: ${err}`, "error");
+      });
+    } else if (!playing && !audioEl.paused) {
+      audioEl.pause();
+    }
+  }
+
+  // Independently enforces the loaded clip's end boundary via the audio
+  // element's own `timeupdate` event, rather than relying on the rAF-driven
+  // animation loop to notice the clip has ended. `timeupdate` is driven by
+  // the media pipeline itself and keeps firing even in a backgrounded tab
+  // (where rAF is throttled hard enough that the animation loop below may
+  // not run for seconds at a time) - without this, a clip playing when the
+  // tab loses focus keeps playing past its intended length instead of
+  // stopping, since nothing else would notice in time. This is the one
+  // piece of audio logic that's a genuine `$effect` rather than part of
+  // `syncAudioToFrame`: it only needs to (re)attach when `audioEl` itself
+  // changes, not on every frame.
+  $effect(() => {
+    if (!audioEl) return;
+    const el = audioEl;
+
+    const onTimeUpdate = () => {
+      if (!project || !loadedAudioClipId) return;
+      const loaded = project.audio_clips.find((c) => c.id === loadedAudioClipId);
+      if (!loaded) return;
+
+      const intendedEndTime =
+        loaded.source_offset_seconds + (loaded.length_frames * project.step_time_ms) / 1000;
+      // Whichever comes first: the clip's own intended length, or the
+      // file's actual playable duration (see `syncAudioToFrame`'s comment
+      // on `clampedTargetTime` for why these can disagree).
+      const endTime = Number.isFinite(el.duration)
+        ? Math.min(intendedEndTime, el.duration)
+        : intendedEndTime;
+      if (el.currentTime >= endTime - 0.02) {
+        el.pause();
+      }
+    };
+
+    el.addEventListener("timeupdate", onTimeUpdate);
+    return () => el.removeEventListener("timeupdate", onTimeUpdate);
+  });
+
+  // Posts this window's transport state to any pop-out windows for this
+  // project. A plain function called from the same three places
+  // `currentFrame`/`playing` ever change (below), rather than a `$effect`
+  // reacting to them - same reasoning as `syncAudioToFrame`: this doesn't
+  // need to run on every frame tick via Svelte's scheduler when it can just
+  // run once, directly, from wherever the state actually changes.
+  function syncPopout() {
+    channel.post({ playing, frame: currentFrame });
+  }
+
+  const animation = new AnimationFrames(
+    () => {
+      if (!project) return;
+      const total = totalFrames(project);
+      currentFrame = (currentFrame + 1) % total;
+      syncAudioToFrame(currentFrame);
+      syncPopout();
+    },
+    { fpsLimit: () => fps, immediate: false },
+  );
+
+  const togglePlaying = () => {
+    playing = !playing;
+    if (playing) {
+      animation.start();
+      syncAudioToFrame(currentFrame);
+    } else {
+      animation.stop();
+      audioEl?.pause();
+    }
+    syncPopout();
+  };
+
+  const seek = (frame: number) => {
+    currentFrame = frame;
+    syncAudioToFrame(frame);
+    syncPopout();
+  };
+
+  const popOut = () => {
+    window.open(
+      resolve("/sequences/projects/[name]/popout", { name: projectName }),
+      "_blank",
+      "popup",
+    );
+  };
+
+  const scenesByName = $derived(
+    Object.fromEntries(scenes.map((s) => [s.name, s])) as Record<string, Scene>,
+  );
+
+  const selectedScene = $derived(
+    selectedSceneName ? scenesByName[selectedSceneName] : undefined,
+  );
+
+  $effect(() => {
+    if (sceneRef && selectedScene) {
+      sceneRef.restoreCamera(selectedScene);
+    }
+  });
+
+  // Precomputed once per audio-clip-lane/step-time change (not on every
+  // visual clip edit), so the audio-reactive effects (VU bars/beat strobe/
+  // spectrum wash) can read it like any other frame-indexed lookup (e.g.
+  // `patterns`) instead of decoding/analyzing audio themselves. Each clip's
+  // own trimmed window is analyzed independently and spliced into its span
+  // of the result, leaving gaps between clips at a neutral zero. See
+  // `#lib/audioEnvelope.ts`'s `loadProjectAudioEnvelope`.
+  let audioEnvelope: AudioEnvelope = $state(emptyAudioEnvelope(1));
+
+  $effect(() => {
+    const stepTimeMs = project?.step_time_ms;
+    const frameCount = project ? untrack(() => totalFrames(project!)) : 1;
+
+    // Read every field that should invalidate the envelope synchronously,
+    // so the effect actually re-runs on a trim/move/file-swap - the
+    // subsequent decode/analysis happens in a promise, outside reactive
+    // tracking, so anything only touched there wouldn't otherwise register.
+    const clipsSignature = project?.audio_clips
+      .map(
+        (c) =>
+          `${c.id}:${c.file}:${c.start_frame}:${c.length_frames}:${c.source_offset_seconds}`,
+      )
+      .join("|");
+
+    if (!project || !stepTimeMs || !clipsSignature) {
+      audioEnvelope = emptyAudioEnvelope(frameCount);
+      return;
+    }
+
+    loadProjectAudioEnvelope(project.audio_clips, stepTimeMs, frameCount)
+      .then((env) => {
+        audioEnvelope = env;
+      })
+      .catch((err) => {
+        notify(`Failed to analyze audio: ${err}`, "error");
+        audioEnvelope = emptyAudioEnvelope(frameCount);
+      });
+  });
+
+  onMount(async () => {
+    await Promise.all([
+      loadProject(),
+      loadModels(),
+      loadGroups(),
+      loadSubmodels(),
+      loadMeshes(),
+      loadScenes(),
+      loadDisplay(),
+      loadMedia(),
+    ]);
+  });
+
+  const loadProject = async () => {
+    const { data, error } = await getProject({ path: { name: projectName } });
+    if (data) {
+      project = normalizeProject(data);
+      // A pop-out window opened after this point would otherwise sit at
+      // the channel's default {playing: false, frame: 0} until this
+      // window's transport state next changes.
+      syncPopout();
+    }
+    if (error) {
+      notify(`${error.error}`, "error");
+    }
+  };
+
+  const loadModels = async () => {
+    const { data, error } = await listModels();
+    if (data) {
+      models = data;
+    }
+    if (error) {
+      notify(`${error.error}`, "error");
+    }
+  };
+
+  const loadGroups = async () => {
+    const { data, error } = await listModelGroups();
+    if (data) {
+      groups = data;
+    }
+    if (error) {
+      notify(`${error.error}`, "error");
+    }
+  };
+
+  const loadSubmodels = async () => {
+    const { data, error } = await listSubmodels();
+    if (data) {
+      submodels = data;
+    }
+    if (error) {
+      notify(`${error.error}`, "error");
+    }
+  };
+
+  const loadMeshes = async () => {
+    const { data, error } = await listMeshes();
+    if (data) {
+      meshes = data;
+    }
+    if (error) {
+      notify(`${error.error}`, "error");
+    }
+  };
+
+  const loadScenes = async () => {
+    const { data, error } = await listScenes();
+    if (data) {
+      scenes = data;
+    }
+    if (error) {
+      notify(`${error.error}`, "error");
+    }
+  };
+
+  const loadMedia = async () => {
+    const { data, error } = await listMedia();
+    if (data) {
+      mediaFiles = data;
+    }
+    if (error) {
+      notify(`${error.error}`, "error");
+    }
+  };
+
+  let saving = $state(false);
+
+  const save = async () => {
+    if (!project) return;
+
+    // Keep the persisted duration in sync with clip extents: it's only a
+    // floor for `totalFrames()` while editing, but it's also the field the
+    // project-listing summary reads directly (without re-deriving it from
+    // every clip), so it needs to reflect reality by the time we save.
+    project.duration_frames = totalFrames(project);
+
+    saving = true;
+    const { error } = await saveProject({
+      path: { name: projectName },
+      body: project as unknown as Record<string, unknown>,
+    });
+    saving = false;
+
+    if (error) {
+      notify(`${error.error}`, "error");
+    } else {
+      notify("Project saved", "success");
+    }
+  };
+
+  let baking = $state(false);
+
+  const bake = async () => {
+    if (!project) return;
+
+    baking = true;
+    const filename = `${project.name}.fseq`;
+    const { error } = await bakeProject(
+      project,
+      models,
+      displayNodes,
+      scenesByName,
+      $patterns,
+      groups,
+      submodels,
+      filename,
+    );
+    baking = false;
+
+    if (error) {
+      notify(`${error}`, "error");
+    } else {
+      notify(`Baked as ${filename}`, "success");
+      await goto(resolve("/sequences"));
+    }
+  };
+
+  let groupModalEl: HTMLDialogElement | undefined = $state();
+
+  let clipModalTarget: ClipModalTarget | undefined = $state();
+
+  const clipModalLayer = $derived(
+    project?.layers.find((l) => l.id === clipModalTarget?.layerId),
+  );
+
+  function requestAddClip(layerId: string) {
+    clipModalTarget = { layerId, clip: undefined };
+  }
+
+  function requestEditClip(layerId: string, clip: Clip) {
+    clipModalTarget = { layerId, clip };
+  }
+
+  function saveClip(clipData: {
+    start_frame: number;
+    length_frames: number;
+    speed: number;
+    effect: ClipEffect;
+  }) {
+    if (!project || !clipModalTarget) return;
+
+    const layer = project.layers.find((l) => l.id === clipModalTarget?.layerId);
+    if (!layer) return;
+
+    const existingId = clipModalTarget.clip?.id;
+    if (existingId) {
+      const existing = layer.clips.find((c) => c.id === existingId);
+      if (existing) {
+        Object.assign(existing, clipData);
+      }
+    } else {
+      layer.clips.push({ id: crypto.randomUUID(), ...clipData });
+    }
+
+    clipModalTarget = undefined;
+  }
+
+  function deleteClip() {
+    if (!project || !clipModalTarget?.clip) return;
+
+    const layer = project.layers.find((l) => l.id === clipModalTarget?.layerId);
+    if (!layer) return;
+
+    const clipId = clipModalTarget.clip.id;
+    layer.clips = layer.clips.filter((c) => c.id !== clipId);
+
+    clipModalTarget = undefined;
+  }
+
+  const loadDisplay = async () => {
+    const { data, error } = await getDisplay();
+    if (data) {
+      displayNodes = parseDisplayMap(data as string);
+    }
+    if (error) {
+      notify(`${error.error}`, "error");
+    }
+  };
+
+  let colors = $derived(
+    project
+      ? composite(
+          project,
+          models,
+          displayNodes,
+          scenesByName,
+          $patterns,
+          groups,
+          submodels,
+          currentFrame,
+          audioEnvelope,
+        )
+      : [],
+  );
+</script>
+
+<svelte:head>
+  <title>LEDPlayr: Sequence Editor - {projectName}</title>
+</svelte:head>
+
+<div class="flex grow flex-col gap-4 p-5">
+  <div class="flex flex-col gap-1">
+    <div class="text-base-content/60 flex items-center gap-1 text-sm">
+      <a
+        href={resolve("/sequences/projects")}
+        class="hover:text-primary flex items-center gap-1">
+        <PhArrowLeft />
+        Sequence Editor
+      </a>
+      <span class="opacity-50">/</span>
+      <span class="text-base-content font-semibold">{projectName}</span>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h1 class="text-2xl">{projectName}</h1>
+
+      {#if project}
+        <div class="flex flex-wrap items-center gap-2">
+          <button class="btn btn-primary btn-sm" disabled={saving} onclick={save}>
+            <PhFloppyDiskDuotone />
+            Save
+          </button>
+          <button class="btn btn-secondary btn-sm" disabled={baking} onclick={bake}>
+            <PhFireDuotone />
+            {baking ? "Baking..." : "Bake"}
+          </button>
+          <button class="btn btn-sm" onclick={popOut}>
+            <PhArrowSquareOutDuotone />
+            Pop out
+          </button>
+          <button
+            class="btn btn-sm"
+            onclick={() => {
+              groupModalEl?.showModal();
+            }}>
+            <PhUsersThreeDuotone />
+            Manage Groups
+          </button>
+        </div>
+      {/if}
+    </div>
+  </div>
+
+  {#if project}
+    <ClipModal
+      target={clipModalTarget}
+      layer={clipModalLayer}
+      {models}
+      {groups}
+      {submodels}
+      {scenes}
+      {currentFrame}
+      onSave={saveClip}
+      onDelete={deleteClip}
+      onClose={() => {
+        clipModalTarget = undefined;
+      }} />
+
+    <dialog bind:this={groupModalEl} class="modal">
+      <div class="modal-box max-w-2xl">
+        <h3 class="text-lg font-bold">Model Groups</h3>
+        <ModelGroupEditor {models} onGroupsChanged={loadGroups} />
+        <div class="modal-action">
+          <button
+            type="button"
+            class="btn"
+            onclick={() => {
+              groupModalEl?.close();
+            }}>
+            Close
+          </button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- `src`/`currentTime` are owned imperatively by the audio-sync effect
+         above (it needs to decide whether swapping clips warrants a reload),
+         so this element deliberately has no reactive `src` attribute. -->
+    <audio bind:this={audioEl}></audio>
+
+    <Panel title="Preview">
+      {#snippet headerRight()}
+        <label class="select select-sm">
+          <span class="label">Camera</span>
+          <select bind:value={selectedSceneName}>
+            <option value="">Default view</option>
+            {#each scenes as s (s.name)}
+              <option value={s.name}>{s.name}</option>
+            {/each}
+          </select>
+        </label>
+      {/snippet}
+      <div class="bg-base-200 aspect-video rounded-lg border">
+        <Canvas toneMapping={THREE.NoToneMapping}>
+          <VirtualDisplay {colors} {light} {meshes} bind:this={sceneRef} />
+        </Canvas>
+      </div>
+    </Panel>
+
+    <Panel title="Playback">
+      <div class="flex flex-wrap items-center gap-4">
+        <button
+          class="btn btn-sm"
+          onclick={togglePlaying}
+          aria-label={playing ? "Pause" : "Play"}>
+          {#if playing}
+            <PhPauseDuotone />
+            Pause
+          {:else}
+            <PhPlayDuotone />
+            Play
+          {/if}
+        </button>
+        <span class="text-sm text-gray-500">Frame {currentFrame}</span>
+
+        <label class="flex items-center gap-2 text-sm">
+          Zoom
+          <input
+            type="range"
+            min="1"
+            max="20"
+            bind:value={pxPerFrame}
+            class="range range-sm w-32" />
+        </label>
+
+        <label class="flex items-center gap-2 text-sm">
+          Snap
+          <input type="checkbox" bind:checked={snapEnabled} class="toggle toggle-sm" />
+        </label>
+
+        <span class="text-base-content/60 ml-auto text-sm">
+          {project.audio_clips.length > 0
+            ? `${project.audio_clips.length} audio clip${project.audio_clips.length === 1 ? "" : "s"}`
+            : "No audio clips"}
+        </span>
+      </div>
+    </Panel>
+
+    <Panel title="Timeline">
+      <Timeline
+        bind:project
+        {models}
+        {groups}
+        {submodels}
+        {mediaFiles}
+        {currentFrame}
+        {pxPerFrame}
+        snap={snapEnabled}
+        onSeek={seek}
+        onRequestAddClip={requestAddClip}
+        onSelectClip={requestEditClip} />
+    </Panel>
+  {:else}
+    <p class="text-gray-500">Loading project...</p>
+  {/if}
+</div>

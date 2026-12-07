@@ -74,6 +74,8 @@ pub fn new_sequence(conn: &mut SqliteConnection, seq: fseq::parser::FSeq) -> Res
         step_time: seq.step_time_ms as i32,
         frames: seq.frame_count as i32,
         channels: seq.channel_count as i32,
+        audio_track: None,
+        source_project: None,
     };
 
     diesel::insert_into(sequences::table)
@@ -115,6 +117,22 @@ pub fn del_sequence(conn: &mut SqliteConnection, n: String) -> Result<Option<()>
             Ok(Some(()))
         }
         Err(NotFound) => Ok(None),
+        Err(e) => Err(anyhow!(e)),
+    }
+}
+
+pub fn update_sequence(
+    conn: &mut SqliteConnection,
+    n: String,
+    update: UpdateSequence,
+) -> Result<Option<()>> {
+    match diesel::update(sequences::table)
+        .set(&update)
+        .filter(sequences::name.eq(n))
+        .execute(conn)
+    {
+        Ok(0) => Ok(None),
+        Ok(_) => Ok(Some(())),
         Err(e) => Err(anyhow!(e)),
     }
 }

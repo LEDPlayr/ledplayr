@@ -2,6 +2,7 @@ use std::{net::Ipv4Addr, sync::Arc};
 
 use anyhow::Context;
 use axum::{
+    extract::DefaultBodyLimit,
     routing::{get, post},
     Router,
 };
@@ -16,8 +17,8 @@ use utoipauto::utoipauto;
 use crate::{
     state::State,
     web::{
-        buttons, config, files, fpp, logs, meshes, player, playlists, scenes, schedules, sequences,
-        testing, upload,
+        buttons, config, files, fpp, logs, media, meshes, model_groups, player, playlists,
+        projects, scenes, schedules, sequences, submodels, testing, upload,
     },
 };
 
@@ -60,11 +61,17 @@ pub async fn run_server(state: Arc<Mutex<State>>, cancel: CancellationToken) {
         .route("/api/sequences", get(sequences::list_sequences))
         .route(
             "/api/sequence/{filename}",
-            get(sequences::get_sequence).delete(sequences::del_sequence),
+            get(sequences::get_sequence)
+                .put(sequences::update_sequence)
+                .delete(sequences::del_sequence),
         )
         .route(
             "/api/sequence/{filename}/meta",
             get(sequences::get_sequence_meta),
+        )
+        .route(
+            "/api/sequence/{filename}/bake",
+            post(sequences::bake_sequence),
         )
         .route("/api/playlists", get(playlists::list_playlists))
         .route(
@@ -104,9 +111,15 @@ pub async fn run_server(state: Arc<Mutex<State>>, cancel: CancellationToken) {
         .route("/api/player/schedule", get(player::start_scheduler))
         .route("/api/player/stop", get(player::stop))
         .route("/api/player/test", post(player::run_test))
+        .route("/api/player/sequence/{sequence}", get(player::run_sequence))
         .route("/api/test_pattern", post(testing::get_test_pattern))
         .route("/api/logs", get(logs::list_logs))
         .route("/api/log/{name}", get(logs::get_log))
+        .route(
+            "/api/media/{filename}",
+            get(media::get_media).delete(media::del_media),
+        )
+        .route("/api/media", get(media::list_media))
         .route("/api/meshes", get(meshes::list_meshes))
         .route("/api/mesh", post(meshes::new_mesh))
         .route(
@@ -114,6 +127,27 @@ pub async fn run_server(state: Arc<Mutex<State>>, cancel: CancellationToken) {
             get(meshes::download_mesh)
                 .put(meshes::update_mesh)
                 .delete(meshes::del_mesh),
+        )
+        .route("/api/model-groups", get(model_groups::list_model_groups))
+        .route(
+            "/api/model-group/{name}",
+            get(model_groups::get_model_group)
+                .put(model_groups::save_model_group)
+                .delete(model_groups::del_model_group),
+        )
+        .route("/api/submodels", get(submodels::list_submodels))
+        .route(
+            "/api/submodel/{model}/{name}",
+            get(submodels::get_submodel)
+                .put(submodels::save_submodel)
+                .delete(submodels::del_submodel),
+        )
+        .route("/api/projects", get(projects::list_projects))
+        .route(
+            "/api/project/{name}",
+            get(projects::get_project)
+                .put(projects::save_project)
+                .delete(projects::del_project),
         )
         .route("/api/scenes", get(scenes::list_scenes))
         .route("/api/scene", post(scenes::new_scene))
@@ -154,6 +188,7 @@ pub async fn run_server(state: Arc<Mutex<State>>, cancel: CancellationToken) {
             post(config::set_default_audio_device),
         )
         .fallback(files::static_handler)
+        .layer(DefaultBodyLimit::max(5_000_000))
         .layer(
             TraceLayer::new_for_http()
                 .make_span_with(trace::DefaultMakeSpan::new().level(Level::DEBUG))

@@ -158,6 +158,8 @@ pub struct Sequence {
     pub step_time: i32,
     pub frames: i32,
     pub channels: i32,
+    pub audio_track: Option<String>,
+    pub source_project: Option<String>,
 }
 
 #[derive(Queryable, Selectable, Identifiable, Associations, PartialEq, Debug)]
@@ -217,6 +219,17 @@ pub struct NewSequence {
     pub step_time: i32,
     pub frames: i32,
     pub channels: i32,
+    pub audio_track: Option<String>,
+    pub source_project: Option<String>,
+}
+
+#[derive(Insertable, PartialEq, Debug, AsChangeset, Deserialize, ToSchema)]
+#[diesel(table_name = schema::sequences)]
+#[diesel(check_for_backend(diesel::sqlite::Sqlite))]
+#[diesel(treat_none_as_null = true)]
+pub struct UpdateSequence {
+    pub audio_track: Option<String>,
+    pub source_project: Option<String>,
 }
 
 #[derive(Insertable, PartialEq, Debug, AsChangeset)]

@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Component } from "svelte";
-  import type { SequenceMeta } from "$lib/client";
+  import type { SequenceMeta } from "#lib/client/index.js";
 
   import PhArrowsClockwise from "~icons/ph/arrows-clockwise";
   import PhCheckFatDuotone from "~icons/ph/check-fat-duotone";
@@ -11,8 +11,18 @@
   import prettyBytes from "pretty-bytes";
   import { onMount } from "svelte";
 
-  import { delSequence, fileUpload, getSequenceMeta, listSequences } from "$lib/client";
-  import Delete from "$lib/components/Delete.svelte";
+  import {
+    delMedia,
+    delSequence,
+    fileUpload,
+    getSequenceMeta,
+    listMedia,
+    listSequences,
+    updateSequence,
+  } from "#lib/client/index.js";
+  import Delete from "#lib/components/Delete.svelte";
+  import Panel from "#lib/components/Panel.svelte";
+  import { notify } from "#lib/utils.js";
 
   interface Upload {
     icon: Component;
@@ -24,9 +34,12 @@
   let uploads: Upload[] = $state([]);
   let selectedSequenceName: string | undefined = $state();
   let selectedSequence: SequenceMeta | undefined = $state();
+  let mediaFiles: string[] = $state([]);
+  let selectedAudio: string | undefined = $state();
 
   onMount(async () => {
     await loadSequences();
+    await loadMedia();
   });
 
   const loadSequences = async () => {
@@ -35,6 +48,18 @@
       sequences = data;
     } else {
       sequences = [];
+    }
+  };
+
+  const loadMedia = async () => {
+    const { data, error } = await listMedia();
+    if (data) {
+      mediaFiles = data;
+    } else {
+      mediaFiles = [];
+    }
+    if (error) {
+      notify(`${error.error}`, "error");
     }
   };
 
@@ -80,6 +105,7 @@
     const { data } = await getSequenceMeta({ path: { filename } });
     if (data) {
       selectedSequence = data;
+      selectedAudio = data.AudioTrack || "";
     }
   };
 
@@ -89,7 +115,35 @@
     if (data) {
       selectedSequenceName = "";
       selectedSequence = undefined;
+      selectedAudio = undefined;
       await loadSequences();
+    }
+  };
+
+  const saveAudioTrack = async () => {
+    if (!selectedSequenceName) return;
+    const audioTrack = selectedAudio || null;
+    const { data } = await updateSequence({
+      path: { filename: selectedSequenceName },
+      body: { audio_track: audioTrack },
+    });
+    if (data) {
+      // Reload sequence meta to confirm
+      const { data: updated } = await getSequenceMeta({
+        path: { filename: selectedSequenceName },
+      });
+      if (updated) {
+        selectedSequence = updated;
+      }
+    }
+  };
+
+  const deleteMedia = async (filename: string) => {
+    const { data, error } = await delMedia({ path: { filename } });
+    if (data) {
+      await loadMedia();
+    } else if (error) {
+      notify(`Failed to delete ${filename}: ${error.error}`, "error");
     }
   };
 </script>
@@ -98,89 +152,131 @@
   <title>LEDPlayr: Sequences</title>
 </svelte:head>
 
-<div class="p-5">
+<div class="flex flex-col gap-4 p-5">
   <h1 class="text-2xl">Manage Sequences</h1>
 
-  <div class="divider"></div>
+  <Panel title="Upload Sequences or Audio Files" collapsible>
+    <form onsubmit={uploadFiles}>
+      <div class="grid-cols-2 gap-4 lg:grid">
+        <div class="fieldset w-full max-w-xl">
+          <input
+            onchange={uploadsChanged}
+            type="file"
+            accept=".fseq,.mp3,.wav,.flac"
+            multiple
+            class="file-input w-full" />
+        </div>
 
-  <h2 class="text-xl">Upload a New Sequence</h2>
+        <div>
+          {#if uploads.length > 0}
+            <h3 class="mt-4 text-lg lg:mt-0">To Upload</h3>
+            <ul class="menu">
+              {#each uploads as upload (upload.file.name)}
+                <li>
+                  <span>
+                    <upload.icon />
+                    {upload.file.name} - {prettyBytes(upload.file.size)} - {upload.status}
+                  </span>
+                </li>
+              {/each}
+            </ul>
 
-  <form onsubmit={uploadFiles}>
-    <div class="grid-cols-2 gap-4 lg:grid">
-      <div class="fieldset w-full max-w-xl">
-        <input
-          onchange={uploadsChanged}
-          type="file"
-          accept=".fseq"
-          multiple
-          class="file-input file-input-bordered w-full" />
+            <label class="w-full max-w-xl py-4">
+              <button type="submit" class="btn btn-ghost">
+                Upload <PhUploadSimple />
+              </button>
+            </label>
+          {/if}
+        </div>
       </div>
+    </form>
+  </Panel>
 
+  <Panel title="Manage Audio Files">
+    <div class="grid-cols-2 gap-4 lg:grid">
       <div>
-        {#if uploads.length > 0}
-          <h3 class="mt-4 text-lg lg:mt-0">To Upload</h3>
+        <h3 class="text-lg">Uploaded Audio Files</h3>
+        {#if mediaFiles.length > 0}
           <ul class="menu">
-            {#each uploads as upload (upload.file.name)}
+            {#each mediaFiles as file (file)}
               <li>
-                <span>
-                  <upload.icon />
-                  {upload.file.name} - {prettyBytes(upload.file.size)} - {upload.status}
-                </span>
+                <div class="flex items-center justify-between">
+                  <span>{file}</span>
+                  <Delete
+                    showText={false}
+                    callback={() => deleteMedia(file)}
+                    aria-label={`Delete ${file}`} />
+                </div>
               </li>
             {/each}
           </ul>
-
-          <label class="w-full max-w-xl py-4">
-            <button type="submit" class="btn btn-ghost">
-              Upload <PhUploadSimple />
-            </button>
-          </label>
+        {:else}
+          <p class="text-gray-500">No audio files uploaded yet.</p>
         {/if}
       </div>
-    </div>
-  </form>
-
-  <div class="divider"></div>
-
-  <h2 class="text-xl">Edit Sequences</h2>
-
-  <div class="grid-cols-2 gap-4 lg:grid">
-    <div class="join w-full max-w-xl">
-      <label class="select select-bordered w-full">
-        <span class="label">Sequence</span>
-
-        <select
-          onchange={selectSequence}
-          bind:value={selectedSequenceName}
-          class="join-item flex-grow">
-          {#each sequences as seq (seq)}
-            <option>{seq}</option>
-          {/each}
-        </select>
-      </label>
-
-      <button class="btn join-item" onclick={loadSequences}>
-        <PhArrowsClockwise />
-      </button>
-    </div>
-    {#if selectedSequence}
       <div>
-        <h3 class="mt-4 text-lg lg:mt-0">Sequence Info.</h3>
-
-        <table class="table">
-          <tbody>
-            <tr><th>Name</th><td>{selectedSequence.Name}</td></tr>
-            <tr><th>Channel Count</th><td>{selectedSequence.ChannelCount}</td></tr>
-            <tr><th>Number of Frames</th><td>{selectedSequence.NumFrames}</td></tr>
-            <tr><th>Step Time (ms)</th><td>{selectedSequence.StepTime}</td></tr>
-            {#each Object.entries(selectedSequence.variableHeaders) as [k, v] (k)}
-              <tr><th>Variable {k}</th><td>{v}</td></tr>
-            {/each}
-          </tbody>
-        </table>
-
-        <Delete callback={deleteSequence} />
+        <h3 class="text-lg">Audio File Info</h3>
+        <p class="text-sm text-gray-600">
+          Upload audio files above. Supported formats: MP3, WAV, FLAC. Audio files will play
+          automatically when sequences with associated tracks are played.
+        </p>
       </div>
-    {/if}
-  </div>
+    </div>
+  </Panel>
+
+  <Panel title="Edit Sequences">
+    <div class="grid-cols-2 gap-4 lg:grid">
+      <div class="join w-full max-w-xl">
+        <label class="select w-full">
+          <span class="label">Sequence</span>
+
+          <select
+            onchange={selectSequence}
+            bind:value={selectedSequenceName}
+            class="join-item grow">
+            {#each sequences as seq (seq)}
+              <option>{seq}</option>
+            {/each}
+          </select>
+        </label>
+
+        <button class="btn join-item" onclick={loadSequences}>
+          <PhArrowsClockwise />
+        </button>
+      </div>
+      {#if selectedSequence}
+        <div>
+          <h3 class="mt-4 text-lg lg:mt-0">Sequence Info.</h3>
+
+          <table class="table">
+            <tbody>
+              <tr><th>Name</th><td>{selectedSequence.Name}</td></tr>
+              <tr><th>Channel Count</th><td>{selectedSequence.ChannelCount}</td></tr>
+              <tr><th>Number of Frames</th><td>{selectedSequence.NumFrames}</td></tr>
+              <tr><th>Step Time (ms)</th><td>{selectedSequence.StepTime}</td></tr>
+              <tr>
+                <th>Audio Track</th>
+                <td>
+                  <select bind:value={selectedAudio} class="select select-sm">
+                    <option value="">None</option>
+                    {#each mediaFiles as file (file)}
+                      <option value={file}>{file}</option>
+                    {/each}
+                  </select>
+                  <button onclick={saveAudioTrack} class="btn btn-sm btn-primary ml-2">
+                    Save
+                  </button>
+                </td>
+              </tr>
+              {#each Object.entries(selectedSequence.variableHeaders) as [k, v] (k)}
+                <tr><th>Variable {k}</th><td>{v}</td></tr>
+              {/each}
+            </tbody>
+          </table>
+
+          <Delete callback={deleteSequence} />
+        </div>
+      {/if}
+    </div>
+  </Panel>
 </div>

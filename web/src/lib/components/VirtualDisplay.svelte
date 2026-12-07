@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { PerspectiveCamera } from "three";
-  import type { Mesh } from "$lib/client";
-  import type { CamPos } from "$lib/types";
+  import type { Mesh } from "#lib/client/index.js";
+  import type { CamPos } from "#lib/types.js";
 
   import { T, useThrelte } from "@threlte/core";
   import { GLTF, OrbitControls } from "@threlte/extras";
@@ -9,8 +9,9 @@
   import { BufferGeometry, MOUSE } from "three";
   import { OrbitControls as ThreeOrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
-  import { getDisplay } from "$lib/client";
-  import { notify } from "$lib/utils";
+  import { getDisplay } from "#lib/client/index.js";
+  import { parseDisplayMap } from "#lib/displayMap.js";
+  import { notify } from "#lib/utils.js";
 
   interface Props {
     colors: { r: number; g: number; b: number }[];
@@ -23,27 +24,9 @@
   let controls: ThreeOrbitControls | undefined = $state();
   const { invalidate } = useThrelte();
 
-  let points: Float32Array = $derived.by(() => {
-    let ret = [];
-
-    for (const line of display.split("\n")) {
-      const sp = line.split(",");
-      if (line.startsWith("#") || sp.length < 6) {
-        continue;
-      }
-
-      const [x, y, z] = sp.slice(0, 3).map(parseFloat);
-      const node = parseInt(sp[3]);
-      ret.push([x / 100, y / 100, z / 100, node]);
-    }
-
-    return new Float32Array(
-      ret
-        .sort((a, b) => a[3] - b[3])
-        .map((a) => a.slice(0, 3))
-        .flat(),
-    );
-  });
+  let points: Float32Array = $derived(
+    new Float32Array(parseDisplayMap(display).flatMap((n) => [n.x, n.y, n.z])),
+  );
 
   let flatColors: Float32Array = $derived(
     new Float32Array(colors.map((c) => [c.r / 255, c.g / 255, c.b / 255]).flat()),

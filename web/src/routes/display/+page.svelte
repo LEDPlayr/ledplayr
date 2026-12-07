@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Color, Mesh, Model, Scene, Sequence } from "$lib/client";
+  import type { Color, Mesh, Model, Scene, Sequence } from "#lib/client/index.js";
 
   import PhArrowsIn from "~icons/ph/arrows-in";
   import PhArrowsOut from "~icons/ph/arrows-out";
@@ -22,11 +22,12 @@
     startScheduler,
     stop,
     updateScene,
-  } from "$lib/client";
-  import TestModel from "$lib/components/test/TestModel.svelte";
-  import VirtualDisplay from "$lib/components/VirtualDisplay.svelte";
-  import { patterns, playerStatus } from "$lib/stores";
-  import { isPlaying, notify, rotate, updateStatus } from "$lib/utils";
+  } from "#lib/client/index.js";
+  import Panel from "#lib/components/Panel.svelte";
+  import TestModel from "#lib/components/test/TestModel.svelte";
+  import VirtualDisplay from "#lib/components/VirtualDisplay.svelte";
+  import { patterns, playerStatus } from "#lib/stores.js";
+  import { isPlaying, notify, rotate, updateStatus } from "#lib/utils.js";
 
   const gray: Color = { r: 25, g: 25, b: 25 };
 
@@ -222,15 +223,11 @@
   <title>LEDPlayr: Test Display</title>
 </svelte:head>
 
-<div class="flex flex-grow flex-col p-5">
+<div class="flex grow flex-col gap-4 p-5">
   <h1 class="text-2xl">Test Display</h1>
 
-  <div class="divider"></div>
-
   <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
-    <div>
-      <h2 class="text-lg">Test Control</h2>
-
+    <Panel title="Test Control">
       <p class="w-full text-center">Status: <span class="capitalize">{$playerStatus}</span></p>
 
       <div class="m-4 flex flex-row flex-wrap place-content-center gap-4">
@@ -250,7 +247,7 @@
         <input type="checkbox" bind:checked={preview} class="toggle" />
       </label>
 
-      <h2 class="mb-4 text-lg">Configure Models</h2>
+      <h3 class="mb-4 text-lg">Configure Models</h3>
 
       <label class="label grid cursor-pointer grid-cols-5">
         Step {step}ms
@@ -263,78 +260,80 @@
           class="range col-span-4" />
       </label>
 
-      <div class="p-4">
-        <div class="mt-4 flex flex-col gap-2">
-          {#each Object.keys(models) as m (m)}
-            <TestModel model={models[m][0]} bind:sequence={models[m][1]} />
-          {/each}
-        </div>
+      <div class="mt-4 flex flex-col gap-2">
+        {#each Object.keys(models) as m (m)}
+          <TestModel model={models[m][0]} bind:sequence={models[m][1]} />
+        {/each}
       </div>
-    </div>
+    </Panel>
 
-    <div class="mt-4 flex flex-col gap-4 md:col-span-2">
-      <div
-        bind:this={fsWrapper}
-        class="bg-base-200 h-[32rem]"
-        class:rounded-xl={!isFs}
-        class:border={!isFs}>
-        <Canvas toneMapping={THREE.NoToneMapping}>
-          <VirtualDisplay {colors} {light} {meshes} bind:this={scene} />
-        </Canvas>
+    <div class="flex flex-col gap-4 md:col-span-2">
+      <Panel title="Preview">
+        <div
+          bind:this={fsWrapper}
+          class="bg-base-200 h-128"
+          class:rounded-xl={!isFs}
+          class:border={!isFs}>
+          <Canvas toneMapping={THREE.NoToneMapping}>
+            <VirtualDisplay {colors} {light} {meshes} bind:this={scene} />
+          </Canvas>
 
-        <button
-          class="btn btn-ghost btn-circle relative bottom-11 left-1"
-          onclick={toggleFullscreen}>
-          {#if isFs}
-            <PhArrowsIn />
-          {:else}
-            <PhArrowsOut />
-          {/if}
-        </button>
-      </div>
-
-      <label class="label grid cursor-pointer grid-cols-5">
-        Ambient Light ({light * 10}%)
-        <input
-          type="range"
-          min="0"
-          max="10"
-          bind:value={light}
-          step="0.5"
-          class="range col-span-4" />
-      </label>
-
-      <div class="grid-cols-2 gap-2 lg:grid">
-        <div class="grid gap-2">
-          <label class="input input-bordered w-full max-w-xl">
-            <span class="label">Name of scene to save</span>
-
-            <input type="text" bind:value={sceneName} />
-          </label>
-
-          <button class="btn" disabled={sceneName == ""} onclick={saveCamera}>
-            <PhFloppyDiskDuotone />
-            Save
+          <button
+            class="btn btn-ghost btn-circle relative bottom-11 left-1"
+            onclick={toggleFullscreen}>
+            {#if isFs}
+              <PhArrowsIn />
+            {:else}
+              <PhArrowsOut />
+            {/if}
           </button>
         </div>
 
-        <div class="grid gap-2">
-          <label class="select select-bordered w-full max-w-xl">
-            <span class="label">Select a scene</span>
+        <label class="label mt-4 grid cursor-pointer grid-cols-5">
+          Ambient Light ({light * 10}%)
+          <input
+            type="range"
+            min="0"
+            max="10"
+            bind:value={light}
+            step="0.5"
+            class="range col-span-4" />
+        </label>
+      </Panel>
 
-            <select bind:value={selectedScene}>
-              {#each scenes as s (s.name)}
-                <option value={s}>{s.name}</option>
-              {/each}
-            </select>
-          </label>
+      <Panel title="Camera">
+        <div class="grid-cols-2 gap-2 lg:grid">
+          <div class="grid gap-2">
+            <label class="input w-full max-w-xl">
+              <span class="label">Name of scene to save</span>
 
-          <button class="btn" disabled={!selectedScene} onclick={restoreCamera}>
-            <PhFolderOpenDuotone />
-            Restore
-          </button>
+              <input type="text" bind:value={sceneName} />
+            </label>
+
+            <button class="btn" disabled={sceneName == ""} onclick={saveCamera}>
+              <PhFloppyDiskDuotone />
+              Save
+            </button>
+          </div>
+
+          <div class="grid gap-2">
+            <label class="select w-full max-w-xl">
+              <span class="label">Select a scene</span>
+
+              <select bind:value={selectedScene}>
+                {#each scenes as s (s.name)}
+                  <option value={s}>{s.name}</option>
+                {/each}
+              </select>
+            </label>
+
+            <button class="btn" disabled={!selectedScene} onclick={restoreCamera}>
+              <PhFolderOpenDuotone />
+              Restore
+            </button>
+          </div>
         </div>
-      </div>
+      </Panel>
     </div>
   </div>
 </div>

@@ -12,7 +12,7 @@
     "",
     "<TYPES>^(node:)",
     "<TYPES>",
-    "<TYPES>^\\$(app|lib)/(.*)",
+    "<TYPES>^(\\$app|#lib)/(.*)",
     "<TYPES>^[./]",
     "",
     "^~icons(.*)",
@@ -20,7 +20,7 @@
     "<BUILTIN_MODULES>",
     "<THIRD_PARTY_MODULES>",
     "",
-    "^\\$(app|lib)/(.*)",
+    "^(\\$app|#lib)/(.*)",
     "^[./]"
   ],
   "overrides": [
@@ -28,7 +28,6 @@
       "files": "*.svelte",
       "options": {
         "parser": "svelte",
-        "svelteStrictMode": true,
         "bracketSameLine": true
       }
     },

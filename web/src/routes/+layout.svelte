@@ -2,16 +2,16 @@
   import polyfill from "@oddbird/css-anchor-positioning/fn";
   import { onMount } from "svelte";
 
+  import Navbar from "#lib/components/Navbar.svelte";
+  import Notifications from "#lib/components/Notifications.svelte";
+  import Sidebar from "#lib/components/Sidebar.svelte";
+  import { darkMode, sysInfo } from "#lib/stores.js";
   import { afterNavigate } from "$app/navigation";
-  import Navbar from "$lib/components/Navbar.svelte";
-  import Notifications from "$lib/components/Notifications.svelte";
-  import Sidebar from "$lib/components/Sidebar.svelte";
-  import { darkMode, sysInfo } from "$lib/stores";
 
   import "../app.css";
 
-  import { systemInfo } from "$lib/client";
-  import { updateStatus } from "$lib/utils";
+  import { systemInfo } from "#lib/client/index.js";
+  import { updateStatus } from "#lib/utils.js";
 
   let { children } = $props();
   let drawer = $state(false);

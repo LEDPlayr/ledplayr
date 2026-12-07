@@ -76,7 +76,7 @@ pub async fn fpp_command(
     get,
     path = "/api/system/info",
     responses(
-        (status = 200, description = "", body = SystemInfo)
+        (status = 200, description = "System information", body = SystemInfo)
     ),
     tag = "FPP Compatibility"
 )]

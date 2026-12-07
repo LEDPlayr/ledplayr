@@ -1,3 +1,5 @@
+import betterTailwindcss from "eslint-plugin-better-tailwindcss";
+
 import js from "@eslint/js";
 import typescriptEslint from "@typescript-eslint/eslint-plugin";
 import tsParser from "@typescript-eslint/parser";
@@ -43,7 +45,7 @@ export default [
       },
 
       parser: tsParser,
-      ecmaVersion: 2020,
+      ecmaVersion: "latest",
       sourceType: "module",
 
       parserOptions: {
@@ -80,12 +82,41 @@ export default [
 
     languageOptions: {
       parser: parser,
-      ecmaVersion: 5,
-      sourceType: "script",
+      ecmaVersion: "latest",
+      sourceType: "module",
 
       parserOptions: {
         parser: "@typescript-eslint/parser",
       },
+    },
+  },
+
+  {
+    files: ["**/*.svelte"],
+
+    plugins: {
+      "better-tailwindcss": betterTailwindcss,
+    },
+
+    settings: {
+      "better-tailwindcss": {
+        entryPoint: "src/app.css",
+      },
+    },
+
+    rules: {
+      "better-tailwindcss/enforce-canonical-classes": "error",
+      "better-tailwindcss/no-conflicting-classes": "error",
+      "better-tailwindcss/no-deprecated-classes": "error",
+      "better-tailwindcss/no-duplicate-classes": "error",
+      "better-tailwindcss/no-unknown-classes": [
+        "error",
+        {
+          // daisyUI classes that only exist nested inside another component's
+          // styles, so the plugin can't find them
+          ignore: ["^drawer-overlay$", "^dropdown-content$", "^tab-active$"],
+        },
+      ],
     },
   },
 ];

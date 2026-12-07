@@ -1,0 +1,718 @@
+<script lang="ts">
+  import type { Model, ModelGroup, Submodel } from "#lib/client/index.js";
+  import type {
+    AudioClip,
+    BlendMode,
+    Clip,
+    Layer,
+    LayerTarget,
+    SequenceProject,
+  } from "#lib/sequenceProject.js";
+
+  import PhArrowDown from "~icons/ph/arrow-down";
+  import PhArrowUp from "~icons/ph/arrow-up";
+  import PhGearDuotone from "~icons/ph/gear-duotone";
+  import PhPlusDuotone from "~icons/ph/plus-duotone";
+  import PhTrashDuotone from "~icons/ph/trash-duotone";
+
+  import { decodeAudio } from "#lib/audioDecode.js";
+  import { totalFrames as computeTotalFrames, isEffect2D } from "#lib/sequenceProject.js";
+  import AudioWaveform from "./AudioWaveform.svelte";
+
+  /**
+   * The sequence editor's whole layer stack, flat and project-wide (no
+   * `Track` grouping - see the Submodels plan): one row per layer, each
+   * with its own inline target picker, reorderable directly against every
+   * other layer regardless of what it targets. This replaces the old
+   * `TrackPanel` (pick-a-target-then-manage-its-layers) entirely.
+   */
+  interface Props {
+    project: SequenceProject;
+    models: Model[];
+    groups: ModelGroup[];
+    submodels: Submodel[];
+    mediaFiles: string[];
+    currentFrame: number;
+    onSeek: (frame: number) => void;
+    onRequestAddClip: (layerId: string) => void;
+    onSelectClip: (layerId: string, clip: Clip) => void;
+    pxPerFrame?: number;
+    snap?: boolean;
+  }
+  let {
+    project = $bindable(),
+    models,
+    groups,
+    submodels,
+    mediaFiles,
+    currentFrame,
+    onSeek,
+    onRequestAddClip,
+    onSelectClip,
+    pxPerFrame = 4,
+    snap = false,
+  }: Props = $props();
+
+  const BLEND_MODES: BlendMode[] = ["normal", "screen", "darken", "lighten", "multiply", "add"];
+
+  // Both the label column and the clip-lane column below render one row
+  // per layer from separate `{#each}` blocks (so the clip lanes can scroll
+  // horizontally independently of the fixed label column) - this shared
+  // height keeps every row lined up between the two. Kept small/fixed
+  // deliberately: the full target/blend/opacity editor lives in a popover
+  // (triggered by the row's gear icon) rather than inline, so the row
+  // itself never needs to grow to fit a stack of form controls.
+  const ROW_HEIGHT_PX = 40;
+
+  /** A short, single-line summary of what a layer targets, for its compact
+   * row - the full editable form lives in that row's gear-icon popover. */
+  function layerSummary(layer: Layer): string {
+    const t = layer.target;
+    if (t.type === "model") return t.name || "(choose a model)";
+    if (t.type === "group") return `${t.name || "(choose a group)"} (group)`;
+    return `${t.model || "(choose a model)"} / ${t.submodel || "(choose a submodel)"}`;
+  }
+
+  function addLayer() {
+    const target: LayerTarget =
+      models.length > 0 ? { type: "model", name: models[0].Name } : { type: "model", name: "" };
+    project.layers = [
+      ...project.layers,
+      { id: crypto.randomUUID(), target, blend_mode: "normal", opacity: 100, clips: [] },
+    ];
+  }
+
+  function removeLayer(layerId: string) {
+    project.layers = project.layers.filter((l) => l.id !== layerId);
+  }
+
+  function moveLayer(index: number, direction: -1 | 1) {
+    const target = index + direction;
+    if (target < 0 || target >= project.layers.length) return;
+    const layers = [...project.layers];
+    [layers[index], layers[target]] = [layers[target], layers[index]];
+    project.layers = layers;
+  }
+
+  function setTargetType(layer: Layer, type: LayerTarget["type"]) {
+    if (type === "model") {
+      layer.target = { type: "model", name: models[0]?.Name ?? "" };
+    } else if (type === "group") {
+      layer.target = { type: "group", name: groups[0]?.name ?? "" };
+    } else {
+      const first = submodels[0];
+      layer.target = {
+        type: "submodel",
+        model: first?.model ?? "",
+        submodel: first?.name ?? "",
+      };
+    }
+  }
+
+  function submodelsForModel(modelName: string): Submodel[] {
+    return submodels.filter((s) => s.model === modelName);
+  }
+
+  function setSubmodelModel(layer: Layer, modelName: string) {
+    if (layer.target.type !== "submodel") return;
+    layer.target.model = modelName;
+    layer.target.submodel = submodelsForModel(modelName)[0]?.name ?? "";
+  }
+
+  const SNAP_FRAMES = 5;
+
+  function snapFrame(frame: number): number {
+    return snap ? Math.round(frame / SNAP_FRAMES) * SNAP_FRAMES : frame;
+  }
+
+  function handleSeek(event: MouseEvent) {
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    onSeek(Math.max(0, Math.round(x / pxPerFrame)));
+  }
+
+  // A pointerdown+pointerup with less movement than this counts as a
+  // click/select rather than a drag.
+  const CLICK_THRESHOLD_PX = 3;
+
+  /**
+   * The allowed frame range for a clip being dragged/resized, derived from
+   * its same-layer neighbors only - two clips in the same layer must never
+   * overlap (a layer can only show one clip at a time; overlap there is
+   * order-dependent/undefined, not just visually messy). Clips in different
+   * layers are completely unrestricted - that's the whole point of layers.
+   */
+  interface Bounds {
+    lower: number;
+    upper: number;
+  }
+  interface Placed {
+    id: string;
+    start_frame: number;
+    length_frames: number;
+  }
+  /** The allowed frame range for a placed item (visual clip or audio clip)
+   * being dragged/resized, derived from its neighbors within the same
+   * ordered list - shared by both the per-layer visual-clip logic and the
+   * project-wide audio-clip lane below, since neither may overlap its own
+   * neighbors. */
+  function boundsAmong(items: Placed[], id: string): Bounds {
+    const sorted = [...items].sort((a, b) => a.start_frame - b.start_frame);
+    const idx = sorted.findIndex((c) => c.id === id);
+    const prev = idx > 0 ? sorted[idx - 1] : undefined;
+    const next = idx >= 0 && idx < sorted.length - 1 ? sorted[idx + 1] : undefined;
+    return {
+      lower: prev ? prev.start_frame + prev.length_frames : 0,
+      upper: next ? next.start_frame : Infinity,
+    };
+  }
+  function neighborBounds(layer: Layer, clipId: string): Bounds {
+    return boundsAmong(layer.clips, clipId);
+  }
+
+  interface DragState {
+    clip: Clip;
+    startClientX: number;
+    originalStartFrame: number;
+    bounds: Bounds;
+  }
+  let dragging: DragState | null = $state(null);
+
+  function startDrag(event: PointerEvent, clip: Clip, layer: Layer) {
+    event.stopPropagation();
+    dragging = {
+      clip,
+      startClientX: event.clientX,
+      originalStartFrame: clip.start_frame,
+      bounds: neighborBounds(layer, clip.id),
+    };
+    (event.currentTarget as Element).setPointerCapture(event.pointerId);
+  }
+
+  function onDragMove(event: PointerEvent) {
+    if (!dragging) return;
+    const deltaFrames = Math.round((event.clientX - dragging.startClientX) / pxPerFrame);
+    const wanted = snapFrame(dragging.originalStartFrame + deltaFrames);
+    const maxStart = dragging.bounds.upper - dragging.clip.length_frames;
+    dragging.clip.start_frame = Math.max(dragging.bounds.lower, Math.min(wanted, maxStart));
+  }
+
+  function endDrag(event: PointerEvent, layerId: string) {
+    if (!dragging) return;
+    const moved = Math.abs(event.clientX - dragging.startClientX);
+    const clip = dragging.clip;
+    dragging = null;
+
+    if (moved < CLICK_THRESHOLD_PX) {
+      onSelectClip(layerId, clip);
+    }
+  }
+
+  const MIN_CLIP_LENGTH_FRAMES = 1;
+
+  interface ResizeState {
+    clip: Clip;
+    edge: "left" | "right";
+    startClientX: number;
+    originalStartFrame: number;
+    originalLengthFrames: number;
+    bounds: Bounds;
+  }
+  let resizing: ResizeState | null = $state(null);
+
+  function startResize(event: PointerEvent, clip: Clip, layer: Layer, edge: "left" | "right") {
+    event.stopPropagation();
+    resizing = {
+      clip,
+      edge,
+      startClientX: event.clientX,
+      originalStartFrame: clip.start_frame,
+      originalLengthFrames: clip.length_frames,
+      bounds: neighborBounds(layer, clip.id),
+    };
+    (event.currentTarget as Element).setPointerCapture(event.pointerId);
+  }
+
+  function onResizeMove(event: PointerEvent) {
+    if (!resizing) return;
+    const deltaFrames = Math.round((event.clientX - resizing.startClientX) / pxPerFrame);
+
+    if (resizing.edge === "right") {
+      const snappedLength = snapFrame(resizing.originalLengthFrames + deltaFrames);
+      resizing.clip.length_frames = Math.max(
+        MIN_CLIP_LENGTH_FRAMES,
+        Math.min(snappedLength, resizing.bounds.upper - resizing.originalStartFrame),
+      );
+    } else {
+      // Moving the left edge right shortens the clip and pushes start_frame
+      // forward (and vice versa); clamp so start_frame never goes below the
+      // previous neighbor's end (or 0) and length never goes below the
+      // minimum. Snapping is applied to the resulting start_frame *before*
+      // this clamp, so a snapped position that would overlap a neighbor is
+      // still pulled back to the exact boundary - the clamp always wins.
+      const snappedStart = snapFrame(resizing.originalStartFrame + deltaFrames);
+      const maxDelta = resizing.originalLengthFrames - MIN_CLIP_LENGTH_FRAMES;
+      const minDelta = resizing.bounds.lower - resizing.originalStartFrame;
+      const clampedDelta = Math.min(
+        maxDelta,
+        Math.max(minDelta, snappedStart - resizing.originalStartFrame),
+      );
+      resizing.clip.start_frame = resizing.originalStartFrame + clampedDelta;
+      resizing.clip.length_frames = resizing.originalLengthFrames - clampedDelta;
+    }
+  }
+
+  function endResize() {
+    resizing = null;
+  }
+
+  // --- audio lane: same drag/resize shape as visual clips (reusing
+  // `boundsAmong`), but tracked separately since AudioClip has no `.effect`
+  // and audio clips are never passed to `onSelectClip` (which expects a
+  // visual `Clip` for the ClipModal) - clicking one opens its own small
+  // popover (file picker + delete) instead. ---
+  interface AudioDragState {
+    clip: AudioClip;
+    startClientX: number;
+    originalStartFrame: number;
+    bounds: Bounds;
+  }
+  let audioDragging: AudioDragState | null = $state(null);
+
+  function startAudioDrag(event: PointerEvent, clip: AudioClip) {
+    event.stopPropagation();
+    audioDragging = {
+      clip,
+      startClientX: event.clientX,
+      originalStartFrame: clip.start_frame,
+      bounds: boundsAmong(project.audio_clips, clip.id),
+    };
+    (event.currentTarget as Element).setPointerCapture(event.pointerId);
+  }
+
+  function onAudioDragMove(event: PointerEvent) {
+    if (!audioDragging) return;
+    const deltaFrames = Math.round((event.clientX - audioDragging.startClientX) / pxPerFrame);
+    const wanted = snapFrame(audioDragging.originalStartFrame + deltaFrames);
+    const maxStart = audioDragging.bounds.upper - audioDragging.clip.length_frames;
+    audioDragging.clip.start_frame = Math.max(
+      audioDragging.bounds.lower,
+      Math.min(wanted, maxStart),
+    );
+  }
+
+  function endAudioDrag(event: PointerEvent) {
+    if (!audioDragging) return;
+    const moved = Math.abs(event.clientX - audioDragging.startClientX);
+    const clip = audioDragging.clip;
+    audioDragging = null;
+
+    if (moved < CLICK_THRESHOLD_PX) {
+      document.getElementById(`audio-clip-popover-${clip.id}`)?.showPopover();
+    }
+  }
+
+  interface AudioResizeState {
+    clip: AudioClip;
+    edge: "left" | "right";
+    startClientX: number;
+    originalStartFrame: number;
+    originalLengthFrames: number;
+    originalSourceOffsetSeconds: number;
+    bounds: Bounds;
+  }
+  let audioResizing: AudioResizeState | null = $state(null);
+
+  function startAudioResize(event: PointerEvent, clip: AudioClip, edge: "left" | "right") {
+    event.stopPropagation();
+    audioResizing = {
+      clip,
+      edge,
+      startClientX: event.clientX,
+      originalStartFrame: clip.start_frame,
+      originalLengthFrames: clip.length_frames,
+      originalSourceOffsetSeconds: clip.source_offset_seconds,
+      bounds: boundsAmong(project.audio_clips, clip.id),
+    };
+    (event.currentTarget as Element).setPointerCapture(event.pointerId);
+  }
+
+  function onAudioResizeMove(event: PointerEvent) {
+    if (!audioResizing) return;
+    const deltaFrames = Math.round((event.clientX - audioResizing.startClientX) / pxPerFrame);
+
+    if (audioResizing.edge === "right") {
+      const snappedLength = snapFrame(audioResizing.originalLengthFrames + deltaFrames);
+      audioResizing.clip.length_frames = Math.max(
+        MIN_CLIP_LENGTH_FRAMES,
+        Math.min(snappedLength, audioResizing.bounds.upper - audioResizing.originalStartFrame),
+      );
+    } else {
+      // As with visual clips: shortening from the left pushes start_frame
+      // forward and shrinks length by the same amount, clamped to the
+      // previous neighbor and the minimum length. The trimmed-away audio is
+      // genuinely skipped (not just visually shortened): source_offset_seconds
+      // advances by the same number of frames' worth of seconds, so the
+      // clip keeps playing the same underlying content from a later point.
+      const snappedStart = snapFrame(audioResizing.originalStartFrame + deltaFrames);
+      const maxDelta = audioResizing.originalLengthFrames - MIN_CLIP_LENGTH_FRAMES;
+      const minDelta = audioResizing.bounds.lower - audioResizing.originalStartFrame;
+      const clampedDelta = Math.min(
+        maxDelta,
+        Math.max(minDelta, snappedStart - audioResizing.originalStartFrame),
+      );
+      audioResizing.clip.start_frame = audioResizing.originalStartFrame + clampedDelta;
+      audioResizing.clip.length_frames = audioResizing.originalLengthFrames - clampedDelta;
+      audioResizing.clip.source_offset_seconds =
+        audioResizing.originalSourceOffsetSeconds +
+        (clampedDelta * project.step_time_ms) / 1000;
+    }
+  }
+
+  function endAudioResize() {
+    audioResizing = null;
+  }
+
+  // A freshly-added clip defaults to at most this many frames, even if the
+  // source file is much longer (e.g. a full song) - dropping in a
+  // multi-minute clip by default would both surprise the user (it'd
+  // dominate the whole timeline) and make every audio-reactive-effect
+  // envelope computation needlessly expensive (proportional to clip
+  // length). Trimming the right edge out further is one drag away if a
+  // longer clip is genuinely wanted.
+  const DEFAULT_NEW_AUDIO_CLIP_FRAMES = 200;
+
+  async function addAudioClip() {
+    const file = mediaFiles[0];
+    if (!file) return;
+
+    const lastEnd = project.audio_clips.reduce(
+      (max, c) => Math.max(max, c.start_frame + c.length_frames),
+      0,
+    );
+
+    let lengthFrames = Math.min(100, DEFAULT_NEW_AUDIO_CLIP_FRAMES);
+    try {
+      const { channelData, sampleRate } = await decodeAudio(file);
+      const seconds = channelData.length / sampleRate;
+      const naturalLengthFrames = Math.round((seconds * 1000) / project.step_time_ms);
+      lengthFrames = Math.max(
+        MIN_CLIP_LENGTH_FRAMES,
+        Math.min(naturalLengthFrames, DEFAULT_NEW_AUDIO_CLIP_FRAMES),
+      );
+    } catch {
+      // Fall back to the default length above if decoding fails - the clip
+      // can still be trimmed by hand once placed.
+    }
+
+    project.audio_clips = [
+      ...project.audio_clips,
+      {
+        id: crypto.randomUUID(),
+        file,
+        start_frame: lastEnd,
+        length_frames: lengthFrames,
+        source_offset_seconds: 0,
+      },
+    ];
+  }
+
+  function removeAudioClip(clipId: string) {
+    project.audio_clips = project.audio_clips.filter((c) => c.id !== clipId);
+  }
+
+  const RULER_STEP_FRAMES = 20;
+
+  function effectLabel(clip: Clip): string {
+    const e = clip.effect;
+
+    if (isEffect2D(e)) {
+      return e.effect;
+    }
+    if ("solid" in e) return "solid";
+    if ("chase" in e) return "chase";
+    if ("pattern" in e) return `pattern:${e.pattern}`;
+    if ("moving_pattern" in e) return `moving:${e.moving_pattern}`;
+    if ("custom_pattern" in e) return "custom";
+    if ("custom_moving_pattern" in e) return "custom-moving";
+    return "?";
+  }
+
+  const total = $derived(computeTotalFrames(project));
+
+  const rulerMarks = $derived(
+    Array.from(
+      { length: Math.ceil(total / RULER_STEP_FRAMES) + 1 },
+      (_, i) => i * RULER_STEP_FRAMES,
+    ),
+  );
+
+  const timelineWidth = $derived(total * pxPerFrame);
+</script>
+
+<div class="flex">
+  <div class="shrink-0 basis-80 overflow-x-hidden">
+    <div class="border-base-300 h-6 border-l pl-1"></div>
+
+    <div
+      class="bg-base-200 border-base-300 flex items-center gap-1 border-b px-2 text-xs"
+      style="height: {ROW_HEIGHT_PX}px;">
+      <span class="grow truncate font-semibold">Audio</span>
+      <button
+        class="btn btn-ghost btn-xs"
+        aria-label="Add audio clip"
+        disabled={mediaFiles.length === 0}
+        onclick={addAudioClip}>
+        <PhPlusDuotone />
+      </button>
+    </div>
+
+    {#each project.layers as layer, index (layer.id)}
+      <div
+        class="bg-base-100 border-base-300 flex items-center gap-1 border-b px-2 text-xs"
+        style="height: {ROW_HEIGHT_PX}px;">
+        <span class="grow truncate" title={layerSummary(layer)}>
+          {layerSummary(layer)}
+        </span>
+        <button
+          popovertarget="layer-popover-{layer.id}"
+          style="anchor-name:--layer-anchor-{layer.id}"
+          class="btn btn-ghost btn-xs"
+          aria-label="Edit layer">
+          <PhGearDuotone />
+        </button>
+        <button
+          class="btn btn-ghost btn-xs"
+          aria-label="Add clip ({layer.clips.length} so far)"
+          onclick={() => onRequestAddClip(layer.id)}>
+          <PhPlusDuotone />
+        </button>
+        <button
+          class="btn btn-ghost btn-xs"
+          aria-label="Move layer up"
+          disabled={index === 0}
+          onclick={() => moveLayer(index, -1)}>
+          <PhArrowUp />
+        </button>
+        <button
+          class="btn btn-ghost btn-xs"
+          aria-label="Move layer down"
+          disabled={index === project.layers.length - 1}
+          onclick={() => moveLayer(index, 1)}>
+          <PhArrowDown />
+        </button>
+        <button
+          class="btn btn-ghost btn-xs"
+          aria-label="Remove layer"
+          onclick={() => removeLayer(layer.id)}>
+          <PhTrashDuotone />
+        </button>
+      </div>
+
+      <!-- Anchored to the gear button above via CSS anchor positioning (the
+           same native-popover pattern PatternPicker.svelte already uses) -
+           this is where all the "heavy" editing controls live, so the row
+           itself never has to grow to fit them.
+
+           Deliberately no `display`-affecting utility (flex, etc.) on this
+           `[popover]` element itself: the browser's UA stylesheet hides a
+           closed popover via `[popover] { display: none }`, and a Tailwind
+           utility class of equal specificity loaded later in the cascade
+           can win that fight, leaving the "closed" popover still laid out
+           in-flow (and able to intercept clicks on whatever's below it,
+           e.g. the Add Layer button) even though it's invisible. All
+           layout classes live on the inner wrapper instead, which is only
+           ever rendered while its ancestor popover is actually open. -->
+      <div
+        popover
+        id="layer-popover-{layer.id}"
+        class="dropdown rounded-box bg-base-100 border-base-300 w-72 border p-3 text-sm shadow-sm"
+        style="position-anchor:--layer-anchor-{layer.id};">
+        <div class="flex flex-col gap-2">
+          <span class="font-semibold">Target</span>
+          <select
+            class="select select-sm"
+            value={layer.target.type}
+            onchange={(e) =>
+              setTargetType(layer, e.currentTarget.value as LayerTarget["type"])}>
+            <option value="model">Model</option>
+            <option value="group">Group</option>
+            <option value="submodel">Submodel</option>
+          </select>
+
+          {#if layer.target.type === "model"}
+            <select class="select select-sm" bind:value={layer.target.name}>
+              {#each models as m (m.Name)}
+                <option value={m.Name}>{m.Name}</option>
+              {/each}
+            </select>
+          {:else if layer.target.type === "group"}
+            <select class="select select-sm" bind:value={layer.target.name}>
+              {#each groups as g (g.name)}
+                <option value={g.name}>{g.name}</option>
+              {/each}
+            </select>
+          {:else}
+            <label class="flex flex-col gap-1">
+              <span class="text-xs opacity-70">Model</span>
+              <select
+                class="select select-sm"
+                value={layer.target.model}
+                onchange={(e) => setSubmodelModel(layer, e.currentTarget.value)}>
+                {#each models as m (m.Name)}
+                  <option value={m.Name}>{m.Name}</option>
+                {/each}
+              </select>
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-xs opacity-70">Submodel</span>
+              <select class="select select-sm" bind:value={layer.target.submodel}>
+                {#each submodelsForModel(layer.target.model) as s (s.name)}
+                  <option value={s.name}>{s.name}</option>
+                {/each}
+              </select>
+            </label>
+          {/if}
+
+          <div class="divider my-0"></div>
+
+          <span class="font-semibold">Blend</span>
+          <select class="select select-sm" bind:value={layer.blend_mode}>
+            {#each BLEND_MODES as mode (mode)}
+              <option value={mode}>{mode}</option>
+            {/each}
+          </select>
+          <label class="flex items-center gap-2">
+            <span class="text-xs opacity-70">Opacity</span>
+            <input
+              type="range"
+              min="0"
+              max="100"
+              bind:value={layer.opacity}
+              class="range range-sm grow" />
+            <span class="w-10 text-right text-xs">{layer.opacity}%</span>
+          </label>
+        </div>
+      </div>
+    {/each}
+    <button class="btn btn-sm mt-1 w-full" onclick={addLayer}>
+      <PhPlusDuotone />
+      Add Layer
+    </button>
+  </div>
+  <div class="min-w-0 grow overflow-x-auto">
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <div style="width: {timelineWidth}px;" class="relative cursor-pointer" onclick={handleSeek}>
+      <div class="border-base-300 relative flex h-6 border-b text-xs">
+        {#each rulerMarks as frame (frame)}
+          <div
+            class="border-base-300 absolute top-0 h-full border-l pl-1"
+            style="left: {frame * pxPerFrame}px;">
+            {frame}
+          </div>
+        {/each}
+      </div>
+
+      <div
+        class="bg-base-200 border-base-300 relative border-b"
+        style="height: {ROW_HEIGHT_PX}px;">
+        {#each project.audio_clips as clip (clip.id)}
+          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+          <div
+            class="bg-secondary/70 text-secondary-content absolute top-0 h-full cursor-grab overflow-hidden rounded-sm px-1 text-xs whitespace-nowrap active:cursor-grabbing"
+            style="left: {clip.start_frame * pxPerFrame}px; width: {clip.length_frames *
+              pxPerFrame}px; anchor-name:--audio-clip-anchor-{clip.id};"
+            onclick={(e) => e.stopPropagation()}
+            onpointerdown={(e) => startAudioDrag(e, clip)}
+            onpointermove={onAudioDragMove}
+            onpointerup={endAudioDrag}>
+            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+            <div
+              class="absolute top-0 left-0 z-10 h-full w-1.5 cursor-ew-resize"
+              onclick={(e) => e.stopPropagation()}
+              onpointerdown={(e) => startAudioResize(e, clip, "left")}
+              onpointermove={onAudioResizeMove}
+              onpointerup={endAudioResize}>
+            </div>
+            <AudioWaveform
+              file={clip.file}
+              sourceOffsetSeconds={clip.source_offset_seconds}
+              lengthFrames={clip.length_frames}
+              stepTimeMs={project.step_time_ms}
+              widthPx={clip.length_frames * pxPerFrame}
+              heightPx={ROW_HEIGHT_PX} />
+            <span class="relative z-10">{clip.file}</span>
+            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+            <div
+              class="absolute top-0 right-0 z-10 h-full w-1.5 cursor-ew-resize"
+              onclick={(e) => e.stopPropagation()}
+              onpointerdown={(e) => startAudioResize(e, clip, "right")}
+              onpointermove={onAudioResizeMove}
+              onpointerup={endAudioResize}>
+            </div>
+          </div>
+
+          <div
+            popover
+            id="audio-clip-popover-{clip.id}"
+            class="dropdown rounded-box bg-base-100 border-base-300 w-64 border p-3 text-sm shadow-sm"
+            style="position-anchor:--audio-clip-anchor-{clip.id};">
+            <div class="flex flex-col gap-2">
+              <span class="font-semibold">Audio clip</span>
+              <select class="select select-sm" bind:value={clip.file}>
+                {#each mediaFiles as file (file)}
+                  <option value={file}>{file}</option>
+                {/each}
+              </select>
+              <button class="btn btn-error btn-sm" onclick={() => removeAudioClip(clip.id)}>
+                <PhTrashDuotone />
+                Delete
+              </button>
+            </div>
+          </div>
+        {/each}
+      </div>
+
+      {#each project.layers as layer (layer.id)}
+        <div
+          class="bg-base-100 border-base-300 relative border-b"
+          style="height: {ROW_HEIGHT_PX}px;">
+          {#each layer.clips as clip (clip.id)}
+            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+            <div
+              class="bg-primary/70 text-primary-content absolute top-0 h-full cursor-grab overflow-hidden rounded-sm px-1 text-xs whitespace-nowrap active:cursor-grabbing"
+              style="left: {clip.start_frame * pxPerFrame}px; width: {clip.length_frames *
+                pxPerFrame}px;"
+              onclick={(e) => e.stopPropagation()}
+              onpointerdown={(e) => startDrag(e, clip, layer)}
+              onpointermove={onDragMove}
+              onpointerup={(e) => endDrag(e, layer.id)}>
+              <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+              <div
+                class="absolute top-0 left-0 h-full w-1.5 cursor-ew-resize"
+                onclick={(e) => e.stopPropagation()}
+                onpointerdown={(e) => startResize(e, clip, layer, "left")}
+                onpointermove={onResizeMove}
+                onpointerup={endResize}>
+              </div>
+              {effectLabel(clip)}
+              <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+              <div
+                class="absolute top-0 right-0 h-full w-1.5 cursor-ew-resize"
+                onclick={(e) => e.stopPropagation()}
+                onpointerdown={(e) => startResize(e, clip, layer, "right")}
+                onpointermove={onResizeMove}
+                onpointerup={endResize}>
+              </div>
+            </div>
+          {/each}
+        </div>
+      {/each}
+
+      <div
+        class="bg-error pointer-events-none absolute top-0 z-20 h-full w-0.5"
+        style="left: {currentFrame * pxPerFrame}px;">
+      </div>
+    </div>
+  </div>
+</div>

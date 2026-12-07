@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { AudioDevice, BluetoothDevice } from "$lib/client";
+  import type { AudioDevice, BluetoothDevice } from "#lib/client/index.js";
 
   import { onDestroy, onMount } from "svelte";
 
@@ -12,8 +12,9 @@
     listTimezones,
     setDefaultAudioDevice,
     setTimezone,
-  } from "$lib/client";
-  import { notify } from "$lib/utils";
+  } from "#lib/client/index.js";
+  import Panel from "#lib/components/Panel.svelte";
+  import { notify } from "#lib/utils.js";
 
   let time = $state("");
   let timezone = $state("");
@@ -167,12 +168,10 @@
   <title>LEDPlayr: Configuration</title>
 </svelte:head>
 
-<div class="gap-4 p-5">
-  <div>
-    <h1 class="text-2xl">Configuration</h1>
+<div class="flex flex-col gap-4 p-5">
+  <h1 class="text-2xl">Configuration</h1>
 
-    <div class="divider"></div>
-
+  <Panel title="Time & Timezone">
     <div class="mb-4">
       <p class="text-sm text-gray-600">Server Time: {serverTime} ({serverTimezone})</p>
     </div>
@@ -181,9 +180,9 @@
       <p class="text-sm text-gray-600">Browser Time: {browserTime} ({browserTimezone})</p>
     </div>
 
-    <div class="form-control mt-2 w-full max-w-xs">
+    <div class="mt-2 w-full max-w-xs">
       <label class="label cursor-pointer" for="current-time-checkbox">
-        <span class="label-text">Use current browser time</span>
+        <span>Use current browser time</span>
         <input
           id="current-time-checkbox"
           type="checkbox"
@@ -192,25 +191,25 @@
       </label>
     </div>
 
-    <div class="form-control w-full max-w-xs">
+    <div class="w-full max-w-xs">
       <label class="label" for="time-input">
-        <span class="label-text">Time</span>
+        <span>Time</span>
       </label>
       <input
         id="time-input"
         type="datetime-local"
-        class="input input-bordered w-full max-w-xs"
+        class="input w-full max-w-xs"
         bind:value={time}
         disabled={useCurrentTime} />
     </div>
 
-    <div class="form-control mt-4 w-full max-w-xs">
+    <div class="mt-4 w-full max-w-xs">
       <label class="label" for="timezone-select">
-        <span class="label-text">Timezone</span>
+        <span>Timezone</span>
       </label>
       <select
         id="timezone-select"
-        class="select select-bordered w-full max-w-xs"
+        class="select w-full max-w-xs"
         bind:value={timezone}
         disabled={useCurrentTime}>
         {#each timezones as tz (tz)}
@@ -220,14 +219,10 @@
     </div>
 
     <button class="btn btn-primary mt-4" onclick={handleSubmit}> Set Time and Timezone </button>
-  </div>
+  </Panel>
 
-  <div class="divider"></div>
-
-  <div>
-    <h2 class="mb-4 text-xl">Bluetooth Devices</h2>
-
-    <div class="form-control mb-4 w-full max-w-xs">
+  <Panel title="Bluetooth Devices" collapsible>
+    <div class="mb-4 w-full max-w-xs">
       <button
         class="btn btn-outline"
         onclick={scanBluetoothDevices}
@@ -281,24 +276,20 @@
         </tbody>
       </table>
     </div>
-  </div>
+  </Panel>
 
-  <div class="divider"></div>
-
-  <div>
-    <h2 class="mb-4 text-xl">Audio Devices</h2>
-
-    <div class="form-control mb-4 w-full max-w-xs">
+  <Panel title="Audio Devices" collapsible>
+    <div class="mb-4 w-full max-w-xs">
       <button class="btn btn-outline" onclick={scanAudioDevices}>Refresh Devices</button>
     </div>
 
-    <div class="form-control w-full max-w-xs">
+    <div class="w-full max-w-xs">
       <label class="label" for="audio-device-select">
-        <span class="label-text">Default Audio Device</span>
+        <span>Default Audio Device</span>
       </label>
       <select
         id="audio-device-select"
-        class="select select-bordered w-full max-w-xs"
+        class="select w-full max-w-xs"
         bind:value={selectedAudioDevice}>
         {#each audioDevices as device (device.name)}
           <option value={device.name}>
@@ -310,5 +301,5 @@
     </div>
 
     <button class="btn btn-primary mt-4" onclick={setDefaultAudio}>Set as Default</button>
-  </div>
+  </Panel>
 </div>

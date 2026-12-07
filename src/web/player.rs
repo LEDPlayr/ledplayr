@@ -103,3 +103,34 @@ pub async fn run_test(
 
     APIError::Ok.into_response()
 }
+
+/// Play a single sequence
+#[utoipa::path(
+    get,
+    path = "/api/player/sequence/{sequence}",
+    params(
+        ("sequence" = String, Path, description = "The sequence to play")
+    ),
+    responses(
+        (status = 200, description = "Player started ok", body = Status),
+        (status = 500, description = "Something went wrong", body = Status)
+    ),
+    tag = "Player"
+)]
+pub async fn run_sequence(
+    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::Path(sequence): extract::Path<String>,
+) -> Response {
+    let ctrl;
+    {
+        let state = state.lock();
+        ctrl = state.player_ctrl.clone();
+    }
+
+    if let Err(e) = ctrl.send(PlayerState::Sequence(sequence)).await {
+        tracing::error!("Could not start player: {e}");
+        return APIError::UnexpectedError(e.into()).into_response();
+    }
+
+    APIError::Ok.into_response()
+}

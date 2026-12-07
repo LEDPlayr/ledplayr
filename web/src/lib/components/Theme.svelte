@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { darkMode } from "$lib/stores";
+  import { darkMode } from "#lib/stores.js";
 </script>
 
 <div class="border-base-content border-b">
@@ -8,7 +8,7 @@
       <div>Theme</div>
     </div>
 
-    <ul class="menu dropdown-content rounded-box bg-base-100 z-[1] w-52 p-2 shadow">
+    <ul class="menu dropdown-content rounded-box bg-base-100 z-1 w-52 p-2 shadow-sm">
       <li>
         <input
           type="radio"
