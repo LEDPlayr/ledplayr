@@ -190,7 +190,7 @@ Do not start a milestone until the previous one's success criteria are met.
 **Goal:** The backend, player and UI run on the new model, with existing layouts
 converted. No new editing features.
 
-**Status:** Done, except for checking the UI in a browser.
+**Status:** Done.
 
 ### Tasks
 1. Turn the repo into a Cargo workspace and add a `ledplayr-import` crate.
