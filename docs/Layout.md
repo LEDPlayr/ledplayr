@@ -190,6 +190,10 @@ Do not start a milestone until the previous one's success criteria are met.
 **Goal:** The backend, player and UI run on the new model, with existing layouts
 converted. No new editing features.
 
+**Progress:** Tasks 1 to 3 and 5 to 7 are done, except for moving the FPP code (task 1),
+saving fingerprints (task 3) and checking FSEQ files at upload. The UI still uses the FPP
+endpoints, so on this branch it can't control what the player does.
+
 ### Tasks
 1. Turn the repo into a Cargo workspace and add a `ledplayr-import` crate. Move the
    discovery code (`src/fpp.rs`) and the FPP request types into it.

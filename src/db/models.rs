@@ -160,6 +160,11 @@ pub struct Sequence {
     pub channels: i32,
     pub audio_track: Option<String>,
     pub source_project: Option<String>,
+    /// Describes the sequence's frames. Sequences without one use the layout's
+    /// imported map.
+    pub channel_map_id: Option<String>,
+    /// Identifies the layout the sequence was baked from
+    pub layout_fingerprint: Option<String>,
 }
 
 #[derive(Queryable, Selectable, Identifiable, Associations, PartialEq, Debug)]

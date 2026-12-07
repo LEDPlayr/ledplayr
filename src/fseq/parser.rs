@@ -174,7 +174,7 @@ pub fn parse(fname: &str) -> Result<Box<FSeq>> {
     let mut compression_block_count = 0u16;
 
     let tmp = f.read_u8()?;
-    compression_block_count += ((tmp & 0xf0) as u16) << 8;
+    compression_block_count += ((tmp & 0xf0) as u16) << 4;
     let ct = CompressionType::from(tmp & 0xf);
 
     compression_block_count += f.read_u8()? as u16;
@@ -288,6 +288,10 @@ pub fn parse(fname: &str) -> Result<Box<FSeq>> {
 
 impl FSeq {
     pub fn get_frame(&mut self, f: u32) -> Result<Option<Vec<u8>>> {
+        if self.sparse_range_count > 0 {
+            bail!(FSeqError::Sparse);
+        }
+
         match self.compression_type {
             CompressionType::None => bail!(FSeqError::UnhandledCompression),
             CompressionType::Zstd => self.get_frame_zstd(f),
@@ -338,5 +342,48 @@ impl FSeq {
                 .map(|(_i, x)| *x)
                 .collect(),
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write;
+
+    use super::*;
+
+    /// The block count is 12 bits, split over two bytes
+    #[test]
+    fn reads_more_than_255_blocks() {
+        const BLOCKS: u32 = 300;
+
+        let blocks: Vec<_> = (0..BLOCKS)
+            .map(|i| zstd::encode_all([i as u8, (i >> 8) as u8, 7].as_slice(), 0).unwrap())
+            .collect();
+        let data_offset = 32 + 8 * BLOCKS as u16;
+
+        let mut file = Vec::new();
+        file.extend(b"PSEQ");
+        file.extend(data_offset.to_le_bytes());
+        file.extend([0, 2]); // version
+        file.extend(data_offset.to_le_bytes());
+        file.extend(3u32.to_le_bytes()); // channels
+        file.extend(BLOCKS.to_le_bytes()); // frames
+        file.extend([50, 0]); // step time, flags
+        file.extend([((BLOCKS >> 8) as u8) << 4 | 1, BLOCKS as u8]);
+        file.extend([0; 10]); // sparse ranges, reserved, UUID
+        for (i, block) in blocks.iter().enumerate() {
+            file.extend((i as u32).to_le_bytes());
+            file.extend((block.len() as u32).to_le_bytes());
+        }
+        file.extend(blocks.concat());
+
+        let mut tmp = tempfile::NamedTempFile::new().unwrap();
+        tmp.write_all(&file).unwrap();
+
+        let mut seq = parse(tmp.path().to_str().unwrap()).unwrap();
+        for f in [0, 255, 256, BLOCKS - 1] {
+            let frame = seq.get_frame(f).unwrap().unwrap();
+            assert_eq!(frame, [f as u8, (f >> 8) as u8, 7]);
+        }
     }
 }

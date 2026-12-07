@@ -10,7 +10,7 @@ struct Copy {
 /// How to build one controller's data from a sequence's frames
 ///
 /// Worked out once per sequence, then applied to each frame.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Default, PartialEq)]
 pub struct ControllerPlan {
     copies: Vec<Copy>,
     len: usize,
@@ -81,6 +81,11 @@ impl ControllerPlan {
 
     pub fn is_empty(&self) -> bool {
         self.len == 0
+    }
+
+    /// Whether the sequence has anything for this controller
+    pub fn has_data(&self) -> bool {
+        !self.copies.is_empty()
     }
 
     pub fn apply(&self, frame: &[u8]) -> Vec<u8> {

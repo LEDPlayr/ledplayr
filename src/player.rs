@@ -1,32 +1,25 @@
-use core::time;
-use std::{cmp::Ordering, collections::HashMap, net::Ipv4Addr, sync::Arc};
+use std::{sync::Arc, time::Duration};
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{anyhow, bail, Context, Result};
 use chrono::NaiveTime;
-use ddp_rs::{connection, protocol};
+use ddp_rs::{connection::DDPConnection, protocol};
+use ledplayr_layout::{ChannelMap, Controller, ControllerPlan, Layout};
 use parking_lot::Mutex;
-use tokio::sync::mpsc::{self, Receiver, Sender};
+use tokio::{
+    sync::mpsc::{self, Receiver, Sender},
+    time::Instant,
+};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 use crate::{
     audio,
-    db::{self, models::NextSchedule},
+    db::{self, models::Sequence},
+    fseq::parser::FSeq,
     models::{PlayerState, PlayerStatus},
     patterns,
     state::State,
     storage,
 };
-
-struct Data {
-    offset: usize,
-    data: Vec<u8>,
-}
-
-struct SenderConfig {
-    offset: usize,
-    len: usize,
-    chan: Sender<Data>,
-}
 
 pub async fn controller(
     cancel: CancellationToken,
@@ -72,525 +65,461 @@ pub async fn start_scheduler(
                 return;
             },
             s = next_state.recv() => {
-                if let Some(s) = s {
-                    match s {
-                        PlayerState::Schedule => {
-                            let cancel = cancel.child_token();
-                            scheduler(state.clone(), cancel.clone(), &mut next_state).await;
-                        },
-                        PlayerState::Test(tests) => {
-                            let cancel = cancel.child_token();
-                            tester(state.clone(), cancel.clone(), &mut next_state, tests).await;
-                        },
-                        s => tracing::warn!("Unhandled next_state: {s:?}")
-                    }
+                let Some(s) = s else { continue };
+                let status = match &s {
+                    PlayerState::Schedule => PlayerStatus::Scheduler,
+                    PlayerState::Playlist(_) => PlayerStatus::Playlist,
+                    PlayerState::Sequence(_) => PlayerStatus::Sequence,
+                    PlayerState::Test(_) => PlayerStatus::Testing,
+                    // Nothing is running, so there's nothing to stop
+                    PlayerState::Stop => continue,
+                };
+
+                tracing::info!("Player started: {status:?}");
+                state.lock().player_status = status;
+                if let Err(e) = run(&state, cancel.child_token(), &mut next_state, s).await {
+                    tracing::error!("Player error: {e:#}");
                 }
+                state.lock().player_status = PlayerStatus::Stopped;
+                tracing::info!("Player stopped");
             }
         }
     }
 }
 
-async fn scheduler(
-    state: Arc<Mutex<State>>,
+/// Do what `next` asks for until it finishes or is stopped
+async fn run(
+    state: &Arc<Mutex<State>>,
     cancel: CancellationToken,
     player_state: &mut Receiver<PlayerState>,
-) {
-    tracing::info!("Scheduler thread started");
-
-    {
-        let mut state = state.lock();
-        state.player_status = PlayerStatus::Scheduler;
-    }
-
+    next: PlayerState,
+) -> Result<()> {
+    let layout = storage::read_layout(&state.lock().cfg)?.context("There's no layout")?;
     let tracker = TaskTracker::new();
-    let s = match start_senders(state.clone(), &tracker).await {
-        Ok(s) => Some(s),
-        Err(e) => {
-            tracing::error!("{e}");
-            None
-        }
-    };
+    let outputs = Outputs::start(layout, &tracker);
     tracker.close();
 
-    if let Some(s) = s {
-        let mut interval = tokio::time::interval(time::Duration::from_secs(10));
-        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let result = match next {
+        PlayerState::Schedule => {
+            run_schedules(state, &cancel, player_state, &outputs).await;
+            Ok(())
+        }
+        PlayerState::Playlist(name) => {
+            run_playlist(state, &cancel, player_state, &outputs, name).await
+        }
+        PlayerState::Sequence(name) => {
+            run_sequence(state, &cancel, player_state, &outputs, name).await
+        }
+        PlayerState::Test(tests) => run_test(&cancel, player_state, &outputs, tests).await,
+        PlayerState::Stop => Ok(()),
+    };
 
-        loop {
-            tokio::select! {
-                _ = cancel.cancelled() => break,
-                s = player_state.recv() => {
-                    if let Some(s) = s {
-                        if s == PlayerState::Stop {
-                            cancel.cancel();
-                            break;
-                        }
-                    }
+    drop(outputs);
+    tracker.wait().await;
+
+    result
+}
+
+async fn run_schedules(
+    state: &Arc<Mutex<State>>,
+    cancel: &CancellationToken,
+    player_state: &mut Receiver<PlayerState>,
+    outputs: &Outputs,
+) {
+    let mut interval = tokio::time::interval(Duration::from_secs(10));
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+
+    loop {
+        tokio::select! {
+            _ = cancel.cancelled() => break,
+            s = player_state.recv() => {
+                if s == Some(PlayerState::Stop) {
+                    break;
                 }
-                _ = interval.tick() => check_for_schedules(
-                    state.clone(),
-                    cancel.clone(),
-                    s.clone(),
-                    player_state
-                ).await,
+            }
+            _ = interval.tick() => {
+                if let Err(e) = check_for_schedules(state, cancel, player_state, outputs).await {
+                    tracing::error!("Error playing schedule: {e:#}");
+                }
             }
         }
-
-        drop(s);
-        tracker.wait().await;
     }
-
-    {
-        let mut state = state.lock();
-        state.player_status = PlayerStatus::Stopped;
-    }
-
-    tracing::info!("Scheduler thread stopped");
 }
 
 async fn check_for_schedules(
-    state: Arc<Mutex<State>>,
-    cancel: CancellationToken,
-    s: Sender<Data>,
+    state: &Arc<Mutex<State>>,
+    cancel: &CancellationToken,
     player_state: &mut Receiver<PlayerState>,
-) {
+    outputs: &Outputs,
+) -> Result<()> {
     tracing::debug!("Checking for schedules");
 
-    let mut next = None;
+    let next = db::get_current_schedule(&mut state.lock().db_conn)?;
+    let Some((schedule, playlist, sequences)) = next else {
+        tracing::debug!("No upcoming schedule");
+        return Ok(());
+    };
 
-    {
-        let mut state = state.lock();
-        match db::get_current_schedule(&mut state.db_conn) {
-            Ok(Some(s)) => {
-                tracing::debug!("Schedule found: {}", s.0.name);
-                next = Some(s);
-            }
-            Ok(None) => {
-                tracing::debug!("No upcoming schedule");
-            }
-            Err(e) => {
-                tracing::error!("Error checking schedule: {e}");
-            }
-        }
-    }
-
-    if let Some(next) = next {
-        if let Err(e) = play_schedule(state, next, cancel, s, player_state).await {
-            tracing::error!("Error playing schedule: {e}");
-        }
-    }
-}
-
-async fn play_schedule(
-    state: Arc<Mutex<State>>,
-    next: NextSchedule,
-    cancel: CancellationToken,
-    s: Sender<Data>,
-    player_state: &mut Receiver<PlayerState>,
-) -> Result<()> {
-    let (schedule, playlist, sequences) = next;
-
-    // Create an interval per framerate
-    let mut intervals = Vec::new();
-    for s in sequences.iter() {
-        intervals.push(tokio::time::interval(time::Duration::from_millis(
-            s.1.step_time as u64,
-        )))
-    }
-
-    // Set up an Interval to fire at the end of the schedule
     let end_time = NaiveTime::from_num_seconds_from_midnight_opt(schedule.end_time as u32, 0)
         .context("Cannot set end_time")?;
-    let end_time = chrono::Local::now()
+    let now = chrono::Local::now();
+    let end_time = now
         .with_time(end_time)
         .single()
         .context("Cannot set end_time")?;
-    let remaining = end_time - chrono::Local::now();
-    let end = tokio::time::Instant::now()
-        + tokio::time::Duration::from_secs(remaining.num_seconds() as u64);
-    let mut end = tokio::time::interval_at(end, time::Duration::from_millis(10));
+    let remaining = (end_time - now).to_std().unwrap_or_default();
 
-    tracing::info!("Starting playist {}, ending at {}", playlist.name, end_time);
+    tracing::info!(
+        "Starting playlist {}, ending at {}",
+        playlist.name,
+        end_time
+    );
+    let show = Show {
+        sequences,
+        repeat: playlist.repeat,
+        loop_count: playlist.loop_count,
+        end: Some(Instant::now() + remaining),
+    };
+    show.play(state, cancel, player_state, outputs).await
+}
 
-    let mut loop_count = 0;
-    let mut seq_idx = 0;
-    let mut seq = None;
-    let mut audio_cancel = None;
+async fn run_playlist(
+    state: &Arc<Mutex<State>>,
+    cancel: &CancellationToken,
+    player_state: &mut Receiver<PlayerState>,
+    outputs: &Outputs,
+    name: String,
+) -> Result<()> {
+    let (playlist, sequences) = db::get_playlist(&mut state.lock().db_conn, name.clone())?
+        .with_context(|| format!("There's no playlist called '{name}'"))?;
 
-    while !cancel.is_cancelled() && (playlist.repeat || loop_count < playlist.loop_count) {
-        let (play_once, sequence) = sequences.get(seq_idx).context("Couldn't get sequence")?;
-        tracing::info!(
-            "Playlist loop: {loop_count}, sequence: {}({seq_idx}){} - frames: {}@{}ms",
-            sequence.name,
-            match play_once {
-                true => "[once]",
-                false => "[repeat]",
-            },
-            sequence.frames,
-            sequence.step_time,
-        );
+    let show = Show {
+        sequences: sequences
+            .into_iter()
+            .filter(|s| s.enabled)
+            .map(|s| (s.play_once, s.sequence))
+            .collect(),
+        repeat: playlist.repeat,
+        loop_count: playlist.loop_count,
+        end: None,
+    };
+    show.play(state, cancel, player_state, outputs).await
+}
 
-        if seq.is_none() {
-            tracing::info!("Loading sequence: {}", sequence.name);
-            let audio_info = {
-                let state = state.lock();
-                seq = storage::read_sequence_meta(&state.cfg, &sequence.name)
-                    .context("Couldn't read sequence meta")?;
-                let storage_path = state.cfg.storage.clone();
-                let device_name = state
-                    .cfg
-                    .audio
-                    .as_ref()
-                    .and_then(|a| a.default_device.clone());
-                sequence.audio_track.as_ref().map(|audio_file| {
-                    let audio_path = std::path::Path::new(&storage_path)
-                        .join(storage::StorageType::Media.to_string())
-                        .join(audio_file);
-                    (audio_path.to_str().unwrap().to_string(), device_name)
-                })
-            };
+async fn run_sequence(
+    state: &Arc<Mutex<State>>,
+    cancel: &CancellationToken,
+    player_state: &mut Receiver<PlayerState>,
+    outputs: &Outputs,
+    name: String,
+) -> Result<()> {
+    let (sequence, _) = db::get_sequence(&mut state.lock().db_conn, name.clone())?
+        .with_context(|| format!("There's no sequence called '{name}'"))?;
 
-            if let Some((audio_path, device_name)) = audio_info {
-                let cancel = cancel.child_token();
-                audio::play_audio(&audio_path, device_name.as_deref(), cancel.clone());
-                audio_cancel = Some(cancel);
-            }
+    let show = Show {
+        sequences: vec![(true, sequence)],
+        repeat: false,
+        loop_count: 1,
+        end: None,
+    };
+    show.play(state, cancel, player_state, outputs).await
+}
+
+struct Show {
+    /// Whether to move on after playing each sequence once, and the sequence
+    sequences: Vec<(bool, Sequence)>,
+    repeat: bool,
+    loop_count: i32,
+    end: Option<Instant>,
+}
+
+impl Show {
+    async fn play(
+        &self,
+        state: &Arc<Mutex<State>>,
+        cancel: &CancellationToken,
+        player_state: &mut Receiver<PlayerState>,
+        outputs: &Outputs,
+    ) -> Result<()> {
+        if self.sequences.is_empty() {
+            bail!("There are no sequences to play");
         }
 
-        let mut frame = 0;
-        let int = intervals
-            .get_mut(seq_idx)
-            .context("Couldn't get interval")?;
+        let mut loops = 0;
+        while self.repeat || loops < self.loop_count {
+            for (play_once, sequence) in &self.sequences {
+                tracing::info!(
+                    "Playlist loop: {loops}, sequence: {}{} - frames: {}@{}ms",
+                    sequence.name,
+                    if *play_once { "[once]" } else { "[repeat]" },
+                    sequence.frames,
+                    sequence.step_time,
+                );
+                let mut loaded = LoadedSequence::load(state, sequence, outputs)?;
 
-        while frame < sequence.frames {
+                loop {
+                    let finished = self.play_once(&mut loaded, cancel, player_state, outputs);
+                    if !finished.await? {
+                        return Ok(());
+                    }
+                    if *play_once {
+                        break;
+                    }
+                }
+            }
+            loops += 1;
+        }
+
+        Ok(())
+    }
+
+    /// Play a sequence through, returning whether to carry on afterwards
+    async fn play_once(
+        &self,
+        sequence: &mut LoadedSequence,
+        cancel: &CancellationToken,
+        player_state: &mut Receiver<PlayerState>,
+        outputs: &Outputs,
+    ) -> Result<bool> {
+        // Stops the audio however this function returns
+        let audio_cancel = cancel.child_token();
+        let _stop_audio = audio_cancel.clone().drop_guard();
+        if let Some((path, device)) = &sequence.audio {
+            audio::play_audio(path, device.as_deref(), audio_cancel);
+        }
+
+        let mut interval = tokio::time::interval(sequence.step_time);
+        let mut frame = 0;
+        while frame < sequence.fseq.frame_count {
             tokio::select! {
-                _ = cancel.cancelled() => {
-                    if let Some(cancel) = audio_cancel {
-                        cancel.cancel();
-                    }
-                    return Ok(())
-                },
-                _ = end.tick() => {
-                    if let Some(cancel) = audio_cancel {
-                        cancel.cancel();
-                    }
-                    return Ok(())
-                },
+                _ = cancel.cancelled() => return Ok(false),
+                _ = wait_until(self.end) => return Ok(false),
                 s = player_state.recv() => {
-                    if let Some(s) = s {
-                        if s == PlayerState::Stop {
-                            cancel.cancel();
-                            if let Some(cancel) = audio_cancel {
-                                cancel.cancel();
-                            }
-                            return Ok(());
-                        }
+                    if s == Some(PlayerState::Stop) {
+                        cancel.cancel();
+                        return Ok(false);
                     }
                 },
-                _ = int.tick() => {
-                    if let Some(ref mut seq) = seq {
-                        match seq.get_frame(frame as u32) {
-                            Ok(Some(f)) => {
-                                s.send(Data{offset:0, data:f}).await.context("Couldn't send frame")?;
-                            },
-                            Ok(None) => break,
-                            Err(e) => {
-                                tracing::error!("Error reading frame: {e}");
-                                break;
-                            }
-                        }
+                _ = interval.tick() => {
+                    let data = sequence
+                        .fseq
+                        .get_frame(frame)
+                        .with_context(|| format!("Couldn't read frame {frame}"))?;
+                    if let Some(data) = data {
+                        outputs.send(&sequence.plans, &data).await?;
                     }
                     frame += 1;
                 }
             }
         }
 
-        if let Some(cancel) = audio_cancel {
-            cancel.cancel();
-            audio_cancel = None;
-        }
+        // Show the last frame for as long as the others
+        interval.tick().await;
 
-        if *play_once {
-            seq_idx += 1;
-
-            if seq_idx >= sequences.len() {
-                loop_count += 1;
-                seq_idx = 0;
-            }
-
-            seq = None;
-        }
+        Ok(true)
     }
-
-    Ok(())
 }
 
-async fn start_senders(state: Arc<Mutex<State>>, tracker: &TaskTracker) -> Result<Sender<Data>> {
-    // Load controllers
-    let mut controllers = Vec::new();
-
-    // Don't lock forever
-    {
-        let state = state.lock();
-
-        match storage::read_outputs(&state.cfg) {
-            Ok(channels) => {
-                for c in channels.channel_outputs.iter() {
-                    for u in c.universes.iter() {
-                        controllers.push((
-                            u.address,
-                            u.start_channel as usize,
-                            u.channel_count as usize,
-                        ));
-                    }
-                }
-            }
-            Err(e) => {
-                return Err(anyhow!("Could not start senders: {e}"));
-            }
-        };
+async fn wait_until(end: Option<Instant>) {
+    match end {
+        Some(end) => tokio::time::sleep_until(end).await,
+        None => std::future::pending().await,
     }
+}
 
-    let mut senders = Vec::new();
+struct LoadedSequence {
+    fseq: FSeq,
+    step_time: Duration,
+    plans: Vec<ControllerPlan>,
+    /// Path and output device
+    audio: Option<(String, Option<String>)>,
+}
 
-    for (port, (ip, start, len)) in (4048..).zip(controllers.iter()) {
-        let (data_out, sender_rx) = mpsc::channel::<Data>(1);
-        tracker.spawn(sender(*ip, port, *len, sender_rx));
-        senders.push(SenderConfig {
-            offset: *start - 1,
-            len: *len,
-            chan: data_out,
+impl LoadedSequence {
+    fn load(state: &Arc<Mutex<State>>, sequence: &Sequence, outputs: &Outputs) -> Result<Self> {
+        let mut state = state.lock();
+        let name = &sequence.name;
+
+        let fseq = storage::read_sequence_meta(&state.cfg, name)
+            .with_context(|| format!("Couldn't read '{name}'"))?
+            .with_context(|| format!("The file for '{name}' is missing"))?;
+        if fseq.step_time_ms == 0 || fseq.frame_count == 0 {
+            bail!("'{name}' is empty");
+        }
+
+        let map = match &sequence.channel_map_id {
+            Some(id) => db::get_channel_map(&mut state.db_conn, id)?,
+            None => outputs.layout.imported_channel_map.clone(),
+        }
+        .with_context(|| format!("There's nothing to say which models '{name}' is for"))?;
+        if fseq.channel_count < map.channels_needed() {
+            bail!(
+                "'{name}' has {} channels, but needs {}",
+                fseq.channel_count,
+                map.channels_needed()
+            );
+        }
+
+        let audio = sequence.audio_track.as_ref().map(|file| {
+            let path = std::path::Path::new(&state.cfg.storage)
+                .join(storage::StorageType::Media.to_string())
+                .join(file);
+            let device = state.cfg.audio.as_ref();
+            (
+                path.to_string_lossy().to_string(),
+                device.and_then(|a| a.default_device.clone()),
+            )
         });
+
+        Ok(Self {
+            step_time: Duration::from_millis(fseq.step_time_ms.into()),
+            fseq,
+            plans: outputs.plans(&map),
+            audio,
+        })
     }
-
-    senders.sort_by_key(|a| a.offset);
-
-    // Spawn the demuxer
-    let (s, r) = mpsc::channel::<Data>(1);
-    tracker.spawn(demuxer(r, senders));
-
-    Ok(s)
 }
 
-async fn demuxer(mut data_in: Receiver<Data>, senders: Vec<SenderConfig>) {
-    tracing::info!("Started demuxer for {} controllers", senders.len());
+/// Connections to every controller that's in use
+struct Outputs {
+    layout: Layout,
+    senders: Vec<(Controller, Sender<Vec<u8>>)>,
+}
 
-    while let Some(data) = data_in.recv().await {
-        let mut d_start = data.offset;
-        let mut data = data.data.as_slice();
+impl Outputs {
+    fn start(layout: Layout, tracker: &TaskTracker) -> Self {
+        let mut senders = Vec::new();
 
-        for cfg in senders.iter() {
-            let d_end = d_start + data.len() - 1;
-            let s_start = cfg.offset;
-            let s_end = s_start + cfg.len - 1;
-
-            if d_start >= s_start && d_start < s_end {
-                let offset = d_start - s_start;
-
-                if d_end <= s_end {
-                    cfg.chan
-                        .send(Data {
-                            offset,
-                            data: data.to_vec(),
-                        })
-                        .await
-                        .unwrap();
-                    break;
-                } else {
-                    let spl = data.split_at(s_end - d_start + 1);
-
-                    data = spl.1;
-
-                    cfg.chan
-                        .send(Data {
-                            offset,
-                            data: spl.0.to_vec(),
-                        })
-                        .await
-                        .unwrap();
-                    d_start = s_end + 1;
+        let controllers = layout.controllers.iter().filter(|c| c.enabled);
+        for (port, controller) in (4048..).zip(controllers) {
+            // One bad controller shouldn't stop the others
+            match connect(controller, port) {
+                Ok(conn) => {
+                    let (tx, rx) = mpsc::channel(1);
+                    tracker.spawn(sender(controller.name.clone(), conn, rx));
+                    senders.push((controller.clone(), tx));
                 }
+                Err(e) => tracing::error!("Can't use controller '{}': {e:#}", controller.name),
             }
         }
+
+        Self { layout, senders }
     }
 
-    tracing::info!("Stopped demuxer for {} controllers", senders.len());
+    /// Work out what each controller needs from a sequence
+    fn plans(&self, map: &ChannelMap) -> Vec<ControllerPlan> {
+        self.senders
+            .iter()
+            .map(|(controller, _)| ControllerPlan::new(controller, &self.layout, map))
+            .collect()
+    }
+
+    async fn send(&self, plans: &[ControllerPlan], frame: &[u8]) -> Result<()> {
+        for ((controller, sender), plan) in self.senders.iter().zip(plans) {
+            if plan.is_empty() {
+                continue;
+            }
+            sender
+                .send(plan.apply(frame))
+                .await
+                .with_context(|| format!("Controller '{}' stopped", controller.name))?;
+        }
+        Ok(())
+    }
 }
 
-async fn sender(ip: Ipv4Addr, port: u16, len: usize, mut r: Receiver<Data>) {
-    let mut conn = connection::DDPConnection::try_new(
-        format!("{ip}:4048"),
+fn connect(controller: &Controller, port: u16) -> Result<DDPConnection> {
+    let socket = std::net::UdpSocket::bind(("0.0.0.0", port)).context("Failed to open a port")?;
+    DDPConnection::try_new(
+        (controller.address, 4048),
         protocol::PixelConfig::default(),
         protocol::ID::Default,
-        std::net::UdpSocket::bind(format!("0.0.0.0:{port}"))
-            .context("Failed to start UDP listener")
-            .unwrap(),
+        socket,
     )
-    .context("Failed to create DDP connection")
-    .unwrap();
-
-    tracing::info!("Started sender for controller: {ip}");
-
-    while let Some(mut data) = r.recv().await {
-        let d_len = data.data.len();
-        let d_end = data.offset + d_len;
-
-        let to_send = match d_end.cmp(&len) {
-            Ordering::Equal => {
-                if data.offset == 0 {
-                    // Everything is ok
-                    Ok(data.data)
-                } else {
-                    // Pad start
-                    let mut d = vec![0u8; data.offset];
-                    d.append(&mut data.data);
-                    Ok(d)
-                }
-            }
-            Ordering::Less => {
-                // Pad end
-                let mut pad = vec![0u8; d_end - d_len];
-                data.data.append(&mut pad);
-                Ok(data.data)
-            }
-            Ordering::Greater => Err(anyhow!("Too much data for sender {}>{}", d_len, len)),
-        };
-
-        match to_send {
-            Ok(data) => {
-                conn.write(&data).unwrap();
-            }
-            Err(e) => tracing::warn!("{e}"),
-        }
-    }
-
-    tracing::info!("Stopped sender for controller: {ip}");
+    .map_err(|e| anyhow!("Failed to create DDP connection: {e}"))
 }
 
-async fn tester(
-    state: Arc<Mutex<State>>,
-    cancel: CancellationToken,
+async fn sender(name: String, mut conn: DDPConnection, mut frames: Receiver<Vec<u8>>) {
+    tracing::info!("Started sender for controller: {name}");
+
+    // Only report changes, as there can be 40 frames a second
+    let mut failing = false;
+    while let Some(data) = frames.recv().await {
+        match conn.write(&data) {
+            Ok(_) if failing => {
+                tracing::info!("Controller '{name}' is reachable again");
+                failing = false;
+            }
+            Err(e) if !failing => {
+                tracing::error!("Couldn't send to controller '{name}': {e}");
+                failing = true;
+            }
+            _ => {}
+        }
+    }
+
+    tracing::info!("Stopped sender for controller: {name}");
+}
+
+/// Run test patterns on models, given by ID
+async fn run_test(
+    cancel: &CancellationToken,
     player_state: &mut Receiver<PlayerState>,
+    outputs: &Outputs,
     tests: patterns::TestSpec,
-) {
-    tracing::info!("Testing thread started");
-
-    let mut model_lookup = HashMap::new();
-
-    // Don't lock forever
-    {
-        let mut state = state.lock();
-
-        match storage::read_models(&state.cfg) {
-            Ok(models) => {
-                for m in models.into_iter() {
-                    model_lookup.insert(m.name.clone(), m);
-                }
-            }
-            Err(e) => {
-                tracing::error!("Could not start tester: {e}");
-                return;
-            }
-        };
-
-        state.player_status = PlayerStatus::Testing;
+) -> Result<()> {
+    if tests.step_ms == 0 {
+        bail!("Tests need a step time");
     }
 
-    // (start, len, sequence)
-    let mut test_setup = Vec::new();
-    for (model, sequence) in tests.tests.iter() {
-        if let Some(m) = model_lookup.get(model) {
-            if m.channel_count % 3 != 0 {
-                tracing::error!("Can't handle a non multiple of 3 channel count");
-                cancel.cancel();
-                return;
-            }
+    let mut models = Vec::new();
+    let mut patterns = Vec::new();
+    for (id, pattern) in &tests.tests {
+        let model = outputs
+            .layout
+            .model(id)
+            .with_context(|| format!("There's no model with the ID '{id}'"))?;
+        if model.channels_per_node != 3 {
+            bail!("'{}' can't be tested as it isn't RGB", model.name);
+        }
+        patterns.push((model.nodes.len(), pattern));
+        models.push(model.clone());
+    }
 
-            let start = (m.start_channel - 1) / 3;
-            let len = m.channel_count / 3;
-
-            test_setup.push((start as usize, len as usize, sequence));
-        } else {
-            tracing::error!("Invalid model specified '{model}'");
-            cancel.cancel();
-            return;
+    // Leave controllers alone if nothing on them is being tested
+    let mut plans = outputs.plans(&ChannelMap::packed(&models));
+    for plan in &mut plans {
+        if !plan.has_data() {
+            *plan = ControllerPlan::default();
         }
     }
-    test_setup.sort_by_key(|a| a.0);
 
-    let mut intvl = tokio::time::interval(time::Duration::from_millis(tests.step_ms));
-    intvl.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let mut interval = tokio::time::interval(Duration::from_millis(tests.step_ms));
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
 
-    let tracker = TaskTracker::new();
-    let s = match start_senders(state.clone(), &tracker).await {
-        Ok(s) => s,
-        Err(e) => {
-            tracing::error!("{e}");
-            return;
-        }
-    };
-    tracker.close();
-
-    let mut loop_count = 0;
+    let mut step = 0;
     loop {
         tokio::select! {
-            _ = cancel.cancelled() => break,
+            _ = cancel.cancelled() => return Ok(()),
             s = player_state.recv() => {
-                if let Some(s) = s {
-                    if s == PlayerState::Stop {
-                        cancel.cancel();
-                        break;
-                    }
+                if s == Some(PlayerState::Stop) {
+                    return Ok(());
                 }
             }
-            _ = intvl.tick() => {
-                let mut to_send = Vec::new();
-                let mut start_channel: Option<usize> = None;
-                let mut last_channel = 0;
-
-                for (start, len, seq) in test_setup.iter() {
-                    if *start != last_channel && !to_send.is_empty() {
-                        if let Some(start_channel) = start_channel {
-                            s.send(Data{offset: start_channel * 3, data: to_send})
-                                    .await
-                                    .context("Couldn't send frame")
-                                    .unwrap();
-                            to_send = Vec::new();
-                        }
-                        start_channel = None;
+            _ = interval.tick() => {
+                let mut frame = Vec::new();
+                for (nodes, pattern) in &patterns {
+                    let mut data = pattern.as_vec(*nodes);
+                    // A pattern that couldn't be made has no data
+                    data.resize(nodes * 3, 0);
+                    if pattern.moves() && *nodes > 0 {
+                        data.rotate_right((step % nodes) * 3);
                     }
-
-                    if start_channel.is_none() {
-                        start_channel = Some(*start);
-                    }
-
-                    let mut data = seq.as_vec(*len);
-                    if seq.moves() {
-                        data.rotate_right((loop_count % len) * 3);
-                    }
-                    to_send.append(&mut data);
-                    last_channel = start + len;
+                    frame.append(&mut data);
                 }
-
-                if let Some(start_channel) = start_channel {
-                    s.send(Data{offset: start_channel * 3, data: to_send})
-                            .await
-                            .context("Couldn't send frame")
-                            .unwrap();
-                }
-
-                loop_count += 1
+                outputs.send(&plans, &frame).await?;
+                step += 1;
             }
         }
     }
-
-    drop(s);
-    tracker.wait().await;
-
-    {
-        let mut state = state.lock();
-        state.player_status = PlayerStatus::Stopped;
-    }
-
-    tracing::info!("Testing thread stopped");
 }

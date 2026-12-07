@@ -1,12 +1,14 @@
 use std::path::Path;
 
-use anyhow::{anyhow, bail, Result};
+use anyhow::{anyhow, bail, Context, Result};
 use chrono::{Datelike, Timelike};
 use diesel::{
     result::Error::NotFound, sqlite::Sqlite, BelongingToDsl, Connection, ExpressionMethods,
-    Insertable, QueryDsl, RunQueryDsl, SelectableHelper, SqliteConnection,
+    Insertable, OptionalExtension, QueryDsl, RunQueryDsl, SelectableHelper, SqliteConnection,
 };
 use diesel_migrations::{embed_migrations, EmbeddedMigrations, MigrationHarness};
+
+use ledplayr_layout::ChannelMap;
 
 use crate::{config::Config, fseq};
 use models::*;
@@ -135,6 +137,17 @@ pub fn update_sequence(
         Ok(_) => Ok(Some(())),
         Err(e) => Err(anyhow!(e)),
     }
+}
+
+pub fn get_channel_map(conn: &mut SqliteConnection, id: &str) -> Result<Option<ChannelMap>> {
+    let map = channel_maps::table
+        .filter(channel_maps::id.eq(id))
+        .select(channel_maps::map)
+        .first::<String>(conn)
+        .optional()?;
+
+    map.map(|m| serde_json::from_str(&m).context("Invalid channel map"))
+        .transpose()
 }
 
 pub fn get_playlists(conn: &mut SqliteConnection) -> Result<Vec<Playlist>> {
@@ -313,17 +326,13 @@ pub fn get_current_schedule(conn: &mut SqliteConnection) -> Result<Option<NextSc
         Err(e) => return Err(anyhow!(e)),
     };
 
-    let sequences = match playlists_sequences::table
+    let sequences = playlists_sequences::table
         .filter(playlists_sequences::playlist_id.eq(playlist.id))
+        .filter(playlists_sequences::enabled.eq(true))
         .inner_join(sequences::table)
         .select((playlists_sequences::play_once, Sequence::as_select()))
         .order_by(playlists_sequences::sort_by.asc())
-        .load::<(bool, Sequence)>(conn)
-    {
-        Ok(v) => v,
-        Err(NotFound) => return Ok(None),
-        Err(e) => return Err(anyhow!(e)),
-    };
+        .load::<(bool, Sequence)>(conn)?;
 
     Ok(Some((schedule, playlist, sequences)))
 }

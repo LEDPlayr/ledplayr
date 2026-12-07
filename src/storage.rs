@@ -1,18 +1,10 @@
-use std::{
-    fmt::Display,
-    fs::OpenOptions,
-    io::{Read, Write},
-    path::Path,
-};
+use std::{fmt::Display, fs::OpenOptions, io::Write, path::Path};
 
 use anyhow::{anyhow, Context, Result};
+use ledplayr_layout::Layout;
 use rustix::path::Arg;
 
-use crate::{
-    config::Config,
-    fseq,
-    models::{Channels, Model},
-};
+use crate::{config::Config, fseq};
 
 pub enum StorageType {
     Sequences,
@@ -152,45 +144,17 @@ pub fn del_file(cfg: &Config, filename: &String, st: StorageType) -> Result<()> 
     std::fs::remove_file(path).map_err(|e| anyhow!(e))
 }
 
-pub fn read_outputs(cfg: &Config) -> Result<Channels> {
-    let filename = Path::new(&cfg.storage)
-        .join(StorageType::Other.to_string())
-        .join("outputs.json");
+/// Read the layout, or `None` if there isn't one yet
+pub fn read_layout(cfg: &Config) -> Result<Option<Layout>> {
+    let data = match std::fs::read(Path::new(&cfg.storage).join("layout.json")) {
+        Ok(data) => data,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e).context("Couldn't read the layout"),
+    };
 
-    let mut file = std::fs::OpenOptions::new()
-        .read(true)
-        .open(filename)
-        .context("Could not open file")?;
-
-    let mut contents = String::new();
-    file.read_to_string(&mut contents)
-        .context("Could not read file")?;
-
-    serde_json::from_str::<Channels>(&contents).map_err(|e| anyhow!(e))
-}
-
-pub fn read_models(cfg: &Config) -> Result<Vec<Model>> {
-    let filename = Path::new(&cfg.storage)
-        .join(StorageType::Other.to_string())
-        .join("models.json");
-
-    let mut file = std::fs::OpenOptions::new()
-        .read(true)
-        .open(filename)
-        .context("Could not open file")?;
-
-    let mut contents = String::new();
-    file.read_to_string(&mut contents)
-        .context("Could not read file")?;
-
-    serde_json::from_str::<Vec<Model>>(&contents).map_err(|e| anyhow!(e))
-}
-
-pub fn output_exists(cfg: &Config) -> bool {
-    Path::new(&cfg.storage)
-        .join(StorageType::Other.to_string())
-        .join("outputs.json")
-        .exists()
+    let layout: Layout = serde_json::from_slice(&data).context("Couldn't understand the layout")?;
+    layout.validate()?;
+    Ok(Some(layout))
 }
 
 #[cfg(test)]

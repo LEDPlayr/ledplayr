@@ -18,6 +18,13 @@ diesel::table! {
 }
 
 diesel::table! {
+    channel_maps (id) {
+        id -> Text,
+        map -> Text,
+    }
+}
+
+diesel::table! {
     meshes (id) {
         id -> Integer,
         name -> Text,
@@ -100,6 +107,8 @@ diesel::table! {
         channels -> Integer,
         audio_track -> Nullable<Text>,
         source_project -> Nullable<Text>,
+        channel_map_id -> Nullable<Text>,
+        layout_fingerprint -> Nullable<Text>,
     }
 }
 
@@ -115,10 +124,12 @@ diesel::table! {
 diesel::joinable!(playlists_sequences -> playlists (playlist_id));
 diesel::joinable!(playlists_sequences -> sequences (sequence_id));
 diesel::joinable!(schedules -> playlists (playlist_id));
+diesel::joinable!(sequences -> channel_maps (channel_map_id));
 diesel::joinable!(variables -> sequences (sequence_id));
 
 diesel::allow_tables_to_appear_in_same_query!(
     buttons,
+    channel_maps,
     meshes,
     playlists,
     playlists_sequences,
