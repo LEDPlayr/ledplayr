@@ -210,11 +210,24 @@
     channel.post({ playing, frame: currentFrame });
   }
 
+  // Playback follows the clock rather than moving on one frame each time. If
+  // the preview can't be drawn fast enough, frames are skipped and it stays in
+  // time with the audio.
+  let lastTick = 0;
+  let unplayedMs = 0;
+
   const animation = new AnimationFrames(
     () => {
       if (!project) return;
+      const now = performance.now();
+      unplayedMs += now - lastTick;
+      lastTick = now;
+      const frames = Math.floor(unplayedMs / project.step_time_ms);
+      if (frames === 0) return;
+      unplayedMs -= frames * project.step_time_ms;
+
       const total = totalFrames(project);
-      currentFrame = (currentFrame + 1) % total;
+      currentFrame = (currentFrame + frames) % total;
       syncAudioToFrame(currentFrame);
       syncPopout();
     },
@@ -225,6 +238,8 @@
     playing = !playing;
     audioFailed = false;
     if (playing) {
+      lastTick = performance.now();
+      unplayedMs = 0;
       animation.start();
       syncAudioToFrame(currentFrame);
     } else {

@@ -2,13 +2,17 @@ use std::sync::Arc;
 
 use axum::{
     extract,
-    http::header,
     response::{IntoResponse, Response},
     Json,
 };
 use parking_lot::Mutex;
 
-use crate::{models::*, state::State, storage, web::error::APIError};
+use crate::{
+    models::*,
+    state::State,
+    storage,
+    web::{error::APIError, stored_file},
+};
 
 /// List media files
 ///
@@ -53,15 +57,14 @@ pub async fn list_media(extract::State(state): extract::State<Arc<Mutex<State>>>
 pub async fn get_media(
     extract::State(state): extract::State<Arc<Mutex<State>>>,
     extract::Path(filename): extract::Path<String>,
+    request: extract::Request,
 ) -> Response {
-    let state = state.lock();
-
-    match storage::read_file(&state.cfg, &filename, storage::StorageType::Media) {
-        Ok(Some(data)) => {
+    let path = storage::file_path(&state.lock().cfg, &filename, storage::StorageType::Media);
+    match path {
+        Ok(path) => {
             let mime = mime_guess::from_path(&filename).first_or_octet_stream();
-            ([(header::CONTENT_TYPE, mime.as_ref())], data).into_response()
+            stored_file::send(&path, &mime, request, "Media").await
         }
-        Ok(None) => APIError::NotFound("Media".into()).into_response(),
         Err(e) => APIError::UnexpectedError(e).into_response(),
     }
 }

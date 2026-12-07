@@ -2,7 +2,6 @@ use std::sync::Arc;
 
 use axum::{
     extract::{self},
-    http::header,
     response::{IntoResponse, Response},
     Json,
 };
@@ -16,7 +15,7 @@ use crate::{
     models::{BinaryFile, Status},
     state::State,
     storage::{self, StorageType},
-    web::error::APIError,
+    web::{error::APIError, stored_file},
 };
 
 /// List all meshes
@@ -59,12 +58,14 @@ pub async fn list_meshes(extract::State(state): extract::State<Arc<Mutex<State>>
 pub async fn download_mesh(
     extract::State(state): extract::State<Arc<Mutex<State>>>,
     extract::Path(mesh_name): extract::Path<String>,
+    request: extract::Request,
 ) -> Response {
-    let state = state.lock();
-
-    match storage::read_file(&state.cfg, &mesh_name, StorageType::Meshes) {
-        Ok(Some(d)) => ([(header::CONTENT_TYPE, "model/gltf-binary")], d).into_response(),
-        Ok(None) => APIError::NotFound("Mesh".into()).into_response(),
+    let path = storage::file_path(&state.lock().cfg, &mesh_name, StorageType::Meshes);
+    match path {
+        Ok(path) => {
+            let mime = "model/gltf-binary".parse().expect("valid MIME type");
+            stored_file::send(&path, &mime, request, "Mesh").await
+        }
         Err(e) => APIError::UnexpectedError(e).into_response(),
     }
 }
