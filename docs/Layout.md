@@ -88,7 +88,7 @@ Node order is data order: node 0 is the first light on the wire.
 
 ### Shapes
 
-Five shapes cover most props. Circles are full arcs, and stars and polygons are ready-made
+Six shapes cover most props. Circles are full arcs, and stars and polygons are ready-made
 paths.
 
 | Shape | Settings | Example |
@@ -98,6 +98,7 @@ paths.
 | **Round** | Outline, sweep, depth, winding | Tree, wrapped pipe, shrub |
 | **Grid** | Columns, rows, panels, size | Matrix |
 | **Drops** | A path, lights in each drop, distance between lights | Icicles |
+| **Drawing** | Lights on squared paper, in layers, and the distance between squares | Sign, reindeer |
 
 **Round** is any outline turned around a vertical axis:
 
@@ -147,6 +148,11 @@ its fourth panel starts at the bottom left instead of the top left.
 
 **Drops** are evenly spaced along their path, with one at each end. A drop's length comes from
 its lights, as real icicles have the same gap between lights whatever their length.
+
+**Drawing** is for anything that doesn't match another shape. It's like a custom model in
+xLights, but lights are drawn instead of being numbered by hand. The paper has no edges, so
+adding to any side never moves what's already there. Each light has an ID, so submodels follow
+it when others are added or it's moved.
 
 ### There are no show-wide channel numbers
 
@@ -346,17 +352,25 @@ converted. No new editing features.
 
 **Depends on:** Milestone 3.
 
+Moving single lights around in 3D was part of this, but it's hard to judge depth, and the local
+Reindeer and Merry Xmas sign both turned out to be layers of a grid.
+
 ### Tasks
-1. Draw a Path directly in the 3D view, point by point.
-2. Snap points to loaded meshes, so a roofline can be traced on the house.
-3. Support gaps, where the wire continues but has no lights.
-4. Add "Convert to custom", which drops the shape and allows individual lights to be
-   moved, added, removed and reordered. It can't be reversed except by undo, so say
-   so first.
+1. Add the Drawing shape, and an editor for it next to the 3D view:
+   - Click or drag to add lights. They follow on from whichever light is chosen, so one can be
+     added part-way along.
+   - Erase lights, and select them to move, copy, reverse or renumber them.
+   - Show the layers in front and behind faintly. Clicking a light in 3D finds it on the paper.
+2. Rebuild imported custom models as drawings, with their order and submodels.
+3. Draw a Path directly in the 3D view, point by point.
+4. Snap points to loaded meshes, so a roofline can be traced on the house.
+5. Support gaps, where the wire continues but has no lights.
 
 ### Success criteria
+- The Reindeer and the Merry Xmas sign can be rebuilt as drawings, in the same place and with
+  the same data order. The Reindeer keeps its four submodels.
+- Adding a light in the middle of a drawing doesn't change which lights a submodel covers.
 - Trace a roofline on a house mesh, then change the light count without redrawing it.
-- Convert a spiral to custom, move one light, and only that light changes.
 
 ---
 

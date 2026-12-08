@@ -10,6 +10,7 @@ import { align, minimise } from "#lib/shapes/align.js";
 import { fitRound } from "#lib/shapes/fit.js";
 import { CORNERS, patternCorners } from "#lib/shapes/grid.js";
 import { generate } from "#lib/shapes/shape.js";
+import { findSquares } from "#lib/shapes/squares.js";
 
 interface Recognised {
   shape: Shape;
@@ -321,5 +322,13 @@ export function recognise(model: Model): Recognised | undefined {
 
   const flat = arc ?? recogniseDrops(model, size, close) ?? recogniseGrid(model, close);
   if (flat) return { shape: flat, placement: placementFor(flat, model) };
-  return fitRound(model);
+  const fitted = fitRound(model);
+  if (fitted) return fitted;
+
+  // Last, because lights in most other shapes are lined up too
+  const drawing = findSquares(model.nodes);
+  if (!drawing) return undefined;
+  const smallest = Math.min(...drawing.gaps);
+  if (errorBetween(generate(drawing).nodes, model.nodes) > smallest * 0.2) return undefined;
+  return { shape: drawing, placement: placementFor(drawing, model) };
 }

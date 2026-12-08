@@ -23,6 +23,10 @@
     showOrder: boolean;
     /** An earlier version of a model, to compare it with */
     ghost?: Model;
+    /** Lights in the selected model to point out */
+    highlighted?: number[];
+    /** Called with the model and the light's place in it, when one is clicked */
+    onPickLight?: (id: string, light: number) => void;
     onPlace: (id: string, placement: Placement) => void;
     /** `amend` is set when this carries on from the last change */
     onReshape: (id: string, shape: Shape, amend: boolean) => void;
@@ -35,6 +39,8 @@
     snap,
     showOrder,
     ghost,
+    highlighted = [],
+    onPickLight,
     onPlace,
     onReshape,
   }: Props = $props();
@@ -118,7 +124,10 @@
   nodes={index.nodes}
   {meshes}
   onPick={(node) => {
-    if (!usedGizmo) selectedId = node && modelOfNode(index, node)?.id;
+    if (usedGizmo) return;
+    const id = node && modelOfNode(index, node)?.id;
+    selectedId = id;
+    if (node && id) onPickLight?.(id, index.models.get(id)?.nodes.indexOf(node) ?? 0);
   }}>
   {#each layout.models as model (model.id)}
     {@const nodes = model.nodes}
@@ -156,6 +165,13 @@
             is={LightMaterial}
             size={model.id === selectedId ? 0.08 : 0.06}
             color={model.id === selectedId ? SELECTED : UNSELECTED} />
+        </T.Points>
+      {/if}
+
+      {#if model.id === selectedId && highlighted.length > 0}
+        <T.Points renderOrder={3}>
+          <T is={geometry(highlighted.map((i) => nodes[i]).filter((n) => n !== undefined))} />
+          <T is={LightMaterial} size={0.11} color="#ffffff" toneMapped={false} />
         </T.Points>
       {/if}
 

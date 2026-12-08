@@ -31,6 +31,10 @@ export function reshapeModel(model: Model, shape: Shape): Reshaped {
   const sameStrands =
     strands.length === model.strands.length && strands.every((s, i) => s === model.strands[i]);
 
+  // Lights in a drawing can be followed wherever they go
+  const drawn = oldShape?.type === "drawing" && shape.type === "drawing";
+  const drawnIndex = new Map(drawn ? shape.lights.map((l, i) => [l.id, i]) : []);
+
   const oldStarts = strandStarts(model.strands);
   const newStarts = strandStarts(strands);
 
@@ -41,6 +45,15 @@ export function reshapeModel(model: Model, shape: Shape): Reshaped {
       const same = before ? ordered : sameStrands;
       if (!same || kept.length < submodel.strands.length) affected.push(submodel);
       return { ...submodel, strands: kept };
+    }
+
+    if (drawn) {
+      const kept = submodel.nodes
+        .map((node) => drawnIndex.get(oldShape.lights[node].id))
+        .filter((node) => node !== undefined)
+        .sort((a, b) => a - b);
+      if (kept.length < submodel.nodes.length) affected.push(submodel);
+      return { ...submodel, nodes: kept };
     }
 
     let same = ordered;

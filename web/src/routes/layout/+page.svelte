@@ -20,6 +20,7 @@
 
   import { listMeshes } from "#lib/client/index.js";
   import DeleteModel from "#lib/components/layout/DeleteModel.svelte";
+  import DrawingEditor from "#lib/components/layout/DrawingEditor.svelte";
   import LayoutView from "#lib/components/layout/LayoutView.svelte";
   import ShapeSettings from "#lib/components/layout/ShapeSettings.svelte";
   import Panel from "#lib/components/Panel.svelte";
@@ -50,6 +51,9 @@
   const shape = $derived(selected && shapeOf(selected));
   // Only some models have a shape to change
   const mode = $derived(chosenMode === "shape" && !shape ? "translate" : chosenMode);
+  const drawing = $derived(mode === "shape" && shape?.type === "drawing" ? shape : undefined);
+  let paper: ReturnType<typeof DrawingEditor> | undefined = $state();
+  let highlighted: number[] = $state.raw([]);
   const controllers = $derived(
     editor?.current.controllers.filter((c) =>
       c.wiring.some((w) => "model_id" in w && w.model_id === selectedId),
@@ -179,8 +183,9 @@
     view?.focus(model.id);
   }
 
-  function reshape(next: Shape) {
-    if (!editor || !selected) return;
+  /** Returns whether it was changed, as the user may be asked first */
+  function reshape(next: Shape): boolean {
+    if (!editor || !selected) return false;
     const { submodels, controllers: split } = editor.effectsOf(selected.id, next);
     const warnings = [
       submodels.length > 0 &&
@@ -189,8 +194,9 @@
         `This model is wired in parts, so check its wiring on ${split.join(", ")} afterwards.`,
     ].filter((w) => w !== false);
     if (warnings.length > 0 && !confirm([...warnings, "Change it anyway?"].join("\n\n")))
-      return;
+      return false;
     editor.reshape(selected.id, next);
+    return true;
   }
 
   function onkeydown(e: KeyboardEvent) {
@@ -277,7 +283,8 @@
   {#if editor}
     <div class="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_20rem]">
       <!-- Stays in view while scrolling through the settings -->
-      <div class="xl:sticky xl:top-4 xl:self-start">
+      <div
+        class={["flex min-w-0 flex-col gap-4", !drawing && "xl:sticky xl:top-4 xl:self-start"]}>
         <Panel title="View">
           {#snippet headerRight()}
             <div class="flex flex-wrap items-center gap-2">
@@ -334,7 +341,11 @@
             </div>
           {/snippet}
 
-          <div class="h-[65vh] min-h-80 touch-none overflow-hidden rounded-lg bg-neutral-900">
+          <div
+            class={[
+              "touch-none overflow-hidden rounded-lg bg-neutral-900",
+              drawing ? "h-[38vh] min-h-60" : "h-[65vh] min-h-80",
+            ]}>
             <Canvas>
               <LayoutView
                 layout={editor.current}
@@ -344,6 +355,10 @@
                 {snap}
                 {showOrder}
                 ghost={comparing}
+                highlighted={drawing ? highlighted : []}
+                onPickLight={(id, light) => {
+                  if (id === selectedId) paper?.show(light);
+                }}
                 onPlace={(id, placement) => editor?.place(id, placement)}
                 onReshape={(id, next, amend) => editor?.reshape(id, next, amend)}
                 bind:this={view} />
@@ -353,6 +368,8 @@
             {#if showOrder}
               The first light on each model has a white square behind it. Data runs from blue to
               yellow, and white lines show where it goes on to the next model.
+            {:else if drawing}
+              Click a light to find it on the paper. Drag to look around.
             {:else if mode === "shape"}
               Drag the blue handles to change the shape. Dragging anywhere else looks around.
             {:else}
@@ -361,6 +378,12 @@
             {/if}
           </p>
         </Panel>
+
+        {#if drawing}
+          {#key selectedId}
+            <DrawingEditor {drawing} bind:highlighted onChange={reshape} bind:this={paper} />
+          {/key}
+        {/if}
       </div>
 
       <div class="flex flex-col gap-4">

@@ -19,6 +19,8 @@
 
   const MAX_LIGHTS = 5000;
 
+  const GAPS = ["columns", "rows", "layers"];
+
   const pointEnds = [
     { value: false, name: "First point" },
     { value: true, name: "Last point" },
@@ -29,6 +31,24 @@
   <RoundSettings {shape} maxLights={MAX_LIGHTS} {onChange} />
 {:else if shape.type === "grid"}
   <GridSettings {shape} {onChange} />
+{:else if shape.type === "drawing"}
+  <fieldset class="fieldset">
+    <legend class="fieldset-legend">Size</legend>
+    <div class="flex flex-col gap-2">
+      {#each GAPS as name, i (name)}
+        <NumberField
+          label={`Between ${name} (mm)`}
+          value={shape.gaps[i] * 1000}
+          min={1}
+          digits={2}
+          onChange={(mm) => {
+            const gaps: typeof shape.gaps = [...shape.gaps];
+            gaps[i] = mm / 1000;
+            onChange({ ...shape, gaps });
+          }} />
+      {/each}
+    </div>
+  </fieldset>
 {:else}
   <div class="flex flex-col gap-3">
     {#if shape.type === "path"}

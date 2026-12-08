@@ -1,20 +1,32 @@
 import type { Model } from "#lib/client/index.js";
 import type { Arc } from "#lib/shapes/arc.js";
+import type { Drawing } from "#lib/shapes/drawing.js";
 import type { Grid } from "#lib/shapes/grid.js";
 import type { Drops, Path, Point } from "#lib/shapes/path.js";
 import type { Round } from "#lib/shapes/round.js";
 import type { Wire } from "#lib/shapes/wire.js";
 
 import { arcWire } from "#lib/shapes/arc.js";
+import { drawingNodes } from "#lib/shapes/drawing.js";
 import { gridCounts, gridWires, panelCorners, patternCorners } from "#lib/shapes/grid.js";
 import { dropWires, pathWire } from "#lib/shapes/path.js";
 import { ROUND_PRESETS, roundCounts, roundWires, setRoundCounts } from "#lib/shapes/round.js";
 import { placeLights, wireLength } from "#lib/shapes/wire.js";
 
 /** The settings a model's lights are generated from */
-export type Shape = Path | Arc | Round | Grid | Drops;
+export type Shape = Path | Arc | Round | Grid | Drops | Drawing;
 
-const TYPES: unknown[] = ["path", "arc", "round", "grid", "drops"] satisfies Shape["type"][];
+/** A shape with lights that are spaced out along wires, instead of one by one */
+export type WiredShape = Exclude<Shape, Drawing>;
+
+const TYPES: unknown[] = [
+  "path",
+  "arc",
+  "round",
+  "grid",
+  "drops",
+  "drawing",
+] satisfies Shape["type"][];
 
 /** The shape a model was made with. The server stores these without looking at
  * them. */
@@ -24,7 +36,7 @@ export function shapeOf(model: Model): Shape | undefined {
 }
 
 /** The wire for each strand, in data order */
-function wiresOf(shape: Shape): Wire[] {
+function wiresOf(shape: WiredShape): Wire[] {
   switch (shape.type) {
     case "path":
       return [pathWire(shape)];
@@ -51,11 +63,13 @@ export function countsOf(shape: Shape): number[] {
       return gridCounts(shape);
     case "drops":
       return shape.counts;
+    case "drawing":
+      return [shape.lights.length];
   }
 }
 
-/** A grid is made of its rows and columns, so it has no counts of its own to set */
-export function setCounts<S extends Exclude<Shape, Grid>>(shape: S, counts: number[]): S {
+/** Grids and drawings have no counts of their own to set */
+export function setCounts<S extends Exclude<WiredShape, Grid>>(shape: S, counts: number[]): S {
   switch (shape.type) {
     case "path":
     case "arc":
@@ -114,6 +128,8 @@ export function dataOrder(shape: Shape): { strands: string; order: string } {
         strands: shape.type,
         order: join(shape.reverse, shape.fromBottom, shape.alternate),
       };
+    case "drawing":
+      return { strands: shape.type, order: "" };
   }
 }
 
@@ -122,6 +138,9 @@ const tidy = (v: number) => Math.round(v * 1e6) / 1e6 || 0;
 
 export function generate(shape: Shape): Pick<Model, "nodes" | "strands"> {
   const strands = [...countsOf(shape)];
+  if (shape.type === "drawing") {
+    return { nodes: drawingNodes(shape).map((n) => n.map(tidy)), strands };
+  }
   const nodes = wiresOf(shape).flatMap((wire, i) =>
     placeLights(wire, strands[i]).map((p) => p.toArray().map(tidy)),
   );
@@ -129,7 +148,7 @@ export function generate(shape: Shape): Pick<Model, "nodes" | "strands"> {
 }
 
 /** The length of each strand, and whether it joins back up */
-export function measure(shape: Shape): { length: number; closed: boolean }[] {
+export function measure(shape: WiredShape): { length: number; closed: boolean }[] {
   return wiresOf(shape).map((w) => ({ length: wireLength(w), closed: w.closed }));
 }
 
@@ -142,6 +161,10 @@ export function scaleShape<S extends Shape>(shape: S, factor: number): S {
       return { ...shape, points: scalePoints(shape.points) };
     case "drops":
       return { ...shape, points: scalePoints(shape.points), gap: shape.gap * factor };
+    case "drawing": {
+      const [x, y, z] = shape.gaps;
+      return { ...shape, gaps: [x * factor, y * factor, z * factor] };
+    }
     case "arc":
     case "grid":
       return { ...shape, width: shape.width * factor, height: shape.height * factor };
@@ -229,5 +252,10 @@ export const PRESETS: { name: string; shape: Shape }[] = [
       fromBottom: false,
       alternate: false,
     },
+  },
+  {
+    name: "Drawing",
+    // Somewhere to start from
+    shape: { type: "drawing", gaps: [0.03, 0.03, 0.05], lights: [{ id: 0, at: [0, 0, 0] }] },
   },
 ];

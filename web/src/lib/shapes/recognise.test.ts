@@ -1,6 +1,8 @@
 import type { Model } from "#lib/client/index.js";
+import type { Drawing } from "#lib/shapes/drawing.js";
 import type { Shape } from "#lib/shapes/shape.js";
 
+import { Euler, Vector3 } from "three";
 import { expect, test, vi } from "vitest";
 
 import { distancesBetween } from "#lib/layout.js";
@@ -29,7 +31,11 @@ const matrix = preset("Matrix", "grid");
 const icicles = preset("Icicles", "drops");
 
 test.each<[string, Shape]>([
-  ...PRESETS.map((p): [string, Shape] => [p.name, p.shape]),
+  // One light could be anything
+  ...PRESETS.filter((p) => p.shape.type !== "drawing").map((p): [string, Shape] => [
+    p.name,
+    p.shape,
+  ]),
   ["backwards arch", { ...preset("Arch", "arc"), reverse: true }],
   ["shallow arch", { ...preset("Arch", "arc"), angle: 100, height: 0.3 }],
   ["anticlockwise circle", { ...preset("Circle", "arc"), reverse: true }],
@@ -84,6 +90,44 @@ test.each<[string, Shape]>([
         expect(found?.shape, `${type} ${key}`).toHaveProperty(key, value);
     }
   }
+});
+
+/** An animal with two sides, and a nose in between */
+const animal: Drawing = {
+  type: "drawing",
+  gaps: [0.03, 0.025, 0.05],
+  lights: [
+    ...["#...#", "#...#", "####.", "..#..", "..##."],
+    ...["#...#", "#...#", "####.", "..#..", "..##."],
+  ]
+    .flatMap((line, i) =>
+      [...line].flatMap((c, x) => (c === "#" ? [[x - 2, i % 5, i < 5 ? -1 : 1]] : [])),
+    )
+    .concat([[2, 3, 0]])
+    .map(([x, y, z], id) => ({ id, at: [x, y, z] })),
+};
+
+test.each<[string, number[]]>([
+  ["straight on", [0, 0, 0]],
+  ["turned", [0.1, -0.5, 0.05]],
+])("recognises a drawing that's %s", (_, [x, y, z]) => {
+  const drawn = generate(animal).nodes.map((n) =>
+    new Vector3(...n).applyEuler(new Euler(x, y, z)).toArray(),
+  );
+  const original = { ...model(animal), nodes: drawn };
+  const found = recognise(original)!;
+  expect(found.shape).toEqual(animal);
+  const rebuilt = { ...original, ...generate(found.shape), placement: found.placement };
+  expect(Math.max(...distancesBetween(original, rebuilt))).toBeLessThan(0.001);
+});
+
+test("draws something flat on one layer, whichever way it faces", () => {
+  const lights = animal.lights.filter((l) => l.at[2] === -1);
+  const nodes = generate({ ...animal, lights }).nodes.map(([x, y]) => [0, y, x]);
+  const found = recognise({ ...model(animal), nodes, strands: [nodes.length] });
+  expect(found?.shape).toMatchObject({ type: "drawing" });
+  const layers = (found!.shape as Drawing).lights.map((l) => l.at[2]);
+  expect(new Set(layers).size).toBe(1);
 });
 
 test("turns down things that aren't a shape", () => {

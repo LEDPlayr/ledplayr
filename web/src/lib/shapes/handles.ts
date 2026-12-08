@@ -82,12 +82,16 @@ export function handlesOf(shape: Shape, angle: number): Handle[] {
       return sizeHandles(shape, shape.height / 2);
     case "round":
       return outlineHandles(shape, angle);
+    case "drawing":
+      return [];
   }
 }
 
 /** A line showing what the handles are changing */
 export function guideOf(shape: Shape, angle: number): Vector3[] {
   switch (shape.type) {
+    case "drawing":
+      return [];
     case "path":
       return pathWire(shape).points;
     case "drops":

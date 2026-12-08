@@ -8,7 +8,7 @@ LEDPlayr is a lightweight sequencer, player and scheduler for LED light shows
 * A built-in sequence editor
 	* 1D, 2D and 3D effects, including effects that react to audio
 	* Works on whole models, parts of models and groups of models
-* Creating models from shapes and arranging them in 3D
+* Creating models from shapes, or drawing them on squared paper in layers, and arranging them in 3D
 * Moving an existing show over from xLights
 	* See [Moving from xLights](#moving-from-xlights)
 * Playing audio alongside sequences
@@ -22,7 +22,6 @@ LEDPlayr is a lightweight sequencer, player and scheduler for LED light shows
     * A combination of static and moving patterns can be used to test models
 
 ## What isn't supported?
-* Creating models that don't match a shape, one light at a time
 * Uploading directly from xLights. LEDPlayr used to appear as an FPP instance, but no longer does
 * Playing video
 
@@ -34,7 +33,7 @@ Most of what I need is included. Below is a list of what I may include if I find
 
 * Docker images
 * Webcam streaming to the UI to make testing LED placement easier
-* Drawing custom models in 3D
+* Tracing lights along a 3D model of the house
 	* See [the plan](docs/Layout.md)
 * Importing straight from xLights
 

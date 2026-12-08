@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Grid } from "#lib/shapes/grid.js";
-  import type { Shape } from "#lib/shapes/shape.js";
+  import type { Shape, WiredShape } from "#lib/shapes/shape.js";
 
   import { MathUtils } from "three";
 
@@ -10,7 +10,7 @@
 
   /** Shows how far apart the lights are, and works out how many to have */
   interface Props {
-    shape: Exclude<Shape, Grid>;
+    shape: Exclude<WiredShape, Grid>;
     maxLights: number;
     onChange: (shape: Shape) => void;
   }
