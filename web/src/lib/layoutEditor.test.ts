@@ -5,7 +5,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 
 import { saveLayout } from "#lib/client/index.js";
 import { LayoutEditor } from "#lib/layoutEditor.svelte.js";
-import { PRESETS } from "#lib/shapes/shape.js";
+import { ROUND_PRESETS } from "#lib/shapes/round.js";
 
 vi.mock("#lib/client/index.js", () => ({ saveLayout: vi.fn() }));
 vi.mock("#lib/utils.js", () => {
@@ -193,7 +193,7 @@ test("wiring moves a model rather than copying it", () => {
   expect(e.current.controllers.map((c) => c.wiring.length)).toEqual([2, 0]);
 });
 
-const spiral = PRESETS[0].shape;
+const spiral = ROUND_PRESETS[0].shape;
 const rings = (...counts: number[]): Round => ({
   ...spiral,
   winding: { type: "rings", counts },

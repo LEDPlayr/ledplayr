@@ -7,7 +7,8 @@
 
   import Panel from "#lib/components/Panel.svelte";
   import SubmodelPicker from "#lib/components/SubmodelPicker.svelte";
-  import { loadLayout, submodelNodes, updateLayout } from "#lib/layout.js";
+  import { loadLayout, strandsWith, submodelNodes, updateLayout } from "#lib/layout.js";
+  import { shapeOf, strandName } from "#lib/shapes/shape.js";
   import { newId, notify } from "#lib/utils.js";
 
   let layout: Layout | undefined = $state.raw();
@@ -25,6 +26,14 @@
   let editingNodes: Set<number> = $state(new Set());
   let newSubmodelName = $state("");
 
+  // Choosing whole strands means the submodel still covers them if the number of
+  // lights in each one changes
+  let byStrand = $state(false);
+  const strand = $derived(strandName(selectedModel && shapeOf(selectedModel)));
+  const editingStrands = $derived(
+    selectedModel && byStrand ? new Set(strandsWith(selectedModel, editingNodes)) : undefined,
+  );
+
   const otherSubmodelNodes = $derived(
     new Set(
       selectedModel?.submodels
@@ -41,16 +50,50 @@
     layout = await loadLayout();
   });
 
+  function nodesOf(strands: Iterable<number>): number[] {
+    if (!selectedModel) return [];
+    return submodelNodes(selectedModel, { id: "", name: "", strands: [...strands] });
+  }
+
+  /** Extend a change made in the picker to whole strands */
+  function setNodes(next: Set<number>) {
+    if (!selectedModel || !editingStrands) {
+      editingNodes = next;
+      return;
+    }
+    const added = [...next].filter((n) => !editingNodes.has(n));
+    const removed = [...editingNodes].filter((n) => !next.has(n));
+    const strands = editingStrands
+      .union(new Set(strandsWith(selectedModel, added)))
+      .difference(new Set(strandsWith(selectedModel, removed)));
+    editingNodes = new Set(nodesOf(strands));
+  }
+
+  function toggleStrand(index: number) {
+    if (!editingStrands) return;
+    const strands = editingStrands.symmetricDifference(new Set([index]));
+    editingNodes = new Set(nodesOf(strands));
+  }
+
+  function setByStrand(value: boolean) {
+    byStrand = value;
+    if (value && selectedModel) {
+      editingNodes = new Set(nodesOf(strandsWith(selectedModel, editingNodes)));
+    }
+  }
+
   function startNew() {
     if (!newSubmodelName.trim()) return;
     editing = { id: newId(), name: newSubmodelName.trim() };
     editingNodes = new Set();
+    byStrand = (selectedModel?.strands.length ?? 0) > 1;
     newSubmodelName = "";
   }
 
   function edit(submodel: Submodel) {
     if (!selectedModel) return;
     editing = { id: submodel.id, name: submodel.name };
+    byStrand = "strands" in submodel;
     editingNodes = new Set(submodelNodes(selectedModel, submodel));
   }
 
@@ -62,7 +105,9 @@
   async function save() {
     if (!layout || !editing) return;
 
-    const submodel = { ...editing, nodes: [...editingNodes].sort((a, b) => a - b) };
+    const submodel: Submodel = editingStrands
+      ? { ...editing, strands: [...editingStrands].sort((a, b) => a - b) }
+      : { ...editing, nodes: [...editingNodes].sort((a, b) => a - b) };
     const saved = await updateLayout(layout, (draft) => {
       const submodels = draft.models.find((m) => m.id === selectedModelId)?.submodels;
       const existing = submodels?.findIndex((s) => s.id === submodel.id) ?? -1;
@@ -163,9 +208,45 @@
                   Select
                 </button>
               </div>
+              {#if selectedModel.strands.length > 1}
+                <div class="join">
+                  <button
+                    class="btn btn-sm join-item"
+                    class:btn-active={byStrand}
+                    aria-pressed={byStrand}
+                    onclick={() => setByStrand(true)}>
+                    Whole {strand}s
+                  </button>
+                  <button
+                    class="btn btn-sm join-item"
+                    class:btn-active={!byStrand}
+                    aria-pressed={!byStrand}
+                    onclick={() => setByStrand(false)}>
+                    Single lights
+                  </button>
+                </div>
+              {/if}
+              {#if editingStrands}
+                <div class="flex max-h-40 flex-wrap gap-1 overflow-y-auto">
+                  {#each selectedModel.strands as _, i (i)}
+                    <button
+                      class="btn btn-square btn-xs"
+                      class:btn-primary={editingStrands.has(i)}
+                      aria-pressed={editingStrands.has(i)}
+                      aria-label={`${strand} ${i + 1}`}
+                      onclick={() => toggleStrand(i)}>
+                      {i + 1}
+                    </button>
+                  {/each}
+                </div>
+              {/if}
               <p class="text-xs opacity-60">
-                Select mode: click a node to toggle it, or drag a rectangle to add every node
-                inside it.
+                {#if byStrand}
+                  Choose {strand}s by number, or in Select mode, click one or drag a rectangle
+                  over several. They stay chosen if you change how many lights they have.
+                {:else}
+                  In Select mode, click a light to choose it, or drag a rectangle over several.
+                {/if}
               </p>
               <button class="btn btn-ghost btn-sm" onclick={() => (editingNodes = new Set())}>
                 Clear Selection
@@ -195,7 +276,7 @@
           <Canvas>
             <SubmodelPicker
               nodes={modelNodes}
-              bind:selected={editingNodes}
+              bind:selected={() => editingNodes, setNodes}
               {otherSubmodelNodes}
               mode={pickerMode}
               bind:dragRect />

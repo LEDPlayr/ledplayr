@@ -54,7 +54,7 @@
     const box = new Box3().setFromPoints(target.map((n) => new Vector3(n.x, n.y, n.z)));
     const sphere = box.getBoundingSphere(new Sphere());
     const fov = MathUtils.degToRad(Math.min(cam.fov, cam.fov * cam.aspect));
-    const distance = Math.max(0.5, (sphere.radius / Math.sin(fov / 2)) * 0.85);
+    const distance = Math.max(0.5, (sphere.radius / Math.sin(fov / 2)) * 1.05);
     const direction = new Vector3(0, 0.25, 1).normalize();
 
     cam.zoom = 1;

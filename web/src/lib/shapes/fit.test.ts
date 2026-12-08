@@ -5,11 +5,12 @@ import { expect, test, vi } from "vitest";
 
 import { distancesBetween } from "#lib/layout.js";
 import { fitRound } from "#lib/shapes/fit.js";
-import { generate, PRESETS } from "#lib/shapes/shape.js";
+import { ROUND_PRESETS } from "#lib/shapes/round.js";
+import { generate } from "#lib/shapes/shape.js";
 
 vi.mock("#lib/utils.js", () => ({}));
 
-const [cone, cylinder, dome] = PRESETS.map((p) => p.shape);
+const [cone, cylinder, dome] = ROUND_PRESETS.map((p) => p.shape);
 const counts = [12, 12, 12, 12, 12, 12];
 
 function model(shape: Round, rotation: [number, number, number] = [0, 0, 0]): Model {

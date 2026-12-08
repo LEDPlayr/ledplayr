@@ -1,22 +1,12 @@
 import type { Controller, Model, Submodel } from "#lib/client/index.js";
 import type { Shape } from "#lib/shapes/shape.js";
 
-import { generate, shapeOf } from "#lib/shapes/shape.js";
+import { dataOrder, generate, shapeOf } from "#lib/shapes/shape.js";
 
 interface Reshaped {
   model: Model;
   /** Submodels that won't cover the same lights as before */
   affected: Submodel[];
-}
-
-/** Whether light 5, or strand 2, is still in the same part of the model */
-function sameOrder(a: Shape, b: Shape): boolean {
-  return (
-    a.winding.type === b.winding.type &&
-    a.fromTop === b.fromTop &&
-    a.clockwise === b.clockwise &&
-    a.alternate === b.alternate
-  );
 }
 
 /** The first light in each strand */
@@ -32,13 +22,15 @@ function strandStarts(strands: number[]): number[] {
  */
 export function reshapeModel(model: Model, shape: Shape): Reshaped {
   const { nodes, strands } = generate(shape);
-  const before = shapeOf(model);
-  const ordered = !before || sameOrder(before, shape);
+  const oldShape = shapeOf(model);
+  const before = oldShape && dataOrder(oldShape);
+  const after = dataOrder(shape);
+  // Lights stay in the same strand, unless the strands are something else now
+  const byStrand = before?.strands === after.strands;
+  const ordered = !before || (byStrand && before.order === after.order);
   const sameStrands =
     strands.length === model.strands.length && strands.every((s, i) => s === model.strands[i]);
 
-  // Lights stay in the same strand, unless the strands now mean something else
-  const byStrand = before?.winding.type === shape.winding.type;
   const oldStarts = strandStarts(model.strands);
   const newStarts = strandStarts(strands);
 

@@ -93,11 +93,11 @@ paths.
 
 | Shape | Settings | Example |
 |---|---|---|
-| **Path** | Points, open or closed | Door frame, roofline |
+| **Path** | Points, open or closed, straight or curved | Door frame, roofline |
 | **Arc** | Width, height, angle | Arch, hoop |
 | **Round** | Outline, sweep, depth, winding | Tree, wrapped pipe, shrub |
-| **Grid** | Columns, rows, panels | Matrix |
-| **Drops** | A path, drop spacing, drop lengths, lights in each drop | Icicles |
+| **Grid** | Columns, rows, panels, size | Matrix |
+| **Drops** | A path, lights in each drop, distance between lights | Icicles |
 
 **Round** is any outline turned around a vertical axis:
 
@@ -137,6 +137,16 @@ Measured from the local instance, these are the test cases for Round:
 | Drain Pipe | Cylinder, tilted using its placement | Full | Spiral, 20 turns, 200 lights |
 | Shrub | Smooth: widest near the base, almost closed at the top. Oval, about 1.3 times as deep as it is wide | About 198° | 7 strands of 20 |
 | Small Tree | Cone | Full | Spiral, 15 lights |
+
+**Arc** sizes are of the part that's drawn, so they match what you'd measure.
+
+**Grid** finishes each panel before the next. Every other row of panels can run the opposite
+way with its panels upside down, which is how they're usually chained. Panels that each start
+in a different corner aren't supported. The local Matrix is like that: its fourth panel breaks
+the pattern of the other three.
+
+**Drops** are evenly spaced along their path, with one at each end. A drop's length comes from
+its lights, as real icicles have the same gap between lights whatever their length.
 
 ### There are no show-wide channel numbers
 
@@ -296,9 +306,7 @@ converted. No new editing features.
 
 **Depends on:** Milestone 2.
 
-**Status:** In progress. Round is done, including rebuilding imported models, spacing and
-submodel warnings. Still to do: Path, Arc, Grid and Drops, and choosing strands on the
-Submodels page.
+**Status:** Done.
 
 ### Tasks
 1. Add a generator for each of the five shapes, as pure functions from settings to nodes

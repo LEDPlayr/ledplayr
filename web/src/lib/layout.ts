@@ -82,6 +82,16 @@ export function submodelNodes(model: Model, submodel: Submodel): number[] {
   });
 }
 
+/** The strands that have at least one of some lights in them */
+export function strandsWith(model: Model, nodes: Iterable<number>): number[] {
+  const wanted = new Set(nodes);
+  return model.strands
+    .map((_, strand) => strand)
+    .filter((strand) =>
+      submodelNodes(model, { id: "", name: "", strands: [strand] }).some((n) => wanted.has(n)),
+    );
+}
+
 export interface ResolvedMember {
   model: IndexedModel;
   nodes: DisplayNode[];

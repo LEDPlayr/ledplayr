@@ -21,14 +21,14 @@
   import { listMeshes } from "#lib/client/index.js";
   import DeleteModel from "#lib/components/layout/DeleteModel.svelte";
   import LayoutView from "#lib/components/layout/LayoutView.svelte";
-  import RoundSettings from "#lib/components/layout/RoundSettings.svelte";
+  import ShapeSettings from "#lib/components/layout/ShapeSettings.svelte";
   import Panel from "#lib/components/Panel.svelte";
   import { distancesBetween, loadLayout } from "#lib/layout.js";
   import { LayoutEditor } from "#lib/layoutEditor.svelte.js";
   import { outOfDateSequences } from "#lib/rebake.js";
-  import { fitRound } from "#lib/shapes/fit.js";
+  import { recognise } from "#lib/shapes/recognise.js";
   import { isWiredInParts } from "#lib/shapes/reshape.js";
-  import { PRESETS, shapeOf } from "#lib/shapes/shape.js";
+  import { generate, PRESETS, shapeOf } from "#lib/shapes/shape.js";
   import { notify } from "#lib/utils.js";
   import { beforeNavigate } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -132,10 +132,11 @@
 
   function add(preset: (typeof PRESETS)[number]) {
     if (!editor) return;
-    const { outline } = preset.shape;
-    const height = Math.max(...outline.map((p) => p.height));
-    const radius = Math.max(...outline.map((p) => p.radius));
-    const [x, y, z] = view?.emptySpot(radius * 1.5) ?? [0, 0, 0];
+    const { nodes } = generate(preset.shape);
+    const height = Math.max(...nodes.map((n) => n[1]));
+    const depth = Math.max(...nodes.map((n) => n[2]));
+    // Flat shapes still need a little room in front of a wall
+    const [x, y, z] = view?.emptySpot(Math.max(0.1, depth * 1.5)) ?? [0, 0, 0];
     selectedId = editor.add(preset.name, preset.shape, [x, y - height / 2, z]);
     chosenMode = "shape";
   }
@@ -164,16 +165,16 @@
     rebuilding = true;
     // It can take a second or two, so let the button change first
     await new Promise((done) => setTimeout(done, 50));
-    const fit = fitRound(model);
+    const found = recognise(model);
     rebuilding = false;
     // Something else could have been chosen in the meantime
     if (editor.model(selectedId) !== model) return;
-    if (!fit) {
-      notify(`${model.name} doesn't look like a cone, cylinder or other round shape`, "error");
+    if (!found) {
+      notify(`${model.name} doesn't look like any of the shapes`, "error");
       return;
     }
     rebuilt = { before: editor.current, model };
-    editor.rebuild(model.id, fit.shape, fit.placement);
+    editor.rebuild(model.id, found.shape, found.placement);
     chosenMode = "shape";
     view?.focus(model.id);
   }
@@ -353,7 +354,7 @@
               The first light on each model has a white square behind it. Data runs from blue to
               yellow, and white lines show where it goes on to the next model.
             {:else if mode === "shape"}
-              Drag the blue handles to change the outline. Dragging anywhere else looks around.
+              Drag the blue handles to change the shape. Dragging anywhere else looks around.
             {:else}
               Click a model to select it. Drag to look around, right-click and drag to move
               sideways, and scroll to zoom.
@@ -417,7 +418,7 @@
                     disabled={rebuilding}
                     onclick={rebuild}>
                     <PhShapes />
-                    {rebuilding ? "Working it out..." : "Rebuild as a round shape"}
+                    {rebuilding ? "Working it out..." : "Rebuild as a shape"}
                   </button>
                 {/if}
 
@@ -500,7 +501,7 @@
               </div>
             {/if}
             {#key selectedId}
-              <RoundSettings {shape} onChange={reshape} />
+              <ShapeSettings {shape} onChange={reshape} />
             {/key}
           </Panel>
         {/if}

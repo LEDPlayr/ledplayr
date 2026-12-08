@@ -197,3 +197,70 @@ export function addOutlinePoint({ outline }: Round): OutlinePoint[] {
   const middle = { height: (a.height + b.height) / 2, radius: (a.radius + b.radius) / 2 };
   return outline.toSpliced(longest + 1, 0, middle);
 }
+
+function round(settings: Partial<Round> & Pick<Round, "outline" | "winding">): Round {
+  return {
+    type: "round",
+    smooth: false,
+    // Begins at the back, so part of a circle faces the front
+    start: 180,
+    sweep: 360,
+    depth: 1,
+    fromTop: false,
+    clockwise: false,
+    alternate: false,
+    ...settings,
+  };
+}
+
+/** An outline that follows a circle, from an angle up to the top */
+function circle(radius: number, from: number, points: number): OutlinePoint[] {
+  const bottom = Math.sin(MathUtils.degToRad(from));
+  const tidy = (v: number) => Number(v.toFixed(4));
+  return Array.from({ length: points }, (_, i) => {
+    const a = MathUtils.degToRad(from + ((90 - from) * i) / (points - 1));
+    return {
+      height: tidy(radius * (Math.sin(a) - bottom)),
+      radius: tidy(radius * Math.cos(a)),
+    };
+  });
+}
+
+export const ROUND_PRESETS: { name: string; shape: Round }[] = [
+  {
+    name: "Cone",
+    shape: round({
+      outline: [
+        { height: 0, radius: 0.4 },
+        { height: 1.5, radius: 0.03 },
+      ],
+      winding: { type: "spiral", turns: 8, lights: 100 },
+    }),
+  },
+  {
+    name: "Cylinder",
+    shape: round({
+      outline: [
+        { height: 0, radius: 0.15 },
+        { height: 1.5, radius: 0.15 },
+      ],
+      winding: { type: "spiral", turns: 10, lights: 100 },
+    }),
+  },
+  {
+    name: "Dome",
+    shape: round({
+      outline: circle(0.5, 0, 4),
+      smooth: true,
+      winding: { type: "strands", counts: Array<number>(8).fill(12) },
+    }),
+  },
+  {
+    name: "Sphere",
+    shape: round({
+      outline: circle(0.3, -90, 7),
+      smooth: true,
+      winding: { type: "rings", counts: Array<number>(7).fill(15) },
+    }),
+  },
+];

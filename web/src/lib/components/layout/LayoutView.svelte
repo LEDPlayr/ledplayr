@@ -7,7 +7,7 @@
   import { TransformControls } from "@threlte/extras";
   import { BufferAttribute, BufferGeometry, Color, MathUtils } from "three";
 
-  import RoundHandles from "#lib/components/layout/RoundHandles.svelte";
+  import ShapeHandles from "#lib/components/layout/ShapeHandles.svelte";
   import ShowScene from "#lib/components/ShowScene.svelte";
   import { indexLayout, modelOfNode } from "#lib/layout.js";
   import { LightMarkerMaterial, LightMaterial } from "#lib/lightMaterial.js";
@@ -162,7 +162,7 @@
       {@const shape = model.id === selectedId && mode === "shape" && shapeOf(model)}
       {@const group = groups[model.id]}
       {#if shape && group}
-        <RoundHandles
+        <ShapeHandles
           {shape}
           {group}
           {snap}

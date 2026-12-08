@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Group } from "three";
-  import type { Round } from "#lib/shapes/round.js";
+  import type { Handle } from "#lib/shapes/handles.js";
+  import type { Shape } from "#lib/shapes/shape.js";
 
   import { T, useTask, useThrelte } from "@threlte/core";
   import {
@@ -14,18 +15,15 @@
   } from "three";
 
   import { LightMarkerMaterial } from "#lib/lightMaterial.js";
-  import { roundWires, surfacePoint } from "#lib/shapes/round.js";
+  import { guideOf, handlesOf } from "#lib/shapes/handles.js";
 
-  /**
-   * Handles for dragging a round shape's outline. They go inside the model's
-   * group, and stay on its right-hand edge as the camera moves around it.
-   */
+  /** Handles for dragging a shape's settings. They go inside the model's group. */
   interface Props {
-    shape: Round;
+    shape: Shape;
     group: Group;
     snap: boolean;
     /** `amend` is set when this carries on from the last change */
-    onChange: (shape: Round, amend: boolean) => void;
+    onChange: (shape: Shape, amend: boolean) => void;
   }
   const { shape, group, snap, onChange }: Props = $props();
 
@@ -33,20 +31,18 @@
 
   /** How close to a handle the pointer has to be, in pixels */
   const GRAB_DISTANCE = 16;
-  /** Too close to edge-on for dragging up and down to make sense */
-  const EDGE_ON = 0.2;
+  /** Closer to edge-on than this, dragging would go too far to control */
+  const EDGE_ON = 0.35;
 
-  /** Which side of the shape the handles are on, in degrees */
+  /** Which side of the model is on the right, in degrees */
   let angle = $state(90);
   let hovered: number | undefined = $state();
-  let drag: { index: number; changed: boolean; height: number; radius: number } | undefined;
+  let drag:
+    | { index: number; changed: boolean; plane: Plane; offset: Vector3; last: Vector3 }
+    | undefined;
 
-  const handles = $derived(shape.outline.map((p) => surfacePoint(p, shape.depth, angle)));
-  const edge = $derived.by(() => {
-    const winding = { type: "strands" as const, counts: [1] };
-    const [wire] = roundWires({ ...shape, winding, start: angle, sweep: 360 });
-    return new BufferGeometry().setFromPoints(wire.points);
-  });
+  const handles = $derived(handlesOf(shape, angle));
+  const guide = $derived(new BufferGeometry().setFromPoints(guideOf(shape, angle)));
 
   useTask(
     () => {
@@ -68,8 +64,8 @@
     const rect = dom.getBoundingClientRect();
     let nearest: number | undefined;
     let nearestDistance = GRAB_DISTANCE;
-    handles.forEach((handle, i) => {
-      const p = group.localToWorld(handle.clone()).project(camera.current);
+    handles.forEach(({ position }, i) => {
+      const p = group.localToWorld(position.clone()).project(camera.current);
       if (p.z < -1 || p.z > 1) return;
       const x = rect.left + ((p.x + 1) / 2) * rect.width;
       const y = rect.top + ((1 - p.y) / 2) * rect.height;
@@ -82,8 +78,8 @@
     return nearest;
   }
 
-  /** The height and radius under the pointer */
-  function positionAt(e: PointerEvent, index: number) {
+  /** Everything the pointer is over, relative to the model */
+  function rayAt(e: PointerEvent) {
     const rect = dom.getBoundingClientRect();
     const pointer = new Vector2(
       ((e.clientX - rect.left) / rect.width) * 2 - 1,
@@ -91,37 +87,33 @@
     );
     const raycaster = new Raycaster();
     raycaster.setFromCamera(pointer, camera.current);
-    const ray = raycaster.ray.applyMatrix4(group.matrixWorld.clone().invert());
+    return raycaster.ray.applyMatrix4(group.matrixWorld.clone().invert());
+  }
 
-    const outwards = surfacePoint({ height: 0, radius: 1 }, shape.depth, angle);
-    const up = new Vector3(0, 1, 0);
-    const normal = outwards.clone().cross(up).normalize();
-    const { height } = shape.outline[index];
-    // From above, the pointer can only say how wide it is
-    const flat = Math.abs(ray.direction.dot(normal)) < EDGE_ON;
-    const plane = flat ? new Plane(up, -height) : new Plane(normal, 0);
-
-    const p = ray.intersectPlane(plane, new Vector3());
-    if (!p) return undefined;
-    return { height: flat ? height : p.y, radius: p.dot(outwards) / outwards.lengthSq() };
+  /** The surface to slide a handle along, given which way the user is looking */
+  function planeFor({ position, normals }: Handle, direction: Vector3): Plane {
+    const facing = (normal: Vector3) => Math.abs(direction.dot(normal));
+    const normal =
+      normals.find((n) => facing(n) > EDGE_ON) ??
+      normals.reduce((a, b) => (facing(b) > facing(a) ? b : a));
+    return new Plane().setFromNormalAndCoplanarPoint(normal, position);
   }
 
   // These run before anything else sees the pointer, so dragging a handle doesn't
   // also move the camera
   function down(e: PointerEvent) {
     const index = e.button === 0 && e.isPrimary ? handleAt(e) : undefined;
-    const position = index !== undefined && positionAt(e, index);
-    if (index === undefined || !position) return;
+    if (index === undefined) return;
+    const handle = handles[index];
+    const ray = rayAt(e);
+    const plane = planeFor(handle, ray.direction);
+    const grabbed = ray.intersectPlane(plane, new Vector3());
+    if (!grabbed) return;
     e.stopPropagation();
 
     // Don't jump if it wasn't grabbed exactly in the middle
-    const point = shape.outline[index];
-    drag = {
-      index,
-      changed: false,
-      height: point.height - position.height,
-      radius: point.radius - position.radius,
-    };
+    const offset = handle.position.clone().sub(grabbed);
+    drag = { index, changed: false, plane, offset, last: handle.position };
   }
 
   function move(e: PointerEvent) {
@@ -133,20 +125,17 @@
     if (!e.isPrimary) return;
     e.stopPropagation();
 
-    const { index } = drag;
-    const position = positionAt(e, index);
-    if (!position) return;
-    // Snapping goes by width, so a step is half as much for a radius
+    const to = rayAt(e).intersectPlane(drag.plane, new Vector3())?.add(drag.offset);
+    if (!to) return;
     const step = snap ? 0.05 : 0.002;
-    const round = (v: number, to: number) => Number((Math.round(v / to) * to).toFixed(4));
-    const point = {
-      height: round(position.height + drag.height, step),
-      radius: Math.max(0, round(position.radius + drag.radius, step / 2)),
-    };
-    const old = shape.outline[index];
-    if (point.height === old.height && point.radius === old.radius) return;
-    onChange({ ...shape, outline: shape.outline.with(index, point) }, drag.changed);
+    const next = handles[drag.index].move(to, (v) =>
+      Number((Math.round(v / step) * step).toFixed(4)),
+    );
+    const position = handlesOf(next, angle)[drag.index].position;
+    if (position.distanceTo(drag.last) < 1e-6) return;
+    onChange(next, drag.changed);
     drag.changed = true;
+    drag.last = position;
   }
 
   function up() {
@@ -165,12 +154,12 @@
   onpointercancelcapture={up} />
 
 <T.Line renderOrder={3}>
-  <T is={edge} />
+  <T is={guide} />
   <T.LineBasicMaterial color="#ffffff" depthTest={false} transparent opacity={0.6} />
 </T.Line>
 
 {#each handles as handle, i (i)}
-  <T.Points position={handle.toArray()} renderOrder={4}>
+  <T.Points position={handle.position.toArray()} renderOrder={4}>
     <T.BufferGeometry
       oncreate={(g) => {
         g.setFromPoints([new Vector3()]);

@@ -1,20 +1,25 @@
+import type { Grid } from "#lib/shapes/grid.js";
+import type { Drops, Path } from "#lib/shapes/path.js";
 import type { Round } from "#lib/shapes/round.js";
+import type { Shape } from "#lib/shapes/shape.js";
 
 import { Vector3 } from "three";
 import { describe, expect, test } from "vitest";
 
+import { addPoint, dropSpacing } from "#lib/shapes/path.js";
 import {
   addOutlinePoint,
   changeSweep,
   changeWinding,
+  ROUND_PRESETS,
   roundWires,
   setRoundCounts,
 } from "#lib/shapes/round.js";
-import { generate, measure, PRESETS, scaleShape } from "#lib/shapes/shape.js";
+import { dataOrder, generate, measure, PRESETS, scaleShape } from "#lib/shapes/shape.js";
 import { countForSpacing, placeLights, shareOut, spacing } from "#lib/shapes/wire.js";
 
-const cone = PRESETS[0].shape;
-const sphere = PRESETS[3].shape;
+const cone = ROUND_PRESETS[0].shape;
+const sphere = ROUND_PRESETS[3].shape;
 const total = (counts: number[]) => counts.reduce((a, b) => a + b, 0);
 const radius = ([x, , z]: number[]) => Math.hypot(x, z);
 
@@ -78,15 +83,6 @@ describe("wires", () => {
 });
 
 describe("round", () => {
-  test("every preset makes the lights it says it does", () => {
-    for (const { shape } of PRESETS) {
-      const { nodes, strands } = generate(shape);
-      expect(nodes).toHaveLength(total(strands));
-      expect(nodes.flat().every(Number.isFinite)).toBe(true);
-      expect(Math.min(...nodes.map((n) => n[1]))).toBeGreaterThanOrEqual(0);
-    }
-  });
-
   test("lights on a cone spiral are the same distance apart along the wire", () => {
     const [bottom, top] = cone.outline;
     const turns = 8;
@@ -252,4 +248,194 @@ describe("round", () => {
     const doubled = generate(cone).nodes.map((n) => n.map((v) => v * 2));
     expectClose(generate(scaleShape(cone, 2)).nodes, doubled);
   });
+});
+
+function preset<T extends Shape["type"]>(name: string, type: T) {
+  const shape = PRESETS.find((p) => p.name === name)?.shape;
+  if (shape?.type !== type) throw new Error(`No ${type} called ${name}`);
+  return shape as Extract<Shape, { type: T }>;
+}
+
+test("every preset makes the lights it says it does, and can be scaled", () => {
+  for (const { shape } of PRESETS) {
+    const { nodes, strands } = generate(shape);
+    expect(nodes).toHaveLength(total(strands));
+    expect(nodes.flat().every(Number.isFinite)).toBe(true);
+    expect(Math.min(...nodes.map((n) => n[1]))).toBeGreaterThanOrEqual(0);
+    const doubled = nodes.map((n) => n.map((v) => v * 2));
+    expectClose(generate(scaleShape(shape, 2)).nodes, doubled);
+  }
+});
+
+describe("path", () => {
+  const line = preset("Line", "path");
+  const frame = preset("Frame", "path");
+
+  test("lights go round corners at the same spacing", () => {
+    const { nodes } = generate({ ...frame, lights: 6 });
+    expectClose(nodes, [
+      [-0.5, 0, 0],
+      [-0.5, 1, 0],
+      [-0.5, 2, 0],
+      [0.5, 2, 0],
+      [0.5, 1, 0],
+      [0.5, 0, 0],
+    ]);
+    expectClose(generate({ ...frame, lights: 6, reverse: true }).nodes, nodes.reverse());
+  });
+
+  test("a closed one goes back to the start without overlapping", () => {
+    const { nodes } = generate({ ...frame, lights: 6, closed: true });
+    expect(nodes.at(-1)).toEqual([0.5, 0, 0]);
+    // Two points can't be joined up
+    expect(generate({ ...line, lights: 3, closed: true }).nodes.at(-1)).toEqual([1, 0, 0]);
+  });
+
+  test("a curved one goes through the same ends", () => {
+    for (const closed of [false, true]) {
+      const { nodes } = generate({ ...frame, smooth: true, closed });
+      expectClose([nodes[0]], [[-0.5, 0, 0]]);
+    }
+  });
+
+  test("a new point goes in the longest part", () => {
+    expect(addPoint(line.points, false)[1]).toEqual([0, 0, 0]);
+    const triangle: Path["points"] = [
+      [0, 0, 0],
+      [1, 0, 0],
+      [1, 1, 0],
+    ];
+    expect(addPoint(triangle, true)).toEqual([...triangle, [0.5, 0.5, 0]]);
+  });
+});
+
+describe("arc", () => {
+  test.each([60, 180, 270, 360])("%i° is the size it says", (angle) => {
+    const arch = { ...preset("Arch", "arc"), width: 2, height: 3, angle, lights: 721 };
+    const { nodes } = generate(arch);
+    const xs = nodes.map((n) => n[0]);
+    const ys = nodes.map((n) => n[1]);
+    expect(Math.min(...xs)).toBeCloseTo(-1, 2);
+    expect(Math.max(...xs)).toBeCloseTo(1, 2);
+    expect(Math.min(...ys)).toBeCloseTo(0, 2);
+    expect(Math.max(...ys)).toBeCloseTo(3, 2);
+  });
+
+  test("an arch starts on the left", () => {
+    const { nodes } = generate({ ...preset("Arch", "arc"), lights: 3 });
+    expectClose(nodes, [
+      [-0.75, 0, 0],
+      [0, 0.75, 0],
+      [0.75, 0, 0],
+    ]);
+  });
+
+  test("a circle's last light doesn't overlap the first", () => {
+    const { nodes } = generate({ ...preset("Circle", "arc"), lights: 4 });
+    expectClose(nodes, [
+      [0, 0, 0],
+      [-0.4, 0.4, 0],
+      [0, 0.8, 0],
+      [0.4, 0.4, 0],
+    ]);
+  });
+});
+
+describe("grid", () => {
+  /** The columns and rows its lights are in, counted from the bottom left */
+  function cells(settings: Partial<Grid>) {
+    const grid: Grid = { ...preset("Matrix", "grid"), fromTop: false, ...settings };
+    const across = grid.columns * grid.panelsAcross - 1;
+    const down = grid.rows * grid.panelsDown - 1;
+    const { nodes } = generate({ ...grid, width: across, height: down });
+    return nodes.map(([x, y]) => `${Math.round(x + across / 2)},${Math.round(y)}`).join(" ");
+  }
+  const small = { columns: 3, rows: 2 };
+
+  test("runs back and forth, or always the same way", () => {
+    expect(cells(small)).toBe("0,0 1,0 2,0 2,1 1,1 0,1");
+    expect(cells({ ...small, alternate: false })).toBe("0,0 1,0 2,0 0,1 1,1 2,1");
+  });
+
+  test("starts in any corner, in rows or columns", () => {
+    expect(cells({ ...small, fromTop: true })).toBe("0,1 1,1 2,1 2,0 1,0 0,0");
+    expect(cells({ ...small, fromRight: true })).toBe("2,0 1,0 0,0 0,1 1,1 2,1");
+    expect(cells({ ...small, vertical: true })).toBe("0,0 0,1 1,1 1,0 2,0 2,1");
+  });
+
+  test("finishes each panel before the next", () => {
+    const panels = { columns: 2, rows: 1, panelsAcross: 2, panelsDown: 2 };
+    expect(cells({ ...panels, alternate: false })).toBe("0,0 1,0 2,0 3,0 0,1 1,1 2,1 3,1");
+    expect(cells({ ...panels, alternate: false, alternatePanels: true })).toBe(
+      "0,0 1,0 2,0 3,0 3,1 2,1 1,1 0,1",
+    );
+  });
+
+  test("every other panel can be upside down", () => {
+    const panels = {
+      columns: 2,
+      rows: 2,
+      panelsDown: 2,
+      vertical: true,
+      alternatePanels: true,
+    };
+    expect(cells(panels)).toBe("0,0 0,1 1,1 1,0 1,3 1,2 0,2 0,3");
+  });
+
+  test("one row or column still works", () => {
+    expect(cells({ columns: 1, rows: 3 })).toBe("0,0 0,1 0,2");
+    expect(cells({ columns: 3, rows: 1, vertical: true })).toBe("0,0 1,0 2,0");
+  });
+});
+
+describe("drops", () => {
+  const icicles: Drops = { ...preset("Icicles", "drops"), counts: [1, 3, 2] };
+
+  test("hang down from evenly spaced places", () => {
+    expectClose(generate(icicles).nodes, [
+      [-1.5, 0.6, 0],
+      [0, 0.6, 0],
+      [0, 0.5, 0],
+      [0, 0.4, 0],
+      [1.5, 0.6, 0],
+      [1.5, 0.5, 0],
+    ]);
+    expect(dropSpacing(icicles)).toBe(1.5);
+    expect(dropSpacing({ ...icicles, counts: [4] })).toBeUndefined();
+  });
+
+  test("can run from the bottom, the other end, or back and forth", () => {
+    const ends = (settings: Partial<Drops>) => {
+      const { nodes } = generate({ ...icicles, counts: [2, 2], ...settings });
+      return nodes.map(([x, y]) => `${x < 0 ? "left" : "right"} ${y}`).join(", ");
+    };
+    expect(ends({ fromBottom: true })).toBe("left 0.5, left 0.6, right 0.5, right 0.6");
+    expect(ends({ reverse: true })).toBe("right 0.6, right 0.5, left 0.6, left 0.5");
+    expect(ends({ alternate: true })).toBe("left 0.6, left 0.5, right 0.5, right 0.6");
+  });
+
+  test("follow corners in the path", () => {
+    const points: Drops["points"] = [
+      [0, 0, 0],
+      [1, 1, 0],
+      [2, 0, 0],
+    ];
+    const { nodes } = generate({ ...icicles, points, counts: [1, 1, 1, 1, 1] });
+    expectClose(
+      [nodes[1], nodes[2], nodes[4]],
+      [
+        [0.5, 0.5, 0],
+        [1, 1, 0],
+        [2, 0, 0],
+      ],
+    );
+  });
+});
+
+test("adding to the first of several panels moves the rest along", () => {
+  const grid: Grid = { ...preset("Matrix", "grid"), panelsDown: 2 };
+  const order = (g: Grid) => dataOrder(g).order;
+  expect(order({ ...grid, rows: 8 })).not.toBe(order(grid));
+  expect(order({ ...grid, columns: 8 })).toBe(order(grid));
+  expect(order({ ...grid, panelsDown: 3 })).toBe(order(grid));
 });

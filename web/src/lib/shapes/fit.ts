@@ -4,8 +4,8 @@ import type { Round } from "#lib/shapes/round.js";
 import { Euler, MathUtils, Matrix4, Quaternion, Vector3 } from "three";
 
 import { align, minimise } from "#lib/shapes/align.js";
-import { addOutlinePoint, spiralByAngle } from "#lib/shapes/round.js";
-import { generate, PRESETS, scaleShape } from "#lib/shapes/shape.js";
+import { addOutlinePoint, ROUND_PRESETS, spiralByAngle } from "#lib/shapes/round.js";
+import { generate, scaleShape } from "#lib/shapes/shape.js";
 
 interface Fit {
   shape: Round;
@@ -27,8 +27,10 @@ const FULL_CIRCLE = 3;
 const MANY_TURNS = 10;
 /** A typical light can be this far out, as a fraction of the model's size */
 const RECOGNISABLE = 0.1;
-/** Anything that goes round less than this isn't really round, in degrees */
+/** Strands or rings that go round less than this aren't really round, in degrees */
 const MIN_SWEEP = 45;
+/** A spiral with fewer turns than this is just a bend */
+const MIN_TURNS = 0.9;
 
 const average = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length;
 const median = (values: number[]) =>
@@ -145,7 +147,7 @@ function guessSpiral(nodes: number[][]): Round[] {
   ];
   // It turns anticlockwise around the axis, so it's clockwise if it runs down it
   const winding = { type: "spiral" as const, turns, lights: nodes.length };
-  return [{ ...PRESETS[0].shape, outline, winding, clockwise: rise < 0 }];
+  return [{ ...ROUND_PRESETS[0].shape, outline, winding, clockwise: rise < 0 }];
 }
 
 /** The most likely arrangements of more than one strand, at about the right size */
@@ -158,7 +160,7 @@ function guessStrands(target: Target, counts: number[]): Round[] {
   };
 
   const guesses: Round[] = [];
-  for (const { shape: preset } of PRESETS) {
+  for (const { shape: preset } of ROUND_PRESETS) {
     for (const type of ["strands", "rings"] as const) {
       for (const sweep of [90, 180, 270, 345]) {
         for (const clockwise of [false, true]) {
@@ -178,8 +180,8 @@ function guessStrands(target: Target, counts: number[]): Round[] {
     .map((g) => g.shape);
 }
 
-function degreesRound({ winding, sweep }: Round): number {
-  return winding.type === "spiral" ? winding.turns * 360 : sweep;
+function goesRound({ winding, sweep }: Round): boolean {
+  return winding.type === "spiral" ? winding.turns >= MIN_TURNS : sweep >= MIN_SWEEP;
 }
 
 /** Recognise when the gap at the end is the same as all the others */
@@ -289,7 +291,7 @@ export function fitRound(model: Model): { shape: Round; placement: Placement } |
   if (!(scale > 0)) return undefined;
   const scaled = model.nodes.map((n) => n.map((v) => v / scale));
 
-  const spirals = model.strands.length === 1 ? guessSpiral(scaled) : [];
+  const spirals = model.strands.length === 1 ? guessSpiral(scaled).filter(goesRound) : [];
   const targets =
     model.strands.length === 1
       ? spirals.flatMap((guess) => spiralTargets(scaled, guess))
@@ -303,7 +305,7 @@ export function fitRound(model: Model): { shape: Round; placement: Placement } |
     })
     .sort((a, b) => a.typical - b.typical)
     .at(0);
-  if (!best || best.typical > RECOGNISABLE || degreesRound(best.shape) < MIN_SWEEP) {
+  if (!best || best.typical > RECOGNISABLE || !goesRound(best.shape)) {
     return undefined;
   }
 
