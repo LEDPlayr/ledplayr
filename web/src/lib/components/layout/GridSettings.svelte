@@ -4,7 +4,7 @@
   import Checkbox from "#lib/components/layout/Checkbox.svelte";
   import Choice from "#lib/components/layout/Choice.svelte";
   import NumberField from "#lib/components/layout/NumberField.svelte";
-  import { gridSize } from "#lib/shapes/grid.js";
+  import { cornerOf, CORNERS, fromCorner, gridSize, panelCorners } from "#lib/shapes/grid.js";
 
   interface Props {
     shape: Grid;
@@ -24,16 +24,10 @@
   const gap = (length: number, lights: number) =>
     lights > 1 ? (length / (lights - 1)) * 1000 : undefined;
 
-  type Corner = "bottom left" | "bottom right" | "top left" | "top right";
-  const corner = $derived(
-    `${shape.fromTop ? "top" : "bottom"} ${shape.fromRight ? "right" : "left"}` as Corner,
-  );
-  const corners: { value: Corner; name: string }[] = [
-    { value: "top left", name: "Top left" },
-    { value: "top right", name: "Top right" },
-    { value: "bottom left", name: "Bottom left" },
-    { value: "bottom right", name: "Bottom right" },
-  ];
+  const cornerOptions = CORNERS.map((value) => ({
+    value,
+    name: value[0].toUpperCase() + value.slice(1),
+  }));
 </script>
 
 <div class="flex flex-col gap-3">
@@ -84,6 +78,27 @@
         checked={shape.alternatePanels}
         onChange={(alternatePanels) => onChange({ ...shape, alternatePanels })} />
     {/if}
+    {#if panels > 1}
+      <Checkbox
+        label="Choose where each panel starts"
+        checked={shape.panelCorners !== undefined}
+        onChange={(choose) =>
+          onChange({ ...shape, panelCorners: choose ? panelCorners(shape) : undefined })} />
+      {#if shape.panelCorners}
+        {@const corners = panelCorners(shape)}
+        <div class="flex max-h-60 flex-col gap-2 overflow-y-auto">
+          {#each corners as corner, i (i)}
+            <Choice
+              label={`Panel ${i + 1}`}
+              value={corner}
+              options={cornerOptions}
+              onChange={(next) =>
+                onChange({ ...shape, panelCorners: corners.with(i, next) })} />
+          {/each}
+        </div>
+        <p class="opacity-60">Panels are numbered in the order the data reaches them.</p>
+      {/if}
+    {/if}
   </fieldset>
 
   <fieldset class="fieldset">
@@ -127,14 +142,9 @@
     <div class="flex flex-col gap-2">
       <Choice
         label="Starts at the"
-        value={corner}
-        options={corners}
-        onChange={(c) =>
-          onChange({
-            ...shape,
-            fromTop: c.startsWith("top"),
-            fromRight: c.endsWith("right"),
-          })} />
+        value={cornerOf(shape)}
+        options={cornerOptions}
+        onChange={(corner) => onChange({ ...shape, ...fromCorner(corner) })} />
       <Choice
         label="Runs in"
         value={shape.vertical}

@@ -8,6 +8,7 @@ import { Euler, Line3, Matrix4, Quaternion, Vector3 } from "three";
 
 import { align, minimise } from "#lib/shapes/align.js";
 import { fitRound } from "#lib/shapes/fit.js";
+import { CORNERS, patternCorners } from "#lib/shapes/grid.js";
 import { generate } from "#lib/shapes/shape.js";
 
 interface Recognised {
@@ -203,34 +204,65 @@ function recogniseGrid({ nodes }: Model, close: number): Grid | undefined {
   const extents = [extent(direction), extent(sideways.normalize())];
   const [height, width] = vertical ? extents : extents.reverse();
 
+  const layouts = divisors(strands)
+    .reverse()
+    .flatMap((perPanel) =>
+      divisors(strands / perPanel).flatMap((panelsAcross) =>
+        [false, true].map((alternatePanels): Grid => {
+          const [columns, rows] = vertical ? [perPanel, length] : [length, perPanel];
+          return {
+            type: "grid",
+            columns,
+            rows,
+            panelsAcross,
+            panelsDown: strands / perPanel / panelsAcross,
+            width,
+            height,
+            vertical,
+            fromTop: up < 0,
+            fromRight: right < 0,
+            alternate: secondRuns < 0,
+            alternatePanels,
+          };
+        }),
+      ),
+    )
+    .filter((grid) => !grid.alternatePanels || grid.panelsDown > 1);
+
   let best: { grid: Grid; error: number } | undefined;
-  for (const perPanel of divisors(strands).reverse()) {
-    for (const panelsAcross of divisors(strands / perPanel)) {
-      for (const alternatePanels of [false, true]) {
-        const panelsDown = strands / perPanel / panelsAcross;
-        if (alternatePanels && panelsDown === 1) continue;
-        const [columns, rows] = vertical ? [perPanel, length] : [length, perPanel];
-        const grid: Grid = {
-          type: "grid",
-          columns,
-          rows,
-          panelsAcross,
-          panelsDown,
-          width,
-          height,
-          vertical,
-          fromTop: up < 0,
-          fromRight: right < 0,
-          alternate: secondRuns < 0,
-          alternatePanels,
-        };
-        const error = errorBetween(generate(grid).nodes, nodes);
-        // Fewer panels come first, so more have to be clearly better
-        if (!best || error < best.error * 0.8) best = { grid, error };
-      }
-    }
+  for (const grid of layouts) {
+    const error = errorBetween(generate(grid).nodes, nodes);
+    // Fewer panels come first, so more have to be clearly better
+    if (!best || error < best.error * 0.8) best = { grid, error };
   }
-  return best && best.error < close ? best.grid : undefined;
+  if (best && best.error < close) return best.grid;
+
+  // Each panel may start in a corner of its own. One row can't say which that is.
+  return layouts
+    .filter((g) => g.panelsAcross * g.panelsDown > 1 && g.columns > 1 && g.rows > 1)
+    .map((grid) => findCorners(grid, nodes))
+    .find((grid) => errorBetween(generate(grid).nodes, nodes) < close);
+}
+
+/** Choose the best corner for each panel, going by where the first one is */
+function findCorners(grid: Grid, nodes: number[][]): Grid {
+  const size = grid.columns * grid.rows;
+  const matrix = align(generate(grid).nodes.slice(0, size), nodes.slice(0, size));
+  const options = CORNERS.map((corner) => {
+    const corners = patternCorners(grid).map(() => corner);
+    const placed = generate({ ...grid, panelCorners: corners }).nodes;
+    const errors = placed.map((p, i) =>
+      vector(p).applyMatrix4(matrix).distanceTo(vector(nodes[i])),
+    );
+    return { corner, errors };
+  });
+  const corners = patternCorners(grid).map((_, panel) => {
+    const errors = options.map((o) =>
+      average(o.errors.slice(panel * size, (panel + 1) * size)),
+    );
+    return options[errors.indexOf(Math.min(...errors))].corner;
+  });
+  return { ...grid, panelCorners: corners };
 }
 
 function recogniseArc({ nodes, strands }: Model, size: number, close: number): Arc | undefined {

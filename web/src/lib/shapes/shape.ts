@@ -6,7 +6,7 @@ import type { Round } from "#lib/shapes/round.js";
 import type { Wire } from "#lib/shapes/wire.js";
 
 import { arcWire } from "#lib/shapes/arc.js";
-import { gridCounts, gridWires } from "#lib/shapes/grid.js";
+import { gridCounts, gridWires, panelCorners, patternCorners } from "#lib/shapes/grid.js";
 import { dropWires, pathWire } from "#lib/shapes/path.js";
 import { ROUND_PRESETS, roundCounts, roundWires, setRoundCounts } from "#lib/shapes/round.js";
 import { placeLights, wireLength } from "#lib/shapes/wire.js";
@@ -80,7 +80,7 @@ export function strandName(shape: Shape | undefined): string {
  * is still in the same part of the shape.
  */
 export function dataOrder(shape: Shape): { strands: string; order: string } {
-  const join = (...flags: (boolean | number)[]) => flags.join();
+  const join = (...flags: (boolean | number | string)[]) => flags.join();
   switch (shape.type) {
     case "path":
     case "arc":
@@ -94,6 +94,8 @@ export function dataOrder(shape: Shape): { strands: string; order: string } {
       const { vertical, columns, rows, panelsAcross, panelsDown } = shape;
       // With more than one panel, adding to the first moves all the others along
       const perPanel = panelsAcross * panelsDown > 1 ? (vertical ? columns : rows) : 0;
+      const pattern = patternCorners(shape);
+      const unusual = panelCorners(shape).map((c, i) => (c === pattern[i] ? "" : `${i} ${c}`));
       return {
         strands: `grid ${vertical}`,
         order: join(
@@ -103,6 +105,7 @@ export function dataOrder(shape: Shape): { strands: string; order: string } {
           shape.alternatePanels && panelsDown > 1,
           panelsAcross,
           perPanel,
+          ...unusual.filter(Boolean),
         ),
       };
     }

@@ -51,6 +51,21 @@ test.each<[string, Shape]>([
       alternatePanels: true,
     },
   ],
+  [
+    "stack of panels with an odd one out",
+    {
+      ...matrix,
+      columns: 32,
+      rows: 8,
+      panelsDown: 4,
+      width: 0.31,
+      height: 0.31,
+      vertical: true,
+      fromTop: false,
+      fromRight: true,
+      panelCorners: ["bottom right", "top left", "bottom right", "bottom left"],
+    },
+  ],
   ["drops from the bottom", { ...icicles, fromBottom: true }],
   ["drops that alternate", { ...icicles, alternate: true }],
 ])("recognises a %s", (_, shape) => {

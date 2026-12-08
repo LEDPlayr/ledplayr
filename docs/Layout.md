@@ -141,9 +141,9 @@ Measured from the local instance, these are the test cases for Round:
 **Arc** sizes are of the part that's drawn, so they match what you'd measure.
 
 **Grid** finishes each panel before the next. Every other row of panels can run the opposite
-way with its panels upside down, which is how they're usually chained. Panels that each start
-in a different corner aren't supported. The local Matrix is like that: its fourth panel breaks
-the pattern of the other three.
+way with its panels upside down, which is how they're usually chained. If they don't follow
+that pattern, each panel can be given its own starting corner. The local Matrix needs this:
+its fourth panel starts at the bottom left instead of the top left.
 
 **Drops** are evenly spaced along their path, with one at each end. A drop's length comes from
 its lights, as real icicles have the same gap between lights whatever their length.

@@ -1,4 +1,6 @@
 <script lang="ts" generics="T extends string | boolean">
+  import { tick } from "svelte";
+
   /** A choice between a few named options */
   interface Props {
     label: string;
@@ -8,20 +10,22 @@
   }
   const { label, value, options, onChange }: Props = $props();
 
-  function change(select: HTMLSelectElement) {
-    onChange(options[select.selectedIndex].value);
+  let select: HTMLSelectElement | undefined = $state();
+  const index = $derived(options.findIndex((o) => o.value === value));
+
+  async function change(chosen: number) {
+    onChange(options[chosen].value);
+    await tick();
     // The user may have been asked, and said no
-    select.selectedIndex = options.findIndex((o) => o.value === value);
+    if (select) select.selectedIndex = index;
   }
 </script>
 
 <label class="select select-sm w-full">
   <span class="label">{label}</span>
-  <select aria-label={label} onchange={(e) => change(e.currentTarget)}>
-    {#each options as option (option.value)}
-      <option value={String(option.value)} selected={option.value === value}>
-        {option.name}
-      </option>
+  <select bind:this={select} aria-label={label} bind:value={() => index, change}>
+    {#each options as option, i (option.value)}
+      <option value={i}>{option.name}</option>
     {/each}
   </select>
 </label>

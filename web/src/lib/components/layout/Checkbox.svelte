@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { tick } from "svelte";
+
   interface Props {
     label: string;
     checked: boolean;
@@ -7,9 +9,9 @@
   }
   const { label, checked, title, onChange }: Props = $props();
 
-  function change(input: HTMLInputElement) {
-    const wanted = input.checked;
-    onChange(wanted);
+  async function change(input: HTMLInputElement) {
+    onChange(input.checked);
+    await tick();
     // The user may have been asked, and said no
     input.checked = checked;
   }

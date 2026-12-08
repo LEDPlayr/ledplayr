@@ -382,6 +382,21 @@ describe("grid", () => {
     expect(cells(panels)).toBe("0,0 0,1 1,1 1,0 1,3 1,2 0,2 0,3");
   });
 
+  test("each panel can start in its own corner", () => {
+    const panels = {
+      columns: 2,
+      rows: 2,
+      panelsDown: 2,
+      vertical: true,
+      alternatePanels: true,
+    };
+    expect(cells({ ...panels, panelCorners: ["bottom left", "bottom right"] })).toBe(
+      "0,0 0,1 1,1 1,0 1,2 1,3 0,3 0,2",
+    );
+    // Any that aren't set follow the pattern
+    expect(cells({ ...panels, panelCorners: ["bottom left"] })).toBe(cells(panels));
+  });
+
   test("one row or column still works", () => {
     expect(cells({ columns: 1, rows: 3 })).toBe("0,0 0,1 0,2");
     expect(cells({ columns: 3, rows: 1, vertical: true })).toBe("0,0 1,0 2,0");
@@ -438,4 +453,7 @@ test("adding to the first of several panels moves the rest along", () => {
   expect(order({ ...grid, rows: 8 })).not.toBe(order(grid));
   expect(order({ ...grid, columns: 8 })).toBe(order(grid));
   expect(order({ ...grid, panelsDown: 3 })).toBe(order(grid));
+  // Choosing the corners they already start in doesn't change anything
+  expect(order({ ...grid, panelCorners: ["top left", "top left"] })).toBe(order(grid));
+  expect(order({ ...grid, panelCorners: ["top left", "top right"] })).not.toBe(order(grid));
 });
