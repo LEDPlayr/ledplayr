@@ -31,18 +31,27 @@ export interface LayoutIndex {
   groups: Map<string, Group>;
 }
 
+function placedNodes({ nodes, placement }: Model): Vector3[] {
+  const position = new Vector3(...placement.position);
+  const rotation = new Euler(...placement.rotation, "XYZ");
+  return nodes.map(([x, y, z]) => new Vector3(x, y, z).applyEuler(rotation).add(position));
+}
+
+/** How far each light is from the same one in another version of a model */
+export function distancesBetween(a: Model, b: Model): number[] {
+  const to = placedNodes(b);
+  return placedNodes(a)
+    .slice(0, to.length)
+    .map((p, i) => p.distanceTo(to[i]));
+}
+
 export function indexLayout(layout: Layout): LayoutIndex {
   const nodes: DisplayNode[] = [];
   const models = new Map<string, IndexedModel>();
 
   for (const model of layout.models) {
     const start = nodes.length;
-    const position = new Vector3(...model.placement.position);
-    const rotation = new Euler(...model.placement.rotation, "XYZ");
-    const placed = model.nodes.map(([x, y, z], i) => {
-      const p = new Vector3(x, y, z).applyEuler(rotation).add(position);
-      return { x: p.x, y: p.y, z: p.z, node: start + i };
-    });
+    const placed = placedNodes(model).map(({ x, y, z }, i) => ({ x, y, z, node: start + i }));
 
     for (const n of placed) nodes.push(n);
     models.set(model.id, { model, start, nodes: placed });

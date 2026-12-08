@@ -135,7 +135,7 @@ Measured from the local instance, these are the test cases for Round:
 | Model | Outline | Sweep | Winding |
 |---|---|---|---|
 | Drain Pipe | Cylinder, tilted using its placement | Full | Spiral, 20 turns, 200 lights |
-| Shrub | Smooth: widest near the base, almost closed at the top | About 224° | 7 strands of 20 |
+| Shrub | Smooth: widest near the base, almost closed at the top. Oval, about 1.3 times as deep as it is wide | About 198° | 7 strands of 20 |
 | Small Tree | Cone | Full | Spiral, 15 lights |
 
 ### There are no show-wide channel numbers
@@ -295,6 +295,10 @@ converted. No new editing features.
 **Goal:** Build a model from scratch, without xLights.
 
 **Depends on:** Milestone 2.
+
+**Status:** In progress. Round is done, including rebuilding imported models, spacing and
+submodel warnings. Still to do: Path, Arc, Grid and Drops, and choosing strands on the
+Submodels page.
 
 ### Tasks
 1. Add a generator for each of the five shapes, as pure functions from settings to nodes

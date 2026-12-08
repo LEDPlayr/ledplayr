@@ -66,6 +66,11 @@ export class LayoutEditor {
     this.current = previous;
   }
 
+  /** Undo everything since a layout that was `current` */
+  undoTo(layout: Layout) {
+    while (this.canUndo && this.current !== layout) this.undo();
+  }
+
   redo() {
     const next = this.#redo.at(-1);
     if (!next) return;
@@ -123,6 +128,13 @@ export class LayoutEditor {
     };
     this.#change({ ...this.current, models: [...this.current.models, model] });
     return model.id;
+  }
+
+  /** Replace a model's lights with a shape, keeping everything that refers to it */
+  rebuild(id: string, shape: Shape, placement: Placement) {
+    this.reshape(id, shape);
+    const models = this.current.models.map((m) => (m.id === id ? { ...m, placement } : m));
+    this.current = { ...this.current, models };
   }
 
   /** What changing a model's shape would do to other things, to ask about first */

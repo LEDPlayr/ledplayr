@@ -21,6 +21,8 @@
     snap: boolean;
     /** Show which way the data runs */
     showOrder: boolean;
+    /** An earlier version of a model, to compare it with */
+    ghost?: Model;
     onPlace: (id: string, placement: Placement) => void;
     /** `amend` is set when this carries on from the last change */
     onReshape: (id: string, shape: Shape, amend: boolean) => void;
@@ -32,6 +34,7 @@
     mode,
     snap,
     showOrder,
+    ghost,
     onPlace,
     onReshape,
   }: Props = $props();
@@ -44,6 +47,8 @@
 
   const SELECTED = "#00ff99";
   const UNSELECTED = "#ffd9a0";
+
+  const GHOST = "#e879f9";
 
   const FIRST = new Color("#3b82f6");
   const LAST = new Color("#facc15");
@@ -165,6 +170,16 @@
       {/if}
     </T.Group>
   {/each}
+
+  {#if ghost}
+    <T.Points
+      position={ghost.placement.position}
+      rotation={ghost.placement.rotation}
+      renderOrder={1}>
+      <T is={geometry(ghost.nodes)} />
+      <T is={LightMaterial} size={0.06} color={GHOST} toneMapped={false} />
+    </T.Points>
+  {/if}
 
   {#if showOrder}
     <T.LineSegments>

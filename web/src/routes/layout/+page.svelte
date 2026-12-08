@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Controller, Mesh } from "#lib/client/index.js";
+  import type { Controller, Layout, Mesh, Model } from "#lib/client/index.js";
   import type { Shape } from "#lib/shapes/shape.js";
 
   import PhArrowClockwise from "~icons/ph/arrow-clockwise";
@@ -23,9 +23,10 @@
   import LayoutView from "#lib/components/layout/LayoutView.svelte";
   import RoundSettings from "#lib/components/layout/RoundSettings.svelte";
   import Panel from "#lib/components/Panel.svelte";
-  import { loadLayout } from "#lib/layout.js";
+  import { distancesBetween, loadLayout } from "#lib/layout.js";
   import { LayoutEditor } from "#lib/layoutEditor.svelte.js";
   import { outOfDateSequences } from "#lib/rebake.js";
+  import { fitRound } from "#lib/shapes/fit.js";
   import { isWiredInParts } from "#lib/shapes/reshape.js";
   import { PRESETS, shapeOf } from "#lib/shapes/shape.js";
   import { notify } from "#lib/utils.js";
@@ -137,6 +138,44 @@
     const [x, y, z] = view?.emptySpot(radius * 1.5) ?? [0, 0, 0];
     selectedId = editor.add(preset.name, preset.shape, [x, y - height / 2, z]);
     chosenMode = "shape";
+  }
+
+  // A model that's just been rebuilt, to compare with how it was
+  let rebuilt: { before: Layout; model: Model } | undefined = $state.raw();
+  let rebuilding = $state(false);
+  const comparing = $derived(
+    rebuilt && selected && shape && rebuilt.model.id === selected.id
+      ? rebuilt.model
+      : undefined,
+  );
+  const comparison = $derived.by(() => {
+    if (!comparing || !selected) return undefined;
+    const cm = distancesBetween(comparing, selected).map((d) => d * 100);
+    return {
+      average: cm.reduce((a, b) => a + b, 0) / cm.length,
+      furthest: Math.max(...cm),
+      lightsBefore: comparing.nodes.length,
+    };
+  });
+
+  async function rebuild() {
+    if (!editor || !selected || rebuilding) return;
+    const model = selected;
+    rebuilding = true;
+    // It can take a second or two, so let the button change first
+    await new Promise((done) => setTimeout(done, 50));
+    const fit = fitRound(model);
+    rebuilding = false;
+    // Something else could have been chosen in the meantime
+    if (editor.model(selectedId) !== model) return;
+    if (!fit) {
+      notify(`${model.name} doesn't look like a cone, cylinder or other round shape`, "error");
+      return;
+    }
+    rebuilt = { before: editor.current, model };
+    editor.rebuild(model.id, fit.shape, fit.placement);
+    chosenMode = "shape";
+    view?.focus(model.id);
   }
 
   function reshape(next: Shape) {
@@ -303,6 +342,7 @@
                 {mode}
                 {snap}
                 {showOrder}
+                ghost={comparing}
                 onPlace={(id, placement) => editor?.place(id, placement)}
                 onReshape={(id, next, amend) => editor?.reshape(id, next, amend)}
                 bind:this={view} />
@@ -370,6 +410,17 @@
                   </button>
                 </div>
 
+                {#if !shape}
+                  <button
+                    class="btn btn-sm"
+                    title="Replace its lights with a shape you can change"
+                    disabled={rebuilding}
+                    onclick={rebuild}>
+                    <PhShapes />
+                    {rebuilding ? "Working it out..." : "Rebuild as a round shape"}
+                  </button>
+                {/if}
+
                 <label class="select select-sm w-full">
                   <span class="label">Controller</span>
                   <select
@@ -421,6 +472,33 @@
 
         {#if shape}
           <Panel title="Shape">
+            {#if comparison}
+              <div role="alert" class="alert mb-4 flex flex-col items-start gap-2 text-sm">
+                <p>
+                  The old lights are shown in pink. The new ones are {comparison.average.toFixed(
+                    1,
+                  )}cm away on average, and {comparison.furthest.toFixed(1)}cm at most.
+                </p>
+                {#if comparison.lightsBefore !== selected?.nodes.length}
+                  <p class="text-warning">
+                    It had {comparison.lightsBefore} lights before.
+                  </p>
+                {/if}
+                <div class="flex gap-2">
+                  <button class="btn btn-primary btn-sm" onclick={() => (rebuilt = undefined)}>
+                    Keep the new ones
+                  </button>
+                  <button
+                    class="btn btn-sm"
+                    onclick={() => {
+                      if (rebuilt) editor?.undoTo(rebuilt.before);
+                      rebuilt = undefined;
+                    }}>
+                    Go back
+                  </button>
+                </div>
+              </div>
+            {/if}
             {#key selectedId}
               <RoundSettings {shape} onChange={reshape} />
             {/key}

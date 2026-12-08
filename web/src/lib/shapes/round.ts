@@ -94,6 +94,18 @@ function sample(steps: number, point: (t: number) => Vector3): Vector3[] {
   return Array.from({ length: steps + 1 }, (_, i) => point(i / steps));
 }
 
+/** A spiral's lights with the same angle between each, which is how xLights
+ * spaces them */
+export function spiralByAngle(shape: Round, turns: number, lights: number): Vector3[] {
+  const at = outlineAt(shape);
+  const degrees = turns * (shape.clockwise ? -360 : 360);
+  return Array.from({ length: lights }, (_, i) => {
+    const t = i / Math.max(1, lights - 1);
+    const p = at(shape.fromTop ? 1 - t : t);
+    return surfacePoint(p, shape.depth, shape.start + t * degrees);
+  });
+}
+
 /** The wire for each strand, in data order */
 export function roundWires(shape: Round): Wire[] {
   const { winding, depth, start, fromTop, clockwise, alternate } = shape;
