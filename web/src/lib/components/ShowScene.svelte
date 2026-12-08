@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import type { PerspectiveCamera } from "three";
+  import type { Group, PerspectiveCamera } from "three";
   import type { OrbitControls as ThreeOrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
   import type { Mesh } from "#lib/client/index.js";
   import type { DisplayNode } from "#lib/layout.js";
@@ -9,7 +9,7 @@
   import { T, useThrelte } from "@threlte/core";
   import { GLTF, OrbitControls } from "@threlte/extras";
   import { onMount } from "svelte";
-  import { Box3, MathUtils, Sphere, Vector3 } from "three";
+  import { Box3, MathUtils, Raycaster, Sphere, Vector3 } from "three";
 
   /**
    * What every 3D view has in common: the camera and its controls, lighting,
@@ -33,6 +33,7 @@
   const { dom, invalidate } = useThrelte();
   let cam: PerspectiveCamera | undefined = $state();
   let controls: ThreeOrbitControls | undefined = $state();
+  let house: Group | undefined = $state();
 
   /** How close to a light a click has to be, in pixels */
   const CLICK_DISTANCE = 14;
@@ -63,6 +64,23 @@
     controls.update();
     placed = true;
     invalidate();
+  }
+
+  /** Somewhere in the middle of the view for something new, in front of the house
+   * by at least `clearance` */
+  export function emptySpot(clearance: number): Vector3 {
+    if (!cam || !controls) return new Vector3();
+    const direction = controls.target.clone().sub(cam.position);
+    const distance = direction.length();
+    const raycaster = new Raycaster(
+      cam.position,
+      direction.normalize(),
+      0,
+      distance + clearance,
+    );
+    const hit = house && raycaster.intersectObject(house).at(0);
+    const free = hit ? Math.max(hit.distance - clearance, distance / 4) : distance;
+    return cam.position.clone().addScaledVector(direction, Math.min(distance, free));
   }
 
   export function getCamera(): CamPos | undefined {
@@ -147,12 +165,14 @@
 <T.AmbientLight intensity={light} />
 <T.DirectionalLight position={[3, 10, 10]} intensity={light / 3} />
 
-{#each meshes as m (m.name)}
-  <GLTF
-    url={`/api/mesh/${encodeURIComponent(m.name)}`}
-    scale={[m.scale_x, m.scale_y, m.scale_z]}
-    position={[m.pos_x, m.pos_y, m.pos_z]}
-    rotation={[m.rot_x, m.rot_y, m.rot_z]} />
-{/each}
+<T.Group bind:ref={house}>
+  {#each meshes as m (m.name)}
+    <GLTF
+      url={`/api/mesh/${encodeURIComponent(m.name)}`}
+      scale={[m.scale_x, m.scale_y, m.scale_z]}
+      position={[m.pos_x, m.pos_y, m.pos_z]}
+      rotation={[m.rot_x, m.rot_y, m.rot_z]} />
+  {/each}
+</T.Group>
 
 {@render children?.()}

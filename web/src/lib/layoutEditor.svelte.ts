@@ -1,6 +1,9 @@
 import type { Controller, Layout, Model, Placement } from "#lib/client/index.js";
+import type { Shape } from "#lib/shapes/shape.js";
 
 import { saveLayout } from "#lib/client/index.js";
+import { isWiredInParts, reshapeModel, trimWiring } from "#lib/shapes/reshape.js";
+import { generate, scaleShape, shapeOf } from "#lib/shapes/shape.js";
 import { newId } from "#lib/utils.js";
 
 const MAX_HISTORY = 200;
@@ -91,13 +94,65 @@ export class LayoutEditor {
     this.#changeModel(id, (m) => ({ ...m, placement }));
   }
 
-  /** Make a model without a shape bigger or smaller by moving its lights */
+  /** Make a model bigger or smaller, with the same number of lights */
   resize(id: string, factor: number) {
     if (!(factor > 0) || !Number.isFinite(factor) || factor === 1) return;
+    const model = this.model(id);
+    const shape = model && shapeOf(model);
+    if (shape) {
+      this.reshape(id, scaleShape(shape, factor));
+      return;
+    }
     this.#changeModel(id, (m) => ({
       ...m,
       nodes: m.nodes.map((n) => n.map((v) => v * factor)),
     }));
+  }
+
+  /** Add a model made from a shape. Returns its ID. */
+  add(name: string, shape: Shape, position: [number, number, number]): string {
+    const names = this.current.models.map((m) => m.name);
+    const model: Model = {
+      id: newId(),
+      name: names.includes(name) ? uniqueName(name, names) : name,
+      channels_per_node: 3,
+      shape: { ...shape },
+      ...generate(shape),
+      placement: { position, rotation: [0, 0, 0] },
+      submodels: [],
+    };
+    this.#change({ ...this.current, models: [...this.current.models, model] });
+    return model.id;
+  }
+
+  /** What changing a model's shape would do to other things, to ask about first */
+  effectsOf(id: string, shape: Shape): { submodels: string[]; controllers: string[] } {
+    const model = this.model(id);
+    if (!model) return { submodels: [], controllers: [] };
+    const reshaped = reshapeModel(model, shape);
+    const resized = reshaped.model.nodes.length !== model.nodes.length;
+    const split = this.current.controllers.filter((c) => resized && isWiredInParts(c, id));
+    return {
+      submodels: reshaped.affected.map((s) => s.name),
+      controllers: split.map((c) => c.name),
+    };
+  }
+
+  /**
+   * Change the settings a model's lights are generated from. Set `amend` to add
+   * to the last change, so that a whole drag is one step to undo.
+   */
+  reshape(id: string, shape: Shape, amend = false) {
+    const old = this.model(id);
+    if (!old) return;
+    const { model } = reshapeModel(old, shape);
+    const next = {
+      ...this.current,
+      models: this.current.models.map((m) => (m.id === id ? model : m)),
+      controllers: this.current.controllers.map((c) => trimWiring(c, id, model.nodes.length)),
+    };
+    if (amend) this.current = next;
+    else this.#change(next);
   }
 
   /** Copy a model, with its own submodels, and put it alongside. Returns the

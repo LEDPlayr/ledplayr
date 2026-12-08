@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Controller, Mesh } from "#lib/client/index.js";
+  import type { Shape } from "#lib/shapes/shape.js";
 
   import PhArrowClockwise from "~icons/ph/arrow-clockwise";
   import PhArrowCounterClockwise from "~icons/ph/arrow-counter-clockwise";
@@ -9,7 +10,9 @@
   import PhFloppyDiskDuotone from "~icons/ph/floppy-disk-duotone";
   import PhMagnetStraight from "~icons/ph/magnet-straight";
   import PhPath from "~icons/ph/path";
+  import PhPlus from "~icons/ph/plus";
   import PhRepeat from "~icons/ph/repeat";
+  import PhShapes from "~icons/ph/shapes";
 
   import { Canvas } from "@threlte/core";
   import { onMount, tick } from "svelte";
@@ -18,10 +21,13 @@
   import { listMeshes } from "#lib/client/index.js";
   import DeleteModel from "#lib/components/layout/DeleteModel.svelte";
   import LayoutView from "#lib/components/layout/LayoutView.svelte";
+  import RoundSettings from "#lib/components/layout/RoundSettings.svelte";
   import Panel from "#lib/components/Panel.svelte";
   import { loadLayout } from "#lib/layout.js";
   import { LayoutEditor } from "#lib/layoutEditor.svelte.js";
   import { outOfDateSequences } from "#lib/rebake.js";
+  import { isWiredInParts } from "#lib/shapes/reshape.js";
+  import { PRESETS, shapeOf } from "#lib/shapes/shape.js";
   import { notify } from "#lib/utils.js";
   import { beforeNavigate } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -32,7 +38,7 @@
   let view: ReturnType<typeof LayoutView> | undefined = $state();
 
   let selectedId: string | undefined = $state();
-  let mode: "translate" | "rotate" = $state("translate");
+  let chosenMode = $state<"translate" | "rotate" | "shape">("translate");
   let snap = $state(false);
   let showOrder = $state(false);
   let outOfDate = $state(0);
@@ -40,6 +46,9 @@
   let resizePercent = $state(100);
 
   const selected = $derived(editor?.model(selectedId));
+  const shape = $derived(selected && shapeOf(selected));
+  // Only some models have a shape to change
+  const mode = $derived(chosenMode === "shape" && !shape ? "translate" : chosenMode);
   const controllers = $derived(
     editor?.current.controllers.filter((c) =>
       c.wiring.some((w) => "model_id" in w && w.model_id === selectedId),
@@ -49,9 +58,7 @@
   // Moving a model that's wired in parts would lose how it was split
   const isSplit = $derived(
     controllers.length > 1 ||
-      controllers.some((c) =>
-        c.wiring.some((w) => "model_id" in w && w.model_id === selectedId && w.range),
-      ),
+      controllers.some((c) => selectedId && isWiredInParts(c, selectedId)),
   );
 
   /** "3rd of 4" for a model's place on its controller */
@@ -122,6 +129,30 @@
     resizePercent = 100;
   }
 
+  function add(preset: (typeof PRESETS)[number]) {
+    if (!editor) return;
+    const { outline } = preset.shape;
+    const height = Math.max(...outline.map((p) => p.height));
+    const radius = Math.max(...outline.map((p) => p.radius));
+    const [x, y, z] = view?.emptySpot(radius * 1.5) ?? [0, 0, 0];
+    selectedId = editor.add(preset.name, preset.shape, [x, y - height / 2, z]);
+    chosenMode = "shape";
+  }
+
+  function reshape(next: Shape) {
+    if (!editor || !selected) return;
+    const { submodels, controllers: split } = editor.effectsOf(selected.id, next);
+    const warnings = [
+      submodels.length > 0 &&
+        `These submodels won't cover the same lights as before: ${submodels.join(", ")}. They'll keep the ones that still exist.`,
+      split.length > 0 &&
+        `This model is wired in parts, so check its wiring on ${split.join(", ")} afterwards.`,
+    ].filter((w) => w !== false);
+    if (warnings.length > 0 && !confirm([...warnings, "Change it anyway?"].join("\n\n")))
+      return;
+    editor.reshape(selected.id, next);
+  }
+
   function onkeydown(e: KeyboardEvent) {
     const typing =
       e.target instanceof HTMLElement && e.target.matches("input, select, textarea");
@@ -156,6 +187,25 @@
         {#if editor.dirty}
           <span class="badge badge-warning">Not saved</span>
         {/if}
+        <div class="dropdown dropdown-end">
+          <button class="btn btn-sm">
+            <PhPlus />
+            Add
+          </button>
+          <ul class="dropdown-content menu menu-sm bg-base-200 rounded-box z-10 w-40 shadow-lg">
+            {#each PRESETS as preset (preset.name)}
+              <li>
+                <button
+                  onclick={(e) => {
+                    e.currentTarget.blur();
+                    add(preset);
+                  }}>
+                  {preset.name}
+                </button>
+              </li>
+            {/each}
+          </ul>
+        </div>
         <button class="btn btn-sm" disabled={!editor.canUndo} onclick={() => editor?.undo()}>
           <PhArrowCounterClockwise />
           Undo
@@ -186,75 +236,91 @@
 
   {#if editor}
     <div class="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_20rem]">
-      <Panel title="View">
-        {#snippet headerRight()}
-          <div class="flex flex-wrap items-center gap-2">
-            <div class="join">
+      <!-- Stays in view while scrolling through the settings -->
+      <div class="xl:sticky xl:top-4 xl:self-start">
+        <Panel title="View">
+          {#snippet headerRight()}
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="join">
+                <button
+                  class="btn btn-xs join-item"
+                  class:btn-active={mode === "translate"}
+                  aria-pressed={mode === "translate"}
+                  onclick={() => (chosenMode = "translate")}>
+                  <PhArrowsOutCardinal />
+                  Move
+                </button>
+                <button
+                  class="btn btn-xs join-item"
+                  class:btn-active={mode === "rotate"}
+                  aria-pressed={mode === "rotate"}
+                  onclick={() => (chosenMode = "rotate")}>
+                  <PhRepeat />
+                  Turn
+                </button>
+                {#if shape}
+                  <button
+                    class="btn btn-xs join-item"
+                    class:btn-active={mode === "shape"}
+                    aria-pressed={mode === "shape"}
+                    onclick={() => (chosenMode = "shape")}>
+                    <PhShapes />
+                    Shape
+                  </button>
+                {/if}
+              </div>
               <button
-                class="btn btn-xs join-item"
-                class:btn-active={mode === "translate"}
-                aria-pressed={mode === "translate"}
-                onclick={() => (mode = "translate")}>
-                <PhArrowsOutCardinal />
-                Move
+                class="btn btn-xs"
+                class:btn-active={snap}
+                aria-pressed={snap}
+                title="Move in steps of 5cm and turn in steps of 15°"
+                onclick={() => (snap = !snap)}>
+                <PhMagnetStraight />
+                Snap
               </button>
               <button
-                class="btn btn-xs join-item"
-                class:btn-active={mode === "rotate"}
-                aria-pressed={mode === "rotate"}
-                onclick={() => (mode = "rotate")}>
-                <PhRepeat />
-                Turn
+                class="btn btn-xs"
+                class:btn-active={showOrder}
+                aria-pressed={showOrder}
+                title="Show which way the data runs along each model"
+                onclick={() => (showOrder = !showOrder)}>
+                <PhPath />
+                Data order
+              </button>
+              <button class="btn btn-xs" onclick={() => view?.focus(selectedId)}>
+                <PhCornersOut />
+                {selected ? "Zoom to model" : "Zoom to fit"}
               </button>
             </div>
-            <button
-              class="btn btn-xs"
-              class:btn-active={snap}
-              aria-pressed={snap}
-              title="Move in steps of 5cm and turn in steps of 15°"
-              onclick={() => (snap = !snap)}>
-              <PhMagnetStraight />
-              Snap
-            </button>
-            <button
-              class="btn btn-xs"
-              class:btn-active={showOrder}
-              aria-pressed={showOrder}
-              title="Show which way the data runs along each model"
-              onclick={() => (showOrder = !showOrder)}>
-              <PhPath />
-              Data order
-            </button>
-            <button class="btn btn-xs" onclick={() => view?.focus(selectedId)}>
-              <PhCornersOut />
-              {selected ? "Zoom to model" : "Zoom to fit"}
-            </button>
-          </div>
-        {/snippet}
+          {/snippet}
 
-        <div class="h-[65vh] min-h-80 touch-none overflow-hidden rounded-lg bg-neutral-900">
-          <Canvas>
-            <LayoutView
-              layout={editor.current}
-              {meshes}
-              bind:selectedId
-              {mode}
-              {snap}
-              {showOrder}
-              onPlace={(id, placement) => editor?.place(id, placement)}
-              bind:this={view} />
-          </Canvas>
-        </div>
-        <p class="mt-2 text-xs opacity-60">
-          {#if showOrder}
-            The first light on each model has a white square behind it. Data runs from blue to
-            yellow, and white lines show where it goes on to the next model.
-          {:else}
-            Click a model to select it. Drag to look around, right-click and drag to move
-            sideways, and scroll to zoom.
-          {/if}
-        </p>
-      </Panel>
+          <div class="h-[65vh] min-h-80 touch-none overflow-hidden rounded-lg bg-neutral-900">
+            <Canvas>
+              <LayoutView
+                layout={editor.current}
+                {meshes}
+                bind:selectedId
+                {mode}
+                {snap}
+                {showOrder}
+                onPlace={(id, placement) => editor?.place(id, placement)}
+                onReshape={(id, next, amend) => editor?.reshape(id, next, amend)}
+                bind:this={view} />
+            </Canvas>
+          </div>
+          <p class="mt-2 text-xs opacity-60">
+            {#if showOrder}
+              The first light on each model has a white square behind it. Data runs from blue to
+              yellow, and white lines show where it goes on to the next model.
+            {:else if mode === "shape"}
+              Drag the blue handles to change the outline. Dragging anywhere else looks around.
+            {:else}
+              Click a model to select it. Drag to look around, right-click and drag to move
+              sideways, and scroll to zoom.
+            {/if}
+          </p>
+        </Panel>
+      </div>
 
       <div class="flex flex-col gap-4">
         {#if selected}
@@ -291,20 +357,18 @@
                   </fieldset>
                 {/each}
 
-                {#if !selected.shape}
-                  <div class="join">
-                    <label class="input input-sm join-item grow">
-                      <span class="label">Resize (%)</span>
-                      <input type="number" min="1" step="1" bind:value={resizePercent} />
-                    </label>
-                    <button
-                      class="btn btn-sm join-item"
-                      disabled={!(resizePercent > 0) || resizePercent === 100}
-                      onclick={resize}>
-                      Apply
-                    </button>
-                  </div>
-                {/if}
+                <div class="join">
+                  <label class="input input-sm join-item grow">
+                    <span class="label">Resize (%)</span>
+                    <input type="number" min="1" step="1" bind:value={resizePercent} />
+                  </label>
+                  <button
+                    class="btn btn-sm join-item"
+                    disabled={!(resizePercent > 0) || resizePercent === 100}
+                    onclick={resize}>
+                    Apply
+                  </button>
+                </div>
 
                 <label class="select select-sm w-full">
                   <span class="label">Controller</span>
@@ -355,6 +419,14 @@
           </Panel>
         {/if}
 
+        {#if shape}
+          <Panel title="Shape">
+            {#key selectedId}
+              <RoundSettings {shape} onChange={reshape} />
+            {/key}
+          </Panel>
+        {/if}
+
         <Panel title="Models">
           {#if editor.current.models.length > 0}
             <ul class="menu menu-sm w-full p-0">
@@ -372,7 +444,7 @@
               {/each}
             </ul>
           {:else}
-            <p class="text-gray-500">No models yet.</p>
+            <p class="text-gray-500">No models yet. Add a shape to make one.</p>
           {/if}
         </Panel>
       </div>

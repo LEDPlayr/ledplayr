@@ -1,24 +1,29 @@
 <script lang="ts">
   import type { Group } from "three";
   import type { Layout, Mesh, Model, Placement } from "#lib/client/index.js";
+  import type { Shape } from "#lib/shapes/shape.js";
 
   import { T } from "@threlte/core";
   import { TransformControls } from "@threlte/extras";
   import { BufferAttribute, BufferGeometry, Color, MathUtils } from "three";
 
+  import RoundHandles from "#lib/components/layout/RoundHandles.svelte";
   import ShowScene from "#lib/components/ShowScene.svelte";
   import { indexLayout, modelOfNode } from "#lib/layout.js";
   import { LightMarkerMaterial, LightMaterial } from "#lib/lightMaterial.js";
+  import { shapeOf } from "#lib/shapes/shape.js";
 
   interface Props {
     layout: Layout;
     meshes: Mesh[];
     selectedId: string | undefined;
-    mode: "translate" | "rotate";
+    mode: "translate" | "rotate" | "shape";
     snap: boolean;
     /** Show which way the data runs */
     showOrder: boolean;
     onPlace: (id: string, placement: Placement) => void;
+    /** `amend` is set when this carries on from the last change */
+    onReshape: (id: string, shape: Shape, amend: boolean) => void;
   }
   let {
     layout,
@@ -28,6 +33,7 @@
     snap,
     showOrder,
     onPlace,
+    onReshape,
   }: Props = $props();
 
   const index = $derived(indexLayout(layout));
@@ -78,6 +84,11 @@
   /** Point the camera at a model, or at everything */
   export function focus(id?: string) {
     scene?.focus(id ? index.models.get(id)?.nodes : undefined);
+  }
+
+  /** Somewhere in view to put a new model */
+  export function emptySpot(clearance: number): [number, number, number] {
+    return scene?.emptySpot(clearance).toArray() ?? [0, 0, 0];
   }
 
   // The gizmo moves the group directly while it's being dragged. Only the
@@ -142,6 +153,16 @@
             color={model.id === selectedId ? SELECTED : UNSELECTED} />
         </T.Points>
       {/if}
+
+      {@const shape = model.id === selectedId && mode === "shape" && shapeOf(model)}
+      {@const group = groups[model.id]}
+      {#if shape && group}
+        <RoundHandles
+          {shape}
+          {group}
+          {snap}
+          onChange={(next, amend) => onReshape(model.id, next, amend)} />
+      {/if}
     </T.Group>
   {/each}
 
@@ -152,7 +173,7 @@
     </T.LineSegments>
   {/if}
 
-  {#if selectedGroup}
+  {#if selectedGroup && mode !== "shape"}
     <TransformControls
       object={selectedGroup}
       {mode}
