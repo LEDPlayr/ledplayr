@@ -50,6 +50,12 @@ is a starting point. hyper, which the server already uses through axum, also has
 It uses only the other instance's public API, as the importer does. Where something
 can't be read or written that way, add an endpoint rather than a back door.
 
+Either instance can start a sync, and push or pull from there. Started from the laptop,
+it pushes to and pulls from the Pi. Started from the Pi, it does the same with the
+laptop, which only works if the laptop's LEDPlayr can be reached from the Pi. A laptop
+bound to `127.0.0.1` can't, so say that clearly when the other instance can't be
+reached, rather than only reporting a connection error.
+
 ### Comparing
 
 Before copying anything, the page shows every item, grouped by kind:
@@ -84,11 +90,9 @@ a different version:
 
 ### Safety
 
-- **Permission.** Today anything on the network can change a LEDPlayr. Syncing makes
-  that easy, so the receiving side needs a setting, *Allow other LEDPlayrs to change
-  this one*, which is off by default. Reading is always allowed.
-- **Versions.** Both sides must have the same layout version and compatible API
-  versions. Check `/api/system` first, and refuse with a clear message if they don't.
+- **Versions.** Both sides must run exactly the same version of LEDPlayr. Features
+  aren't tracked separately, so there's no partial compatibility. Check `/api/system`
+  first, and refuse with a message naming both versions if they differ.
 - **Playing.** Don't replace a sequence while it's playing. The player already uses a
   new layout the next time it starts.
 - **Overwriting.** Say what will be replaced before it happens, as the importer does.
@@ -130,14 +134,14 @@ Each milestone below has success criteria. Don't start the next until they're me
 **Goal:** Push a layout to the Pi, fix it there, and pull it back.
 
 ### Tasks
-1. Add the permission setting on the receiving side.
-2. Copy the layout in either direction, with the version check.
-3. Copy meshes and scenes.
+1. Copy the layout in either direction, with the version check.
+2. Copy meshes and scenes.
 
 ### Success criteria
 - After pushing and pulling, both sides show the layout as "Same".
 - Projects on both sides still target the right models.
-- Pushing to an instance that doesn't allow it is refused, and says why.
+- Syncing with an instance on a different version is refused, and names both versions.
+- The same works when started from either instance.
 
 ---
 
@@ -169,17 +173,12 @@ Each milestone below has success criteria. Don't start the next until they're me
 
 ---
 
-## Questions to answer first
-
-- Should the Pi be able to pull from the laptop, or only be pushed to? Pulling needs
-  the laptop to allow it too.
-- Is a setting enough protection, or should the instances pair with a code shown on the
-  receiving side?
-- Should sync be possible between different LEDPlayr versions at all, or only between
-  identical ones?
-
 ## Not in this plan
 
 - Merging two changed layouts
 - Syncing automatically, or in the background
 - More than two instances at once
+- **Authentication.** Anything that can reach a LEDPlayr can change it, with or without
+  sync. Protect it with the network instead: bind to a local address, use a closed
+  network, or a firewall.
+- Syncing between different versions
