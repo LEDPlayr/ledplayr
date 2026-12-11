@@ -15,13 +15,13 @@
   import PhPlusDuotone from "~icons/ph/plus-duotone";
   import PhTrashDuotone from "~icons/ph/trash-duotone";
 
-  import { decodeAudio } from "#lib/audioDecode.js";
   import {
     totalFrames as computeTotalFrames,
     effectName,
     isImported,
   } from "#lib/sequenceProject.js";
   import { newId } from "#lib/utils.js";
+  import AudioClipModal from "./AudioClipModal.svelte";
   import AudioWaveform from "./AudioWaveform.svelte";
 
   /**
@@ -326,9 +326,7 @@
     const clip = audioDragging.clip;
     audioDragging = null;
 
-    if (moved < CLICK_THRESHOLD_PX) {
-      document.getElementById(`audio-clip-popover-${clip.id}`)?.showPopover();
-    }
+    if (moved < CLICK_THRESHOLD_PX) audioModal = { clip };
   }
 
   interface AudioResizeState {
@@ -392,48 +390,22 @@
     audioResizing = null;
   }
 
-  // A freshly-added clip defaults to at most this many frames, even if the
-  // source file is much longer (e.g. a full song) - dropping in a
-  // multi-minute clip by default would both surprise the user (it'd
-  // dominate the whole timeline) and make every audio-reactive-effect
-  // envelope computation needlessly expensive (proportional to clip
-  // length). Trimming the right edge out further is one drag away if a
-  // longer clip is genuinely wanted.
-  const DEFAULT_NEW_AUDIO_CLIP_FRAMES = 200;
+  /** The audio clip being added or changed, if any */
+  let audioModal: { clip: AudioClip | undefined } | undefined = $state();
+  const audioEnd = $derived(
+    project.audio_clips.reduce((max, c) => Math.max(max, c.start_frame + c.length_frames), 0),
+  );
 
-  async function addAudioClip() {
-    const file = mediaFiles[0];
-    if (!file) return;
-
-    const lastEnd = project.audio_clips.reduce(
-      (max, c) => Math.max(max, c.start_frame + c.length_frames),
-      0,
-    );
-
-    let lengthFrames = Math.min(100, DEFAULT_NEW_AUDIO_CLIP_FRAMES);
-    try {
-      const { channelData, sampleRate } = await decodeAudio(file);
-      const seconds = channelData.length / sampleRate;
-      const naturalLengthFrames = Math.round((seconds * 1000) / project.step_time_ms);
-      lengthFrames = Math.max(
-        MIN_CLIP_LENGTH_FRAMES,
-        Math.min(naturalLengthFrames, DEFAULT_NEW_AUDIO_CLIP_FRAMES),
+  function saveAudioClip(data: Omit<AudioClip, "id">) {
+    const editing = audioModal?.clip;
+    if (editing) {
+      project.audio_clips = project.audio_clips.map((c) =>
+        c.id === editing.id ? { ...c, ...data } : c,
       );
-    } catch {
-      // Fall back to the default length above if decoding fails - the clip
-      // can still be trimmed by hand once placed.
+    } else {
+      project.audio_clips = [...project.audio_clips, { id: newId(), ...data }];
     }
-
-    project.audio_clips = [
-      ...project.audio_clips,
-      {
-        id: newId(),
-        file,
-        start_frame: lastEnd,
-        length_frames: lengthFrames,
-        source_offset_seconds: 0,
-      },
-    ];
+    audioModal = undefined;
   }
 
   function removeAudioClip(clipId: string) {
@@ -465,8 +437,11 @@
       <button
         class="btn btn-ghost btn-xs"
         aria-label="Add audio clip"
+        title={mediaFiles.length === 0
+          ? "Upload some audio on Manage Sequences first"
+          : "Add audio clip"}
         disabled={mediaFiles.length === 0}
-        onclick={addAudioClip}>
+        onclick={() => (audioModal = { clip: undefined })}>
         <PhPlusDuotone />
       </button>
     </div>
@@ -626,7 +601,7 @@
           <div
             class="bg-secondary/70 text-secondary-content absolute top-0 h-full cursor-grab overflow-hidden rounded-sm px-1 text-xs whitespace-nowrap active:cursor-grabbing"
             style="left: {clip.start_frame * pxPerFrame}px; width: {clip.length_frames *
-              pxPerFrame}px; anchor-name:--audio-clip-anchor-{clip.id};"
+              pxPerFrame}px; "
             onclick={(e) => e.stopPropagation()}
             onpointerdown={(e) => startAudioDrag(e, clip)}
             onpointermove={onAudioDragMove}
@@ -654,25 +629,6 @@
               onpointerdown={(e) => startAudioResize(e, clip, "right")}
               onpointermove={onAudioResizeMove}
               onpointerup={endAudioResize}>
-            </div>
-          </div>
-
-          <div
-            popover
-            id="audio-clip-popover-{clip.id}"
-            class="dropdown rounded-box bg-base-100 border-base-300 w-64 border p-3 text-sm shadow-sm"
-            style="position-anchor:--audio-clip-anchor-{clip.id};">
-            <div class="flex flex-col gap-2">
-              <span class="font-semibold">Audio clip</span>
-              <select class="select select-sm" bind:value={clip.file}>
-                {#each mediaFiles as file (file)}
-                  <option value={file}>{file}</option>
-                {/each}
-              </select>
-              <button class="btn btn-error btn-sm" onclick={() => removeAudioClip(clip.id)}>
-                <PhTrashDuotone />
-                Delete
-              </button>
             </div>
           </div>
         {/each}
@@ -721,3 +677,19 @@
     </div>
   </div>
 </div>
+
+{#if audioModal}
+  <AudioClipModal
+    clip={audioModal.clip}
+    others={project.audio_clips.filter((c) => c.id !== audioModal?.clip?.id)}
+    {mediaFiles}
+    stepTimeMs={project.step_time_ms}
+    defaultStart={audioEnd}
+    onSave={saveAudioClip}
+    onDelete={() => {
+      const id = audioModal?.clip?.id;
+      if (id) removeAudioClip(id);
+      audioModal = undefined;
+    }}
+    onClose={() => (audioModal = undefined)} />
+{/if}
