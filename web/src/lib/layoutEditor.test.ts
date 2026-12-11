@@ -292,3 +292,36 @@ test("lights that no longer exist are taken off their controllers", () => {
   e.reshape("a", rings(1));
   expect(e.current.controllers[0].wiring).toEqual(wiring.slice(1));
 });
+
+test("groups are edited like everything else, and can be undone", () => {
+  const e = new LayoutEditor(layout);
+  const id = e.addGroup([{ kind: "model", model_id: "a" }]);
+  expect(e.group(id)?.name).toBe("New group");
+  expect(e.group(e.addGroup())?.name).toBe("New group 2");
+
+  e.toggleModel(id, "b");
+  e.toggleModel(id, "a");
+  expect(e.group(id)?.members).toEqual([{ kind: "model", model_id: "b" }]);
+  e.toggleModel(id, "missing");
+  expect(e.group(id)?.members).toHaveLength(1);
+
+  e.renameGroup(id, "  Trees ");
+  expect(e.group(id)?.name).toBe("Trees");
+  e.removeGroup(id);
+  expect(e.group(id)).toBeUndefined();
+
+  e.undo();
+  e.undo();
+  expect(e.group(id)?.name).toBe("New group");
+  expect(e.dirty).toBe(true);
+});
+
+test("deleting a model takes it out of groups", () => {
+  const e = new LayoutEditor(layout);
+  const id = e.addGroup([
+    { kind: "model", model_id: "a" },
+    { kind: "model", model_id: "b" },
+  ]);
+  e.remove("a");
+  expect(e.group(id)?.members).toEqual([{ kind: "model", model_id: "b" }]);
+});

@@ -8,6 +8,7 @@
   import PhArrowsOutCardinal from "~icons/ph/arrows-out-cardinal";
   import PhBackspace from "~icons/ph/backspace";
   import PhCheck from "~icons/ph/check";
+  import PhCheckCircleFill from "~icons/ph/check-circle-fill";
   import PhCopyDuotone from "~icons/ph/copy-duotone";
   import PhCornersOut from "~icons/ph/corners-out";
   import PhFloppyDiskDuotone from "~icons/ph/floppy-disk-duotone";
@@ -27,10 +28,11 @@
   import { listMeshes } from "#lib/client/index.js";
   import DeleteModel from "#lib/components/layout/DeleteModel.svelte";
   import DrawingEditor from "#lib/components/layout/DrawingEditor.svelte";
+  import GroupEditor from "#lib/components/layout/GroupEditor.svelte";
   import LayoutView from "#lib/components/layout/LayoutView.svelte";
   import ShapeSettings from "#lib/components/layout/ShapeSettings.svelte";
   import Panel from "#lib/components/Panel.svelte";
-  import { distancesBetween, loadLayout } from "#lib/layout.js";
+  import { distancesBetween, loadLayout, submodelNodes } from "#lib/layout.js";
   import { LayoutEditor } from "#lib/layoutEditor.svelte.js";
   import { outOfDateSequences } from "#lib/rebake.js";
   import { recognise } from "#lib/shapes/recognise.js";
@@ -57,6 +59,41 @@
   let stick = $state(false);
 
   const selected = $derived(editor?.model(selectedId));
+
+  /** The group being edited. Clicking models adds them to it, instead of selecting them. */
+  let groupId: string | undefined = $state();
+  const group = $derived(editor?.group(groupId));
+  const members = $derived.by(() => {
+    const lights: Record<string, "all" | number[]> = {};
+    for (const member of group?.members ?? []) {
+      const model = editor?.model(member.model_id);
+      const before = lights[member.model_id];
+      if (!model || before === "all") continue;
+      if (member.kind === "model") {
+        lights[model.id] = "all";
+        continue;
+      }
+      const submodel = model.submodels.find((s) => s.id === member.submodel_id);
+      if (submodel) lights[model.id] = [...(before ?? []), ...submodelNodes(model, submodel)];
+    }
+    return lights;
+  });
+
+  // Choosing a model, however it's done, finishes with the group
+  $effect(() => {
+    if (selectedId) groupId = undefined;
+  });
+
+  function chooseGroup(id: string | undefined) {
+    groupId = id;
+    if (id) selectedId = undefined;
+  }
+
+  const wiredIds = $derived(
+    editor?.current.controllers.flatMap((c) =>
+      c.wiring.flatMap((w) => ("model_id" in w ? [w.model_id] : [])),
+    ) ?? [],
+  );
   const shape = $derived(selected && shapeOf(selected));
   // Only some models have a shape to change
   const mode = $derived(chosenMode === "shape" && !shape ? "translate" : chosenMode);
@@ -175,6 +212,7 @@
 
   function startTracing(modelId?: string) {
     tracing = { modelId, points: [] };
+    groupId = undefined;
     if (!modelId) selectedId = undefined;
   }
 
@@ -314,7 +352,8 @@
       else return;
       e.preventDefault();
     } else if (key === "escape") {
-      selectedId = undefined;
+      if (groupId) groupId = undefined;
+      else selectedId = undefined;
     }
   }
 </script>
@@ -505,6 +544,8 @@
                 }}
                 {stick}
                 highlighted={drawing ? highlighted : []}
+                {members}
+                onPickModel={group ? (id) => editor?.toggleModel(group.id, id) : undefined}
                 onPickLight={(id, light) => {
                   if (id === selectedId) paper?.show(light);
                 }}
@@ -520,6 +561,9 @@
             {:else if showOrder}
               The first light on each model has a white square behind it. Data runs from blue to
               yellow, and white lines show where it goes on to the next model.
+            {:else if group}
+              Click a model to add it to {group.name}, or to take it out. Its lights are blue.
+              Press Escape when you've finished.
             {:else if drawing}
               Click a light to find it on the paper. Drag to look around.
             {:else if mode === "shape"}
@@ -646,6 +690,26 @@
           </Panel>
         {/if}
 
+        {#if group}
+          <Panel title="Group">
+            {#snippet headerRight()}
+              <button class="btn btn-xs" onclick={() => chooseGroup(undefined)}>
+                <PhCheck />
+                Done
+              </button>
+            {/snippet}
+            <GroupEditor
+              layout={editor.current}
+              {group}
+              onRename={(name) => editor?.renameGroup(group.id, name)}
+              onMembers={(next) => editor?.setMembers(group.id, next)}
+              onDelete={() => {
+                editor?.removeGroup(group.id);
+                groupId = undefined;
+              }} />
+          </Panel>
+        {/if}
+
         {#if shape}
           <Panel title="Shape">
             {#if comparison}
@@ -694,20 +758,71 @@
           {#if editor.current.models.length > 0}
             <ul class="menu menu-sm w-full p-0">
               {#each editor.current.models as model (model.id)}
+                {@const member = members[model.id]}
                 <li>
                   <button
                     class:menu-active={model.id === selectedId}
-                    aria-pressed={model.id === selectedId}
+                    aria-pressed={group ? member === "all" : model.id === selectedId}
                     onclick={() => {
-                      selectedId = model.id === selectedId ? undefined : model.id;
+                      if (group) editor?.toggleModel(group.id, model.id);
+                      else selectedId = model.id === selectedId ? undefined : model.id;
                     }}>
-                    {model.name}
+                    {#if group}
+                      <PhCheckCircleFill
+                        class={member === "all" ? "text-info" : "opacity-15"}
+                        aria-hidden="true" />
+                    {/if}
+                    <span class="grow">{model.name}</span>
+                    {#if !wiredIds.includes(model.id)}
+                      <span class="badge badge-warning badge-xs">Not wired</span>
+                    {/if}
+                    <span class="text-xs opacity-60">{model.nodes.length}</span>
                   </button>
                 </li>
               {/each}
             </ul>
           {:else}
-            <p class="text-gray-500">No models yet. Add a shape to make one.</p>
+            <p class="text-gray-500">
+              No models yet. Add a shape to make one. If you used an earlier version of
+              LEDPlayr, your data needs converting first: see "Moving from xLights" in the
+              README.
+            </p>
+          {/if}
+        </Panel>
+
+        <Panel title="Groups">
+          {#snippet headerRight()}
+            <button
+              class="btn btn-xs"
+              onclick={() => {
+                const first = selectedId
+                  ? [{ kind: "model" as const, model_id: selectedId }]
+                  : [];
+                chooseGroup(editor?.addGroup(first));
+              }}>
+              <PhPlus />
+              New group
+            </button>
+          {/snippet}
+          <p class="mb-2 text-sm opacity-70">
+            The sequence editor can run one effect across all the models in a group.
+          </p>
+          {#if editor.current.groups.length > 0}
+            <ul class="menu menu-sm w-full p-0">
+              {#each editor.current.groups as g (g.id)}
+                <li>
+                  <button
+                    class:menu-active={g.id === groupId}
+                    aria-pressed={g.id === groupId}
+                    onclick={() => chooseGroup(g.id === groupId ? undefined : g.id)}>
+                    <span class="grow">{g.name}</span>
+                    <span class="text-xs opacity-60">
+                      {g.members.length === 1 ? "1 member" : `${g.members.length} members`}
+                    </span>
+                  </button>
+                </li>
+              {/each}
+            </ul>
           {/if}
         </Panel>
       </div>

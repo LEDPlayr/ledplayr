@@ -25,7 +25,6 @@
     listScenes,
     saveProject,
   } from "#lib/client/index.js";
-  import ModelGroupEditor from "#lib/components/ModelGroupEditor.svelte";
   import Panel from "#lib/components/Panel.svelte";
   import ClipModal from "#lib/components/sequence/ClipModal.svelte";
   import Timeline from "#lib/components/sequence/Timeline.svelte";
@@ -420,7 +419,12 @@
     }
   };
 
-  let groupModalEl: HTMLDialogElement | undefined = $state();
+  // Groups are edited on the layout page, in another tab, so pick up changes from there
+  async function reloadLayout() {
+    if (document.visibilityState !== "visible" || !layout) return;
+    const latest = await loadLayout();
+    if (latest && latest.revision !== layout.revision) layout = latest;
+  }
 
   let clipModalTarget: ClipModalTarget | undefined = $state();
 
@@ -489,6 +493,8 @@
   });
 </script>
 
+<svelte:document onvisibilitychange={reloadLayout} />
+
 <svelte:head>
   <title>LEDPlayr: Sequence Editor - {projectName}</title>
 </svelte:head>
@@ -523,14 +529,14 @@
             <PhArrowSquareOutDuotone />
             Pop out
           </button>
-          <button
+          <a
             class="btn btn-sm"
-            onclick={() => {
-              groupModalEl?.showModal();
-            }}>
+            href={resolve("/layout")}
+            target="_blank"
+            title="Opens the layout in another tab. Changes appear here when you come back.">
             <PhUsersThreeDuotone />
-            Manage Groups
-          </button>
+            Edit Groups
+          </a>
         </div>
       {/if}
     </div>
@@ -550,27 +556,6 @@
       onClose={() => {
         clipModalTarget = undefined;
       }} />
-
-    <dialog bind:this={groupModalEl} class="modal">
-      <div class="modal-box max-w-2xl">
-        <h3 class="text-lg font-bold">Model Groups</h3>
-        <ModelGroupEditor
-          layout={index.layout}
-          onChange={(saved) => {
-            layout = saved;
-          }} />
-        <div class="modal-action">
-          <button
-            type="button"
-            class="btn"
-            onclick={() => {
-              groupModalEl?.close();
-            }}>
-            Close
-          </button>
-        </div>
-      </div>
-    </dialog>
 
     <!-- `src`/`currentTime` are owned imperatively by the audio-sync effect
          above (it needs to decide whether swapping clips warrants a reload),

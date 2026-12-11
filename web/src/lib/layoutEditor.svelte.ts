@@ -1,4 +1,11 @@
-import type { Controller, Layout, Model, Placement } from "#lib/client/index.js";
+import type {
+  Controller,
+  Group,
+  GroupMember,
+  Layout,
+  Model,
+  Placement,
+} from "#lib/client/index.js";
 import type { Shape } from "#lib/shapes/shape.js";
 
 import { saveLayout } from "#lib/client/index.js";
@@ -213,6 +220,55 @@ export class LayoutEditor {
         : without;
     });
     this.#change({ ...this.current, controllers });
+  }
+
+  group(id: string | undefined): Group | undefined {
+    return this.current.groups.find((g) => g.id === id);
+  }
+
+  #changeGroup(id: string, change: (group: Group) => Group) {
+    const groups = this.current.groups.map((g) => (g.id === id ? change(g) : g));
+    this.#change({ ...this.current, groups });
+  }
+
+  /** Add a group. Returns its ID. */
+  addGroup(members: GroupMember[] = []): string {
+    const names = this.current.groups.map((g) => g.name);
+    const group: Group = {
+      id: newId(),
+      name: names.includes("New group") ? uniqueName("New group", names) : "New group",
+      members,
+    };
+    this.#change({ ...this.current, groups: [...this.current.groups, group] });
+    return group.id;
+  }
+
+  renameGroup(id: string, name: string) {
+    const trimmed = name.trim();
+    if (!trimmed || trimmed === this.group(id)?.name) return;
+    this.#changeGroup(id, (g) => ({ ...g, name: trimmed }));
+  }
+
+  /** Replace a group's members, in the order effects cascade through them */
+  setMembers(id: string, members: GroupMember[]) {
+    this.#changeGroup(id, (g) => ({ ...g, members }));
+  }
+
+  /** Add a whole model to the end of a group, or take it out if it's there */
+  toggleModel(id: string, modelId: string) {
+    const group = this.group(id);
+    if (!group || !this.model(modelId)) return;
+    const whole = (m: GroupMember) => m.kind === "model" && m.model_id === modelId;
+    const members = group.members.some(whole)
+      ? group.members.filter((m) => !whole(m))
+      : [...group.members, { kind: "model" as const, model_id: modelId }];
+    this.setMembers(id, members);
+  }
+
+  removeGroup(id: string) {
+    if (!this.group(id)) return;
+    const groups = this.current.groups.filter((g) => g.id !== id);
+    this.#change({ ...this.current, groups });
   }
 
   /** Returns an error message if the layout couldn't be saved */

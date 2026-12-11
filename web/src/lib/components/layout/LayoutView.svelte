@@ -34,6 +34,10 @@
     highlighted?: number[];
     /** Called with the model and the light's place in it, when one is clicked */
     onPickLight?: (id: string, light: number) => void;
+    /** Lights in the group being edited, by model: all of them, or some by index */
+    members?: Record<string, "all" | number[]>;
+    /** Called instead of selecting a model when one is clicked */
+    onPickModel?: (id: string) => void;
     onPlace: (id: string, placement: Placement) => void;
     /** `amend` is set when this carries on from the last change */
     onReshape: (id: string, shape: Shape, amend: boolean) => void;
@@ -51,6 +55,8 @@
     stick = false,
     highlighted = [],
     onPickLight,
+    members = {},
+    onPickModel,
     onPlace,
     onReshape,
   }: Props = $props();
@@ -63,6 +69,7 @@
 
   const SELECTED = "#00ff99";
   const UNSELECTED = "#ffd9a0";
+  const MEMBER = "#38bdf8";
 
   const GHOST = "#e879f9";
   /** How far out from the house traced points are, in metres */
@@ -147,6 +154,10 @@
     }
     if (usedGizmo) return;
     const id = node && modelOfNode(index, node)?.id;
+    if (onPickModel) {
+      if (id) onPickModel(id);
+      return;
+    }
     selectedId = id;
     if (node && id) onPickLight?.(id, index.models.get(id)?.nodes.indexOf(node) ?? 0);
   }}>
@@ -185,7 +196,19 @@
           <T
             is={LightMaterial}
             size={model.id === selectedId ? 0.08 : 0.06}
-            color={model.id === selectedId ? SELECTED : UNSELECTED} />
+            color={model.id === selectedId
+              ? SELECTED
+              : members[model.id] === "all"
+                ? MEMBER
+                : UNSELECTED} />
+        </T.Points>
+      {/if}
+
+      {@const part = members[model.id]}
+      {#if Array.isArray(part)}
+        <T.Points renderOrder={3}>
+          <T is={geometry(part.map((i) => nodes[i]).filter((n) => n !== undefined))} />
+          <T is={LightMaterial} size={0.07} color={MEMBER} />
         </T.Points>
       {/if}
 
