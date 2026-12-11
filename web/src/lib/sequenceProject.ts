@@ -7,7 +7,7 @@ import { newId } from "#lib/utils.js";
 export type BlendMode = "normal" | "screen" | "darken" | "lighten" | "multiply" | "add";
 
 /** The version of the project format that's saved */
-export const PROJECT_VERSION = 2;
+export const PROJECT_VERSION = 3;
 
 /** An effect from `#lib/effects.ts`, run in one of its dimensions */
 export interface EffectClipEffect {
@@ -111,6 +111,20 @@ export function convertEffect(raw: unknown): ClipEffect {
     moving: "custom_moving_pattern" in old,
     custom,
   });
+}
+
+/**
+ * Many effects had a speed that only multiplied time, which is what the clip's speed does.
+ * Before version 3 both were saved, and now only the clip's is. Multiplying them together
+ * gives exactly the same frames when either was 1.
+ */
+function foldSpeed(clip: Clip) {
+  const effect = clip.effect;
+  if (isImported(effect) || typeof effect.params.speed !== "number") return;
+  const variant = findEffect(effect.effect)?.variants[effect.dimension];
+  if (!variant || "speed" in variant.defaults()) return;
+  clip.speed *= effect.params.speed;
+  delete effect.params.speed;
 }
 
 export interface Clip {
@@ -238,7 +252,10 @@ export function normalizeProject(raw: unknown): SequenceProject {
   }
 
   for (const layer of project.layers ?? []) {
-    for (const clip of layer.clips) clip.effect = convertEffect(clip.effect);
+    for (const clip of layer.clips) {
+      clip.effect = convertEffect(clip.effect);
+      foldSpeed(clip);
+    }
   }
   project.version = PROJECT_VERSION;
 

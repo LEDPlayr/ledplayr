@@ -61,10 +61,16 @@ A clip's effect is saved as:
   "kind": "effect",
   "effect": "stripes",
   "dimension": "3d",
-  "params": { "colors": [...], "width": 0.2, "speed": 1, "axis": "y" },
+  "params": { "colors": [...], "width": 0.2, "axis": "y" },
   "projection_scene": null
 }
 ```
+
+How fast an effect runs is the clip's **Speed**, which speeds up time for the whole clip.
+Effects don't have a speed of their own, unless it means something else. In Ripples,
+Meteors and Fireworks it's how fast each ring or meteor travels, separately from how often
+they appear. Projects from before version 3 had both, and the effect's is folded into the
+clip's when they're loaded.
 
 `projection_scene` is only used in 2D. Imported clips (`kind: "imported"`) aren't
 effects, and stay as they are.

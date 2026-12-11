@@ -143,7 +143,15 @@ function energyAt({ audio, frame }: DrawContext): BandEnergy {
 
 const color = (key = "color", label = "Color"): Setting => ({ kind: "color", key, label });
 const background = color("background", "Background");
-const speed: Setting = { kind: "number", key: "speed", label: "Speed", min: 0, step: 0.1 };
+/** Only for effects where it means more than how fast time passes, which the clip's speed
+ * does for every effect */
+const speedSetting = (label: string): Setting => ({
+  kind: "number",
+  key: "speed",
+  label,
+  min: 0,
+  step: 0.1,
+});
 const palette: Setting = { kind: "palette", key: "palette" };
 const width = (label: string): Setting => ({
   kind: "number",
@@ -180,6 +188,21 @@ const point = (key: string, label: string): Setting[] =>
 
 function variant<P>(v: Variant<P>): Variant {
   return v as unknown as Variant;
+}
+
+/**
+ * For effects whose speed only ever multiplied time. The clip's speed does that now, so
+ * they're drawn with a speed of 1. See `foldSpeed`.
+ */
+function clipSpeed<P>(v: {
+  defaults: () => P;
+  settings: Setting[];
+  draw: Variant<P & { speed: number }>["draw"];
+}): Variant {
+  return variant<P>({
+    ...v,
+    draw: (p, nodes, context) => v.draw({ ...p, speed: 1 }, nodes, context),
+  });
 }
 
 export interface PatternParams {
@@ -265,14 +288,13 @@ export const EFFECTS: EffectDefinition[] = [
     name: "Bars",
     group: "Movement",
     variants: {
-      "2d": variant({
+      "2d": clipSpeed({
         defaults: () => ({
           color: RED,
           background: OFF,
           axis: "u" as const,
           count: 4,
           softness: 0.05,
-          speed: 1,
           direction: 1 as const,
         }),
         settings: [
@@ -305,7 +327,6 @@ export const EFFECTS: EffectDefinition[] = [
               { value: -1, label: "Reverse" },
             ],
           },
-          speed,
         ],
         draw: across(
           (p, { t }) =>
@@ -345,7 +366,7 @@ export const EFFECTS: EffectDefinition[] = [
             step: 0.05,
           },
           width("Trail Width"),
-          speed,
+          speedSetting("Travel Speed"),
         ],
         draw: across(
           (p, { t }) =>
@@ -361,7 +382,7 @@ export const EFFECTS: EffectDefinition[] = [
     group: "Movement",
     shared: ["armCount"],
     variants: {
-      "2d": variant({
+      "2d": clipSpeed({
         defaults: () => ({
           palette: [
             { color: { r: 0, g: 0, b: 0 } },
@@ -369,7 +390,6 @@ export const EFFECTS: EffectDefinition[] = [
             { color: { r: 255, g: 255, b: 200 } },
           ] as Palette,
           armCount: 6,
-          speed: 1,
           radialFalloff: 0.3,
         }),
         settings: [
@@ -382,7 +402,6 @@ export const EFFECTS: EffectDefinition[] = [
             max: 1,
             step: 0.05,
           },
-          speed,
           palette,
         ],
         draw: across(
@@ -391,7 +410,7 @@ export const EFFECTS: EffectDefinition[] = [
               spiral(u, v, t, p),
         ),
       }),
-      "3d": variant({
+      "3d": clipSpeed({
         defaults: () => ({
           palette: [
             { color: { r: 0, g: 0, b: 0 } },
@@ -401,13 +420,11 @@ export const EFFECTS: EffectDefinition[] = [
           axis: "z" as const,
           center: { x: 0, y: 0, z: 0 },
           armCount: 4,
-          speed: 1,
         }),
         settings: [
           axis("Rotation Axis"),
           ...point("center", "Center"),
           { kind: "number", key: "armCount", label: "Arm Count", min: 1, step: 1 },
-          speed,
           palette,
         ],
         draw: through(orbit3d),
@@ -420,13 +437,12 @@ export const EFFECTS: EffectDefinition[] = [
     group: "Nature",
     shared: ["density"],
     variants: {
-      "2d": variant({
-        defaults: () => ({ color: RED, background: OFF, density: 0.3, speed: 1 }),
+      "2d": clipSpeed({
+        defaults: () => ({ color: RED, background: OFF, density: 0.3 }),
         settings: [
           color(),
           background,
           { kind: "number", key: "density", label: "Density", min: 0, max: 1, step: 0.05 },
-          speed,
         ],
         draw: across(
           (p, { t }) =>
@@ -434,13 +450,12 @@ export const EFFECTS: EffectDefinition[] = [
               rain(u, v, t, p),
         ),
       }),
-      "3d": variant({
+      "3d": clipSpeed({
         defaults: () => ({
           color: RED,
           background: OFF,
           axis: "z" as const,
           density: 0.3,
-          speed: 1,
           scale: 3,
         }),
         settings: [
@@ -449,7 +464,6 @@ export const EFFECTS: EffectDefinition[] = [
           axis("Falls Along Axis"),
           { kind: "number", key: "density", label: "Density", min: 0, max: 1, step: 0.05 },
           { kind: "number", key: "scale", label: "Scale", min: 0.01, step: 0.1 },
-          speed,
         ],
         draw: through(rain3d),
       }),
@@ -460,13 +474,12 @@ export const EFFECTS: EffectDefinition[] = [
     name: "Puddles",
     group: "Nature",
     variants: {
-      "2d": variant({
-        defaults: () => ({ color: RED, background: OFF, speed: 1, ripple: 0.05 }),
+      "2d": clipSpeed({
+        defaults: () => ({ color: RED, background: OFF, ripple: 0.05 }),
         settings: [
           color(),
           background,
           { kind: "number", key: "ripple", label: "Ripple", min: 0, max: 1, step: 0.01 },
-          speed,
         ],
         draw: across(
           (p, { t }) =>
@@ -481,11 +494,10 @@ export const EFFECTS: EffectDefinition[] = [
     name: "Fire",
     group: "Nature",
     variants: {
-      "2d": variant({
-        defaults: () => ({ intensity: 1, speed: 1, palette: DEFAULT_FIRE_PALETTE }),
+      "2d": clipSpeed({
+        defaults: () => ({ intensity: 1, palette: DEFAULT_FIRE_PALETTE }),
         settings: [
           { kind: "number", key: "intensity", label: "Intensity", min: 0, max: 1, step: 0.05 },
-          speed,
           palette,
         ],
         draw: across(
@@ -526,7 +538,7 @@ export const EFFECTS: EffectDefinition[] = [
               { value: "random", label: "Random" },
             ],
           },
-          speed,
+          speedSetting("Ring Speed"),
         ],
         draw: across(
           (p, { t }) =>
@@ -547,7 +559,7 @@ export const EFFECTS: EffectDefinition[] = [
           background,
           ...point("origin", "Origin"),
           { kind: "number", key: "width", label: "Shell Width (m)", min: 0.01, step: 0.1 },
-          speed,
+          speedSetting("Ring Speed"),
         ],
         draw: through(shockwave3d),
       }),
@@ -558,7 +570,7 @@ export const EFFECTS: EffectDefinition[] = [
     name: "Plasma",
     group: "Nature",
     variants: {
-      "2d": variant({
+      "2d": clipSpeed({
         defaults: () => ({
           palette: [
             { color: { r: 10, g: 0, b: 40 } },
@@ -567,11 +579,9 @@ export const EFFECTS: EffectDefinition[] = [
             { color: { r: 255, g: 220, b: 240 } },
           ] as Palette,
           scale: 3,
-          speed: 1,
         }),
         settings: [
           { kind: "number", key: "scale", label: "Scale", min: 0.1, step: 0.1 },
-          speed,
           palette,
         ],
         draw: across(
@@ -580,7 +590,7 @@ export const EFFECTS: EffectDefinition[] = [
               plasma(u, v, t, p),
         ),
       }),
-      "3d": variant({
+      "3d": clipSpeed({
         defaults: () => ({
           palette: [
             { color: { r: 10, g: 10, b: 30 } },
@@ -588,11 +598,9 @@ export const EFFECTS: EffectDefinition[] = [
             { color: { r: 255, g: 200, b: 120 } },
           ] as Palette,
           scale: 3,
-          speed: 1,
         }),
         settings: [
           { kind: "number", key: "scale", label: "Scale", min: 0.01, step: 0.1 },
-          speed,
           palette,
         ],
         draw: through(volumetricNoise),
@@ -721,15 +729,14 @@ export const EFFECTS: EffectDefinition[] = [
     name: "Explosion",
     group: "Celebration",
     variants: {
-      "2d": variant({
+      "2d": clipSpeed({
         defaults: () => ({
           origin: { u: 0.5, v: 0.5 },
           color: RED,
           background: OFF,
-          speed: 1,
           width: 0.1,
         }),
-        settings: [color(), background, width("Ring Width"), speed],
+        settings: [color(), background, width("Ring Width")],
         draw: across(
           (p, { t }) =>
             (u, v) =>
@@ -778,7 +785,7 @@ export const EFFECTS: EffectDefinition[] = [
             step: 0.05,
           },
           width("Trail Width"),
-          speed,
+          speedSetting("Travel Speed"),
           palette,
         ],
         draw: across(

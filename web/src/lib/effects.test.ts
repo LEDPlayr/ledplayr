@@ -131,7 +131,7 @@ test("every 2D effect has a new name", () => {
 
 test("loading a project saves it in the new format", () => {
   const project = normalizeProject(oldProject({ solid: RED }));
-  expect(project.version).toBe(2);
+  expect(project.version).toBe(3);
   expect(JSON.stringify(project)).not.toContain('"solid":{');
 });
 
@@ -245,9 +245,18 @@ test("each effect is listed once", () => {
 
 test("changing dimension keeps the colours and speed", () => {
   const rain = findEffect("rain");
-  const two = { ...rain!.variants["2d"]!.defaults(), color: { r: 1, g: 2, b: 3 }, speed: 7 };
+  const two = {
+    ...rain!.variants["2d"]!.defaults(),
+    color: { r: 1, g: 2, b: 3 },
+    density: 0.7,
+  };
   const three = carryOver(rain!, two, rain!.variants["3d"]!.defaults());
-  expect(three).toMatchObject({ color: { r: 1, g: 2, b: 3 }, speed: 7, axis: "z", scale: 3 });
+  expect(three).toMatchObject({
+    color: { r: 1, g: 2, b: 3 },
+    density: 0.7,
+    axis: "z",
+    scale: 3,
+  });
   // It's a copy
   (three.color as Color).r = 9;
   expect(two.color.r).toBe(1);
@@ -292,7 +301,8 @@ test("merged effects switch between 2D and 3D, keeping colours, palettes and spe
       if (key === "palette") changed[key] = [{ color: { r: 4, g: 5, b: 6 } }];
     }
     const switched = carryOver(effect, changed, three);
-    expect(switched.speed, id).toBe(5);
+    // Only Ripples has a speed of its own, for its rings. The others use the clip's.
+    expect(switched.speed, id).toBe(id === "ripples" ? 5 : undefined);
     for (const key of Object.keys(three)) {
       if (
         key === "palette" ||
@@ -301,7 +311,7 @@ test("merged effects switch between 2D and 3D, keeping colours, palettes and spe
         expect(switched[key], `${id} ${key}`).toEqual(changed[key]);
     }
     // And back again
-    expect(carryOver(effect, switched, two).speed).toBe(5);
+    expect(carryOver(effect, switched, two).speed).toBe(id === "ripples" ? 5 : undefined);
   }
 });
 
@@ -320,4 +330,52 @@ test("positions and sizes aren't kept, since each dimension measures them differ
     spiral.variants["3d"]!.defaults(),
   );
   expect(arms.armCount).toBe(9);
+});
+
+test("an effect's speed that only scaled time becomes the clip's", () => {
+  const rainParams = { color: RED, background: BLACK, density: 0.5, speed: 2.5 };
+  const project = normalizeProject(
+    oldProject({
+      kind: "effect2d",
+      effect: "rain",
+      projection_scene: null,
+      params: rainParams,
+    }),
+  );
+  const clip = project.layers[0].clips[0];
+  expect(clip.speed).toBe(2.5);
+  expect(clip.effect).not.toHaveProperty("params.speed");
+
+  // Both changed: they multiply
+  const both = normalizeProject(
+    oldProject({ kind: "effect3d", effect: "orbit3d", params: { speed: 2 } }, 1.5),
+  );
+  expect(both.layers[0].clips[0].speed).toBe(3);
+
+  // Where it means more, it stays
+  const ripples = normalizeProject(
+    oldProject({ kind: "effect2d", effect: "ripples", params: { speed: 4 } }, 2),
+  );
+  expect(ripples.layers[0].clips[0]).toMatchObject({
+    speed: 2,
+    effect: { params: { speed: 4 } },
+  });
+
+  // Loading again changes nothing
+  expect(normalizeProject(structuredClone(project))).toEqual(project);
+});
+
+test("only effects where it means more have a speed setting", () => {
+  const withSpeed = EFFECTS.flatMap((e) =>
+    Object.entries(e.variants)
+      .filter(([, v]) => v.settings.some((s) => s.key === "speed"))
+      .map(([d]) => `${e.id} ${d}`),
+  );
+  expect(withSpeed).toEqual(["meteors 2d", "ripples 2d", "ripples 3d", "fireworks 2d"]);
+  for (const e of EFFECTS) {
+    for (const v of Object.values(e.variants)) {
+      expect(v.settings.some((s) => s.key === "speed")).toBe("speed" in v.defaults());
+      expect(v.settings.every((s) => s.kind !== "number" || s.label !== "Speed")).toBe(true);
+    }
+  }
 });
