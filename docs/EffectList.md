@@ -210,6 +210,14 @@ in its old format, bakes to the same frames as in Milestone 0.
 
 **Goal:** No effect exists twice under different names.
 
+**Status:** Done. Shockwave is now Ripples in 3D, Orbit is Spiral in 3D, and Volumetric
+Noise is Plasma in 3D. Clips with the old names, from before or after Milestone 1, are
+renamed when loaded, and bake to the same frames as in Milestone 0.
+
+Changing dimension keeps colours, palettes and speed, plus settings an effect marks as
+`shared`, such as Spiral's arm count and Rain's density. Positions and sizes go back to
+their defaults, since 2D measures them across the view and 3D in metres.
+
 ### Tasks
 1. Merge Ripples and Shockwave, Plasma and Volumetric Noise, and Spiral and Orbit.
 2. Convert clips that use the old names.

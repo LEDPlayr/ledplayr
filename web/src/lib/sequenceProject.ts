@@ -56,8 +56,16 @@ export function isImported(effect: ClipEffect): effect is ImportedClipEffect {
 const RENAMED: Record<string, string> = {
   vu_bars: "level_meter",
   rain3d: "rain",
-  shockwave3d: "shockwave",
-  orbit3d: "orbit",
+  shockwave3d: "ripples",
+  orbit3d: "spiral",
+  volumetric_noise: "plasma",
+};
+
+/** 3D effects that were briefly separate, and became the 3D side of a 2D one */
+const MERGED: Record<string, string> = {
+  shockwave: "ripples",
+  orbit: "spiral",
+  volumetric_noise: "plasma",
 };
 
 /**
@@ -74,9 +82,13 @@ export function convertEffect(raw: unknown): ClipEffect {
   ): EffectClipEffect => ({ kind: "effect", effect: id, dimension, params, projection_scene });
 
   switch (old.kind) {
-    case "effect":
+    case "effect": {
+      const current = old as unknown as EffectClipEffect;
+      const merged = MERGED[current.effect];
+      return merged ? { ...current, effect: merged } : current;
+    }
     case "imported":
-      return old as unknown as ClipEffect;
+      return old as unknown as ImportedClipEffect;
     case "effect2d":
     case "effect3d": {
       const name = old.effect as string;

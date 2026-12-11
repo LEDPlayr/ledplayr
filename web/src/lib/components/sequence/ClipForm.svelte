@@ -112,8 +112,8 @@
 
   function pickDimension(d: Dimension) {
     const next = definition?.variants[d];
-    if (!next || d === dimension) return;
-    params = carryOver($state.snapshot(params), next.defaults());
+    if (!definition || !next || d === dimension) return;
+    params = carryOver(definition, $state.snapshot(params), next.defaults());
     dimension = d;
   }
 

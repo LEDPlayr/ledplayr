@@ -103,6 +103,11 @@ export interface EffectDefinition {
   id: string;
   name: string;
   group: EffectGroup;
+  /**
+   * Settings, besides colours, palettes and speed, that mean the same in each dimension,
+   * so they're kept when it changes
+   */
+  shared?: string[];
   /** In the order they're offered */
   variants: Partial<Record<Dimension, Variant>>;
 }
@@ -354,6 +359,7 @@ export const EFFECTS: EffectDefinition[] = [
     id: "spiral",
     name: "Spiral",
     group: "Movement",
+    shared: ["armCount"],
     variants: {
       "2d": variant({
         defaults: () => ({
@@ -385,13 +391,6 @@ export const EFFECTS: EffectDefinition[] = [
               spiral(u, v, t, p),
         ),
       }),
-    },
-  },
-  {
-    id: "orbit",
-    name: "Orbit",
-    group: "Movement",
-    variants: {
       "3d": variant({
         defaults: () => ({
           palette: [
@@ -419,6 +418,7 @@ export const EFFECTS: EffectDefinition[] = [
     id: "rain",
     name: "Rain",
     group: "Nature",
+    shared: ["density"],
     variants: {
       "2d": variant({
         defaults: () => ({ color: RED, background: OFF, density: 0.3, speed: 1 }),
@@ -534,13 +534,6 @@ export const EFFECTS: EffectDefinition[] = [
               ripples(u, v, t, p),
         ),
       }),
-    },
-  },
-  {
-    id: "shockwave",
-    name: "Shockwave",
-    group: "Nature",
-    variants: {
       "3d": variant({
         defaults: () => ({
           origin: { x: 0, y: 0, z: 0 },
@@ -587,13 +580,6 @@ export const EFFECTS: EffectDefinition[] = [
               plasma(u, v, t, p),
         ),
       }),
-    },
-  },
-  {
-    id: "volumetric_noise",
-    name: "Volumetric Noise",
-    group: "Nature",
-    variants: {
       "3d": variant({
         defaults: () => ({
           palette: [
@@ -830,17 +816,22 @@ export function setSetting(params: Params, key: string, value: unknown) {
   at[last] = value;
 }
 
+const isColor = (value: unknown) =>
+  typeof value === "object" && value !== null && "r" in value && "g" in value && "b" in value;
+
 /**
- * Settings for an effect in another dimension, keeping those that mean the same in both,
- * such as colours and speed.
+ * Settings for an effect in another dimension, keeping those that mean the same in both:
+ * colours, palettes, speed, and what the effect says is `shared`. Others, such as
+ * positions and sizes, are measured differently in each, so start again.
  */
-export function carryOver(from: Params, to: Params): Params {
-  const kept = Object.entries(from).filter(
-    ([key, value]) =>
-      key in to &&
-      typeof value === typeof to[key] &&
-      Array.isArray(value) === Array.isArray(to[key]),
-  );
+export function carryOver(effect: EffectDefinition, from: Params, to: Params): Params {
+  const keep = (key: string, value: unknown) => {
+    if (!(key in to)) return false;
+    if (isColor(value)) return isColor(to[key]);
+    if (key === "palette") return Array.isArray(value) && Array.isArray(to[key]);
+    return (key === "speed" || effect.shared?.includes(key)) && typeof value === typeof to[key];
+  };
+  const kept = Object.entries(from).filter(([key, value]) => keep(key, value));
   return { ...to, ...structuredClone(Object.fromEntries(kept)) };
 }
 

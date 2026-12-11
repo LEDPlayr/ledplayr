@@ -412,8 +412,9 @@ fn scale_effect(effect: &mut Value, scale: f32) {
     let name = match (text("kind"), text("dimension")) {
         (Some("effect3d"), _) => text("effect"),
         (Some("effect"), Some("3d")) => match text("effect") {
-            Some("shockwave") => Some("shockwave3d"),
-            Some("orbit") => Some("orbit3d"),
+            Some("ripples" | "shockwave") => Some("shockwave3d"),
+            Some("spiral" | "orbit") => Some("orbit3d"),
+            Some("plasma") => Some("volumetric_noise"),
             Some("rain") => Some("rain3d"),
             other => other,
         },

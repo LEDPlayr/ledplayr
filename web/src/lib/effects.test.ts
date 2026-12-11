@@ -87,14 +87,9 @@ test("old clips are converted", () => {
       { a: 1 },
     ],
     [{ kind: "effect3d", effect: "rain3d", params: { a: 1 } }, "rain", "3d", { a: 1 }],
-    [{ kind: "effect3d", effect: "orbit3d", params: {} }, "orbit", "3d", {}],
-    [{ kind: "effect3d", effect: "shockwave3d", params: {} }, "shockwave", "3d", {}],
-    [
-      { kind: "effect3d", effect: "volumetric_noise", params: {} },
-      "volumetric_noise",
-      "3d",
-      {},
-    ],
+    [{ kind: "effect3d", effect: "orbit3d", params: {} }, "spiral", "3d", {}],
+    [{ kind: "effect3d", effect: "shockwave3d", params: {} }, "ripples", "3d", {}],
+    [{ kind: "effect3d", effect: "volumetric_noise", params: {} }, "plasma", "3d", {}],
   ];
   for (const [old, effect, dimension, params] of cases) {
     const converted = convertEffect(old);
@@ -251,7 +246,7 @@ test("each effect is listed once", () => {
 test("changing dimension keeps the colours and speed", () => {
   const rain = findEffect("rain");
   const two = { ...rain!.variants["2d"]!.defaults(), color: { r: 1, g: 2, b: 3 }, speed: 7 };
-  const three = carryOver(two, rain!.variants["3d"]!.defaults());
+  const three = carryOver(rain!, two, rain!.variants["3d"]!.defaults());
   expect(three).toMatchObject({ color: { r: 1, g: 2, b: 3 }, speed: 7, axis: "z", scale: 3 });
   // It's a copy
   (three.color as Color).r = 9;
@@ -263,4 +258,66 @@ test("names say which dimension, when there's a choice", () => {
   expect(name({ kind: "effect3d", effect: "rain3d", params: {} })).toBe("Rain (3D)");
   expect(name({ kind: "effect2d", effect: "fire", params: {} })).toBe("Fire");
   expect(name({ moving_pattern: "rainbow" })).toBe("Moving pattern: rainbow");
+});
+
+test("clips saved before the pairs were merged are renamed", () => {
+  for (const [old, now] of [
+    ["shockwave", "ripples"],
+    ["orbit", "spiral"],
+    ["volumetric_noise", "plasma"],
+  ]) {
+    const params = { a: 1 };
+    const effect = {
+      kind: "effect",
+      effect: old,
+      dimension: "3d",
+      params,
+      projection_scene: null,
+    };
+    expect(convertEffect(effect)).toEqual({ ...effect, effect: now });
+  }
+  expect(EFFECTS.map((e) => e.id)).not.toContain("shockwave");
+});
+
+test("merged effects switch between 2D and 3D, keeping colours, palettes and speed", () => {
+  for (const id of ["ripples", "spiral", "plasma"]) {
+    const effect = findEffect(id)!;
+    expect(Object.keys(effect.variants).sort(), id).toEqual(["2d", "3d"]);
+    const two = effect.variants["2d"]!.defaults();
+    const three = effect.variants["3d"]!.defaults();
+    const changed: Record<string, unknown> = { ...two, speed: 5 };
+    for (const [key, value] of Object.entries(changed)) {
+      if (typeof value === "object" && value && "r" in value)
+        changed[key] = { r: 1, g: 2, b: 3 };
+      if (key === "palette") changed[key] = [{ color: { r: 4, g: 5, b: 6 } }];
+    }
+    const switched = carryOver(effect, changed, three);
+    expect(switched.speed, id).toBe(5);
+    for (const key of Object.keys(three)) {
+      if (
+        key === "palette" ||
+        (typeof three[key] === "object" && "r" in (three[key] as object))
+      )
+        expect(switched[key], `${id} ${key}`).toEqual(changed[key]);
+    }
+    // And back again
+    expect(carryOver(effect, switched, two).speed).toBe(5);
+  }
+});
+
+test("positions and sizes aren't kept, since each dimension measures them differently", () => {
+  const ripples = findEffect("ripples")!;
+  const two = { ...ripples.variants["2d"]!.defaults(), width: 0.9 };
+  const three = carryOver(ripples, two, ripples.variants["3d"]!.defaults());
+  expect(three.origin).toEqual({ x: 0, y: 0, z: 0 });
+  expect(three.width).toBe(0.5);
+  expect(three).not.toHaveProperty("originMode");
+
+  const spiral = findEffect("spiral")!;
+  const arms = carryOver(
+    spiral,
+    { ...spiral.variants["2d"]!.defaults(), armCount: 9 },
+    spiral.variants["3d"]!.defaults(),
+  );
+  expect(arms.armCount).toBe(9);
 });
