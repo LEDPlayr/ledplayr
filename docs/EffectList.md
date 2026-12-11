@@ -148,6 +148,23 @@ Each milestone below has success criteria. Don't start the next until they're me
 
 **Goal:** A known starting point.
 
+**Status:** Done. Baked in the browser from a copy of the local instance. Baking twice
+gave the same frames. FSEQ files contain a new UUID every time, so compare the SHA-256
+of the decoded frames, not the files.
+
+| Project | Frames | SHA-256 of the frames |
+|---|---|---|
+| Test | 138 | `56ec0e145cfddd6943c1fb25d3cde8cb73303d32d2ab6f1b3ac359d8d76709c8` |
+| Audio | 200, all dark | `0aee8d72228379560b628f77e063cba2317cfd19ecc8a951c1342c47b79a3cca` |
+| abc | 1, all dark | `31d302e23778cfdcb61f283f71b24247c56eb90a1d20b43bf88327388fe2102c` |
+| Everything | 1,840 | `20a7703acc2b90e5942776cfe615403c0ad0d8f9e6a6ba8ac43b56553155f83f` |
+
+All of them have 5,979 channels at 25 ms. Everything was made for this baseline. It has
+one clip of each of the 23 effects, with the clip form's defaults, two seconds each,
+on every light. Five more layers repeat them, staggered, on the Christmas Trees group
+(per model, and as a group), a Reindeer submodel, the whole Reindeer and every light
+again, using each blend mode. The Bluey audio runs underneath for the music effects.
+
 ### Tasks
 1. Bake every local project, and keep the files to compare against later.
 
