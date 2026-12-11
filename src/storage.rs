@@ -34,6 +34,7 @@ pub enum StorageType {
     Media,
     Meshes,
     Projects,
+    Pictures,
 }
 
 impl Display for StorageType {
@@ -43,6 +44,7 @@ impl Display for StorageType {
             Self::Media => f.write_str("media"),
             Self::Meshes => f.write_str("meshes"),
             Self::Projects => f.write_str("projects"),
+            Self::Pictures => f.write_str("pictures"),
         }
     }
 }
@@ -65,6 +67,10 @@ pub fn init(cfg: &Config) -> Result<()> {
     tracing::debug!("Creating 'projects' directory");
     let projects = path.join(StorageType::Projects.to_string());
     std::fs::create_dir_all(projects).context("Couldn't create 'projects' directory")?;
+
+    tracing::debug!("Creating 'pictures' directory");
+    let pictures = path.join(StorageType::Pictures.to_string());
+    std::fs::create_dir_all(pictures).context("Couldn't create 'pictures' directory")?;
 
     Ok(())
 }
@@ -140,7 +146,7 @@ pub fn write_file(cfg: &Config, filename: &str, st: StorageType, data: &[u8]) ->
 }
 
 /// Replace whatever is at `path` in one step, so a power cut can't leave half a file
-fn persist(file: NamedTempFile, path: &Path) -> Result<()> {
+pub(crate) fn persist(file: NamedTempFile, path: &Path) -> Result<()> {
     use std::os::unix::fs::PermissionsExt;
 
     // Temporary files are private, but these are as public as any other

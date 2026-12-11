@@ -28,6 +28,7 @@
         <li><a href={resolve("/layout")}>Arrange Layout and Groups</a></li>
         <li><a href={resolve("/controllers")}>Manage Controllers</a></li>
         <li><a href={resolve("/submodels")}>Manage Submodels</a></li>
+        <li><a href={resolve("/pictures")}>Manage Pictures</a></li>
         <li><a href={resolve("/display")}>Test Display</a></li>
       </ul>
     </li>

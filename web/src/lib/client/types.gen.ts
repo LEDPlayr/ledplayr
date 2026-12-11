@@ -251,6 +251,55 @@ export const Pattern = {
 
 export type Pattern = (typeof Pattern)[keyof typeof Pattern];
 
+/**
+ * A picture, GIF or video, as frames the size the lights need. The browser makes the
+ * frames when it's uploaded, and they're kept with the original.
+ */
+export type Picture = {
+  columns: number;
+  /**
+   * How long each frame shows, in milliseconds
+   */
+  durations_ms: Array<number>;
+  /**
+   * Frames are kept side by side in images of this many frames, `columns` across
+   */
+  frames_per_sheet: number;
+  height: number;
+  /**
+   * Taken from the folder it's kept in
+   */
+  name: string;
+  original_height: number;
+  /**
+   * The name of the file it was made from
+   */
+  original_name: string;
+  /**
+   * The size of the original, in pixels
+   */
+  original_width: number;
+  /**
+   * Of each frame, in pixels
+   */
+  width: number;
+};
+
+export type PictureUpload = {
+  /**
+   * `frames-0.png`, `frames-1.png` and so on
+   */
+  frames: Array<Blob | File>;
+  /**
+   * The file it was made from, as `original.` and its extension
+   */
+  original: Blob | File;
+  /**
+   * `picture.json`, describing the frames
+   */
+  picture: Blob | File;
+};
+
 export type Placement = {
   position: [number, number, number];
   /**
@@ -1278,6 +1327,167 @@ export type ListMeshesResponses = {
 };
 
 export type ListMeshesResponse = ListMeshesResponses[keyof ListMeshesResponses];
+
+export type DelPictureData = {
+  body?: never;
+  path: {
+    /**
+     * The picture
+     */
+    name: string;
+  };
+  query?: never;
+  url: "/api/picture/{name}";
+};
+
+export type DelPictureErrors = {
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type DelPictureError = DelPictureErrors[keyof DelPictureErrors];
+
+export type DelPictureResponses = {
+  /**
+   * The picture was deleted
+   */
+  200: Status;
+};
+
+export type DelPictureResponse = DelPictureResponses[keyof DelPictureResponses];
+
+export type GetPictureData = {
+  body?: never;
+  path: {
+    /**
+     * The picture
+     */
+    name: string;
+  };
+  query?: never;
+  url: "/api/picture/{name}";
+};
+
+export type GetPictureErrors = {
+  /**
+   * There's no picture of that name
+   */
+  404: Status;
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type GetPictureError = GetPictureErrors[keyof GetPictureErrors];
+
+export type GetPictureResponses = {
+  /**
+   * The picture
+   */
+  200: Picture;
+};
+
+export type GetPictureResponse = GetPictureResponses[keyof GetPictureResponses];
+
+export type SavePictureData = {
+  body: PictureUpload;
+  path: {
+    /**
+     * The picture
+     */
+    name: string;
+  };
+  query?: never;
+  url: "/api/picture/{name}";
+};
+
+export type SavePictureErrors = {
+  /**
+   * It isn't a whole picture
+   */
+  400: Status;
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type SavePictureError = SavePictureErrors[keyof SavePictureErrors];
+
+export type SavePictureResponses = {
+  /**
+   * The picture was saved
+   */
+  200: Picture;
+};
+
+export type SavePictureResponse = SavePictureResponses[keyof SavePictureResponses];
+
+export type GetPictureFileData = {
+  body?: never;
+  path: {
+    /**
+     * The picture
+     */
+    name: string;
+    /**
+     * The file
+     */
+    file: string;
+  };
+  query?: never;
+  url: "/api/picture/{name}/{file}";
+};
+
+export type GetPictureFileErrors = {
+  /**
+   * The file wasn't found
+   */
+  404: Status;
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type GetPictureFileError = GetPictureFileErrors[keyof GetPictureFileErrors];
+
+export type GetPictureFileResponses = {
+  /**
+   * The file
+   */
+  200: Blob | File;
+};
+
+export type GetPictureFileResponse = GetPictureFileResponses[keyof GetPictureFileResponses];
+
+export type ListPicturesData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/pictures";
+};
+
+export type ListPicturesErrors = {
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type ListPicturesError = ListPicturesErrors[keyof ListPicturesErrors];
+
+export type ListPicturesResponses = {
+  /**
+   * The pictures
+   */
+  200: Array<Picture>;
+};
+
+export type ListPicturesResponse = ListPicturesResponses[keyof ListPicturesResponses];
 
 export type GetStatusData = {
   body?: never;

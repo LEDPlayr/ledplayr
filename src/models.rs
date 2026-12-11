@@ -375,3 +375,48 @@ impl TryFrom<Schedule> for db::models::NewSchedule {
         })
     }
 }
+
+/// A picture, GIF or video, as frames the size the lights need. The browser makes the
+/// frames when it's uploaded, and they're kept with the original.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct Picture {
+    /// Taken from the folder it's kept in
+    #[serde(default)]
+    #[schema(required = true)]
+    pub name: String,
+    /// Of each frame, in pixels
+    pub width: u32,
+    pub height: u32,
+    /// How long each frame shows, in milliseconds
+    pub durations_ms: Vec<u32>,
+    /// Frames are kept side by side in images of this many frames, `columns` across
+    pub frames_per_sheet: u32,
+    pub columns: u32,
+    /// The name of the file it was made from
+    pub original_name: String,
+    /// The size of the original, in pixels
+    pub original_width: u32,
+    pub original_height: u32,
+}
+
+impl Picture {
+    /// The images the frames are kept in
+    pub fn sheets(&self) -> usize {
+        self.durations_ms
+            .len()
+            .div_ceil(self.frames_per_sheet.max(1) as usize)
+    }
+}
+
+#[derive(ToSchema)]
+pub struct PictureUpload {
+    /// `picture.json`, describing the frames
+    #[schema(value_type = String, format = Binary)]
+    pub picture: Vec<u8>,
+    /// `frames-0.png`, `frames-1.png` and so on
+    #[schema(value_type = Vec<String>, format = Binary)]
+    pub frames: Vec<Vec<u8>>,
+    /// The file it was made from, as `original.` and its extension
+    #[schema(value_type = String, format = Binary)]
+    pub original: Vec<u8>,
+}

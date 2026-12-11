@@ -21,6 +21,9 @@ import type {
   DelMeshData,
   DelMeshErrors,
   DelMeshResponses,
+  DelPictureData,
+  DelPictureErrors,
+  DelPictureResponses,
   DelPlaylistData,
   DelPlaylistErrors,
   DelPlaylistResponses,
@@ -60,6 +63,12 @@ import type {
   GetMediaData,
   GetMediaErrors,
   GetMediaResponses,
+  GetPictureData,
+  GetPictureErrors,
+  GetPictureFileData,
+  GetPictureFileErrors,
+  GetPictureFileResponses,
+  GetPictureResponses,
   GetPlaylistData,
   GetPlaylistErrors,
   GetPlaylistResponses,
@@ -107,6 +116,9 @@ import type {
   ListMeshesData,
   ListMeshesErrors,
   ListMeshesResponses,
+  ListPicturesData,
+  ListPicturesErrors,
+  ListPicturesResponses,
   ListPlaylistsData,
   ListPlaylistsErrors,
   ListPlaylistsNumberedData,
@@ -155,6 +167,9 @@ import type {
   SaveLayoutData,
   SaveLayoutErrors,
   SaveLayoutResponses,
+  SavePictureData,
+  SavePictureErrors,
+  SavePictureResponses,
   SaveProjectData,
   SaveProjectErrors,
   SaveProjectResponses,
@@ -596,6 +611,75 @@ export const listMeshes = <ThrowOnError extends boolean = false>(
 ): RequestResult<ListMeshesResponses, ListMeshesErrors, ThrowOnError> =>
   (options?.client ?? client).get<ListMeshesResponses, ListMeshesErrors, ThrowOnError>({
     url: "/api/meshes",
+    ...options,
+  });
+
+/**
+ * Delete a picture
+ */
+export const delPicture = <ThrowOnError extends boolean = false>(
+  options: Options<DelPictureData, ThrowOnError>,
+): RequestResult<DelPictureResponses, DelPictureErrors, ThrowOnError> =>
+  (options.client ?? client).delete<DelPictureResponses, DelPictureErrors, ThrowOnError>({
+    url: "/api/picture/{name}",
+    ...options,
+  });
+
+/**
+ * Get a picture
+ *
+ * What a picture's frames are
+ */
+export const getPicture = <ThrowOnError extends boolean = false>(
+  options: Options<GetPictureData, ThrowOnError>,
+): RequestResult<GetPictureResponses, GetPictureErrors, ThrowOnError> =>
+  (options.client ?? client).get<GetPictureResponses, GetPictureErrors, ThrowOnError>({
+    url: "/api/picture/{name}",
+    ...options,
+  });
+
+/**
+ * Save a picture
+ *
+ * Replaces any picture of the same name. The browser converts the picture to frames,
+ * and sends those, a description of them, and the original.
+ */
+export const savePicture = <ThrowOnError extends boolean = false>(
+  options: Options<SavePictureData, ThrowOnError>,
+): RequestResult<SavePictureResponses, SavePictureErrors, ThrowOnError> =>
+  (options.client ?? client).put<SavePictureResponses, SavePictureErrors, ThrowOnError>({
+    ...formDataBodySerializer,
+    url: "/api/picture/{name}",
+    ...options,
+    headers: {
+      "Content-Type": null,
+      ...options.headers,
+    },
+  });
+
+/**
+ * Get one of a picture's files
+ *
+ * `picture.json`, a sheet of frames such as `frames-0.png`, or the original
+ */
+export const getPictureFile = <ThrowOnError extends boolean = false>(
+  options: Options<GetPictureFileData, ThrowOnError>,
+): RequestResult<GetPictureFileResponses, GetPictureFileErrors, ThrowOnError> =>
+  (options.client ?? client).get<GetPictureFileResponses, GetPictureFileErrors, ThrowOnError>({
+    url: "/api/picture/{name}/{file}",
+    ...options,
+  });
+
+/**
+ * List pictures
+ *
+ * Every picture, GIF and video, as the frames it was converted to
+ */
+export const listPictures = <ThrowOnError extends boolean = false>(
+  options?: Options<ListPicturesData, ThrowOnError>,
+): RequestResult<ListPicturesResponses, ListPicturesErrors, ThrowOnError> =>
+  (options?.client ?? client).get<ListPicturesResponses, ListPicturesErrors, ThrowOnError>({
+    url: "/api/pictures",
     ...options,
   });
 

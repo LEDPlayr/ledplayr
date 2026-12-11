@@ -32,3 +32,12 @@ timeline.
 Imported clips fetch every frame they show, uncompressed: about 6 KB a frame for the local
 layout, or 40 MB for a three-minute song at 25 ms. That's fine on a home network, but slow
 from a Pi over Wi-Fi. LED frames compress very well, so sending them gzipped would help.
+
+## Lip sync
+
+A face whose mouth follows the words of a song by itself, as xLights' Faces effect does.
+In `coloured_house`, Santa sings this way on the Matrix. The pictures plan only does it by
+hand, with a clip for each mouth shape, so this would add the timing: words or sounds
+lined up with the song, each picking a mouth picture.
+
+**Needs:** pictures, from `docs/Images.md`.

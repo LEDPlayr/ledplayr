@@ -8,6 +8,7 @@ mod layout;
 mod logs;
 mod media;
 mod meshes;
+mod pictures;
 mod player;
 mod playlists;
 mod projects;

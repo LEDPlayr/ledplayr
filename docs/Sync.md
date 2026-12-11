@@ -25,9 +25,10 @@ is merged.
 | Layout: models, controllers, groups | `layout.json` | One per instance | Nothing |
 | House | Meshes | ID | Nothing |
 | Cameras | Scenes | ID | House, for where it points |
-| Projects (in the sequence editor) | Files | Name | Layout IDs, audio, cameras |
+| Projects (in the sequence editor) | Files | Name | Layout IDs, audio, cameras, pictures |
 | Sequences | FSEQ file and database row, with its channel map | Name | Audio |
 | Audio | Files | Name | Nothing |
+| Pictures | A folder each: frames, a description and the original | Name | Nothing |
 | Playlists | Database | Name | Sequences |
 | Schedules | Database | Name | Playlists |
 | Buttons | Database | Name | Playlists or sequences |
@@ -83,6 +84,7 @@ Copying something offers to copy what it needs if the other side doesn't have it
 a different version:
 
 - A schedule needs its playlists, which need their sequences, which need their audio.
+- A project needs the pictures its clips show.
 - A project needs the layout it was made with. If the layouts differ, say so, since its
   layers may target models the other side doesn't have.
 - A sequence carries its own channel map, so it plays correctly even if the layouts
@@ -145,12 +147,13 @@ Each milestone below has success criteria. Don't start the next until they're me
 
 ---
 
-## Milestone 3 — Sequences, projects and audio
+## Milestone 3 — Sequences, projects, audio and pictures
 
 **Goal:** Build sequences on the laptop and play them on the Pi.
 
 ### Tasks
-1. Copy audio, sequences with their channel maps and audio links, and projects.
+1. Copy audio, pictures, sequences with their channel maps and audio links, and projects.
+   A picture is copied whole, as its folder.
 2. Offer to copy what each one depends on.
 3. Refuse to replace a sequence while it's playing.
 

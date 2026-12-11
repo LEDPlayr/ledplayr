@@ -17,8 +17,8 @@ use utoipauto::utoipauto;
 use crate::{
     state::State,
     web::{
-        buttons, config, files, layout, logs, media, meshes, player, playlists, projects, scenes,
-        schedules, sequences, system, testing, upload,
+        buttons, config, files, layout, logs, media, meshes, pictures, player, playlists, projects,
+        scenes, schedules, sequences, system, testing, upload,
     },
 };
 
@@ -127,6 +127,18 @@ pub async fn run_server(state: Arc<Mutex<State>>, cancel: CancellationToken) {
             get(media::get_media).delete(media::del_media),
         )
         .route("/api/media", get(media::list_media))
+        .route("/api/pictures", get(pictures::list_pictures))
+        .route(
+            "/api/picture/{name}",
+            get(pictures::get_picture)
+                .put(pictures::save_picture)
+                .delete(pictures::del_picture)
+                .layer(DefaultBodyLimit::max(MAX_UPLOAD)),
+        )
+        .route(
+            "/api/picture/{name}/{file}",
+            get(pictures::get_picture_file),
+        )
         .route("/api/meshes", get(meshes::list_meshes))
         .route("/api/mesh", post(meshes::new_mesh))
         .route(

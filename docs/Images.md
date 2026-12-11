@@ -76,6 +76,14 @@ shows each pixel on its own light, unchanged.
 
 **Goal:** Pictures, GIFs and videos can be uploaded, listed and deleted.
 
+**Status:** Done. Pictures are kept in `pictures/`, a folder each, and replaced whole so
+one is never seen half-written. The browser converts them with its own decoders:
+`ImageDecoder` for GIFs, animated WebP and APNG, and a `<video>` for videos, which it
+steps through at 25 frames a second. Frames are kept in PNGs of up to 4096 × 4096 pixels.
+A 32 × 32 PNG comes back with exactly its pixels, a 4-frame GIF keeps its frames and
+timings, and a 2-second WebM became 49 frames. The Pictures page plays each one, and can
+convert it again at another size from the original.
+
 ### Tasks
 1. Convert uploads in the browser to frames, at most 256 × 256: PNG, JPEG, GIF, WebP and
    APNG pictures, and MP4 and WebM videos.
@@ -133,6 +141,6 @@ shows each pixel on its own light, unchanged.
 
 - **Text.** It needs fonts to be chosen, and is its own plan.
 - **Lip sync,** where a face's mouth follows the words of a song by itself, as xLights'
-  Faces effect does. Milestone 3 does it by hand, with clips.
+  Faces effect does. Milestone 3 does it by hand, with clips. It's in `docs/Backlog.md`.
 - **Converting xLights' Pictures effects** when importing a show.
 - **Video with sound.** Videos are pictures only; audio clips stay separate.

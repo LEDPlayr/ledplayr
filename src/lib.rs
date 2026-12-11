@@ -11,6 +11,7 @@ pub mod error;
 pub use ledplayr_fseq as fseq;
 pub mod models;
 pub mod patterns;
+pub mod pictures;
 pub mod player;
 pub mod state;
 pub mod storage;

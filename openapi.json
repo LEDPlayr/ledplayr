@@ -1178,6 +1178,258 @@
         }
       }
     },
+    "/api/picture/{name}": {
+      "get": {
+        "tags": [
+          "Pictures"
+        ],
+        "summary": "Get a picture",
+        "description": "What a picture's frames are",
+        "operationId": "get_picture",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The picture",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The picture",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Picture"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There's no picture of that name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Pictures"
+        ],
+        "summary": "Save a picture",
+        "description": "Replaces any picture of the same name. The browser converts the picture to frames,\nand sends those, a description of them, and the original.",
+        "operationId": "save_picture",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The picture",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/PictureUpload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The picture was saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Picture"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "It isn't a whole picture",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Pictures"
+        ],
+        "summary": "Delete a picture",
+        "operationId": "del_picture",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The picture",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The picture was deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/picture/{name}/{file}": {
+      "get": {
+        "tags": [
+          "Pictures"
+        ],
+        "summary": "Get one of a picture's files",
+        "description": "`picture.json`, a sheet of frames such as `frames-0.png`, or the original",
+        "operationId": "get_picture_file",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The picture",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file",
+            "in": "path",
+            "description": "The file",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The file wasn't found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pictures": {
+      "get": {
+        "tags": [
+          "Pictures"
+        ],
+        "summary": "List pictures",
+        "description": "Every picture, GIF and video, as the frames it was converted to",
+        "operationId": "list_pictures",
+        "responses": {
+          "200": {
+            "description": "The pictures",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Picture"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/player": {
       "get": {
         "tags": [
@@ -3680,6 +3932,101 @@
           "sinebow",
           "rainbow"
         ]
+      },
+      "Picture": {
+        "type": "object",
+        "description": "A picture, GIF or video, as frames the size the lights need. The browser makes the\nframes when it's uploaded, and they're kept with the original.",
+        "required": [
+          "name",
+          "width",
+          "height",
+          "durations_ms",
+          "frames_per_sheet",
+          "columns",
+          "original_name",
+          "original_width",
+          "original_height"
+        ],
+        "properties": {
+          "columns": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "durations_ms": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "How long each frame shows, in milliseconds"
+          },
+          "frames_per_sheet": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Frames are kept side by side in images of this many frames, `columns` across",
+            "minimum": 0
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string",
+            "description": "Taken from the folder it's kept in"
+          },
+          "original_height": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "original_name": {
+            "type": "string",
+            "description": "The name of the file it was made from"
+          },
+          "original_width": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The size of the original, in pixels",
+            "minimum": 0
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Of each frame, in pixels",
+            "minimum": 0
+          }
+        }
+      },
+      "PictureUpload": {
+        "type": "object",
+        "required": [
+          "picture",
+          "frames",
+          "original"
+        ],
+        "properties": {
+          "frames": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "binary"
+            },
+            "description": "`frames-0.png`, `frames-1.png` and so on"
+          },
+          "original": {
+            "type": "string",
+            "format": "binary",
+            "description": "The file it was made from, as `original.` and its extension"
+          },
+          "picture": {
+            "type": "string",
+            "format": "binary",
+            "description": "`picture.json`, describing the frames"
+          }
+        }
       },
       "Placement": {
         "type": "object",
