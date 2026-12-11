@@ -384,47 +384,15 @@ export function vuBars(u: number, v: number, energy: BandEnergy, p: VuBarsParams
   return v >= level ? color : p.background;
 }
 
-export interface BeatStrobeParams {
-  color: Color;
-  background: Color;
-  /** Seconds the flash takes to fade back to `background` after a beat. */
-  decay: number;
-}
-
-/** A flash that snaps to `color` on a beat and fades back to `background`
- * over `decay` seconds - `secondsSinceBeat` is the audio-reactive analogue
- * of `t`, precomputed by the caller (`evaluateLayer`/`evaluate2DClip`) by
- * scanning the envelope's beat flags backward from the current frame,
- * rather than this function knowing anything about frames/envelopes
- * itself. `Infinity` (no beat within the caller's lookback window) fades to
- * fully `background`, same as any `secondsSinceBeat > decay`. */
-export function beatStrobe(
-  u: number,
-  v: number,
-  secondsSinceBeat: number,
-  p: BeatStrobeParams,
-): Color {
-  const fade = p.decay > 0 ? Math.max(0, 1 - secondsSinceBeat / p.decay) : 0;
-  return mixColor(p.background, p.color, fade);
-}
-
 export interface SpectrumWashParams {
   palette: Palette;
   /** 0-1: how strongly bass/treble balance shifts the palette position; 0 = always the palette's midpoint. */
   sensitivity: number;
 }
 
-/** A model-wide (not spatially varying) color wash whose position along
- * `palette` shifts with the current bass/treble balance: bass-heavy toward
- * the start of the palette, treble-heavy toward the end. Takes `u`/`v` only
- * to match every other effect's call shape - the result is uniform across
- * the model at a given frame. */
-export function spectrumWash(
-  _u: number,
-  _v: number,
-  energy: BandEnergy,
-  p: SpectrumWashParams,
-): Color {
+/** A colour wash whose position along `palette` shifts with the current bass/treble
+ * balance: bass-heavy toward the start of the palette, treble-heavy toward the end */
+export function spectrumWash(energy: BandEnergy, p: SpectrumWashParams): Color {
   const total = energy.bass + energy.mid + energy.treble;
   const balance = total > 0 ? (energy.treble - energy.bass) / total : 0; // -1 (bass-heavy) .. 1 (treble-heavy)
   const position = 0.5 + balance * 0.5 * p.sensitivity;

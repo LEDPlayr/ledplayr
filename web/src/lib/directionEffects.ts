@@ -67,6 +67,11 @@ function bounds(nodes: DisplayNode[]) {
   return { min, max, centre, size };
 }
 
+/** The middle of the box around the lights */
+export function middleOf(nodes: DisplayNode[]) {
+  return bounds(nodes).centre;
+}
+
 /** 0 to 1 along an axis of the box around the lights */
 export function acrossBox(nodes: DisplayNode[], axis: Axis): number[] {
   const { min, max } = bounds(nodes);

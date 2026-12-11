@@ -338,3 +338,18 @@ test("music effects only see beats in their own clip", () => {
   expect(at(30)).toEqual(RED);
   expect(at(31).r).toBeGreaterThan(200);
 });
+
+test("a twinkle can come on at once and fade out", () => {
+  const p = { palette: [{ color: RED }], background: null, density: 1, duration: 1, rise: 0 };
+  // One light, through one twinkle: bright at its start, dimmer after
+  const alphas = times.map((t) => twinkle(3, 0, t, p).a ?? 1);
+  const rises = alphas.filter((a, i) => i > 0 && a > alphas[i - 1] + 0.2).length;
+  const falls = alphas.filter((a, i) => i > 0 && a < alphas[i - 1] - 0.2).length;
+  expect(rises).toBeGreaterThan(0);
+  expect(falls).toBe(0);
+  // Unset is even, as before the setting
+  const even = { ...p, rise: undefined };
+  for (const t of times.slice(0, 80)) {
+    expect(twinkle(3, 0, t, even)).toEqual(twinkle(3, 0, t, { ...p, rise: 0.5 }));
+  }
+});

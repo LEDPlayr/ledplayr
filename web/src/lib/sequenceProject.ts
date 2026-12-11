@@ -92,7 +92,22 @@ function newTwinkle(old: Record<string, unknown>): EffectClipEffect {
  * A clip's effect in the current format. Before version 2, 1D effects were saved as the
  * server's test patterns, and 2D and 3D effects separately.
  */
+/** Effects that light every light the same, so were the same in 2D as on each light, and
+ * are now only on each light */
+const SAME_ON_EACH_LIGHT = ["beat_strobe", "spectrum_wash"];
+
 export function convertEffect(raw: unknown): ClipEffect {
+  const converted = convertFormat(raw);
+  if (
+    converted.kind === "effect" &&
+    converted.dimension === "2d" &&
+    SAME_ON_EACH_LIGHT.includes(converted.effect)
+  )
+    return { ...converted, dimension: "any", projection_scene: null };
+  return converted;
+}
+
+function convertFormat(raw: unknown): ClipEffect {
   const old = raw as Record<string, unknown>;
   const effect = (
     id: string,

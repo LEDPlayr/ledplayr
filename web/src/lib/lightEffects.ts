@@ -66,6 +66,9 @@ export interface TwinkleParams {
   /** Seconds the longest twinkles take to fade in and out. Others take as little as half
    * as long. */
   duration: number;
+  /** 0 to 1, how much of each twinkle is spent fading in. 0 comes on at once and fades
+   * out. Unset is half, which projects saved before it have. */
+  rise?: number;
 }
 
 // Twinkles last between this much and all of their `duration`
@@ -83,7 +86,9 @@ export function twinkle(seed: number, light: number, t: number, p: TwinkleParams
   const along = (phase - start) / length;
   if (along < 0 || along >= 1) return over(p.background);
   const color = pick(p.palette, chance(seed, light, slot, 2));
-  return fade(over(p.background), color, 1 - Math.abs(2 * along - 1));
+  const rise = Math.max(0, Math.min(1, p.rise ?? 0.5));
+  const k = along < rise ? along / rise : (1 - along) / (1 - rise);
+  return fade(over(p.background), color, k);
 }
 
 export interface SparkleParams {

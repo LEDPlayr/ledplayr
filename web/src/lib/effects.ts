@@ -18,6 +18,7 @@ import type {
   Stripes3DParams,
 } from "#lib/directionEffects.js";
 import type { BandEnergy, Palette } from "#lib/effects2d.js";
+import type { Shockwave3DParams } from "#lib/effects3d.js";
 import type { DisplayNode } from "#lib/layout.js";
 import type {
   BeatSparkleParams,
@@ -38,6 +39,7 @@ import {
   levelMeter1d,
   meteors1d,
   meteors3d,
+  middleOf,
   onStrands,
   stripes1d,
   stripes2d,
@@ -46,7 +48,6 @@ import {
 import {
   bars,
   barsAt,
-  beatStrobe,
   DEFAULT_FIRE_PALETTE,
   explosion,
   fire,
@@ -107,7 +108,16 @@ export type EffectGroup = (typeof GROUPS)[number];
 export type Setting =
   /** `optional` colours can be clear, to show what's below */
   | { kind: "color"; key: string; label: string; optional?: boolean }
-  | { kind: "number"; key: string; label: string; min?: number; max?: number; step?: number }
+  | {
+      kind: "number";
+      key: string;
+      label: string;
+      min?: number;
+      max?: number;
+      step?: number;
+      /** Hidden while this toggle is on */
+      unless?: string;
+    }
   | {
       kind: "choice";
       key: string;
@@ -288,18 +298,6 @@ const FIREWORKS: Palette = [
   { color: { r: 120, g: 180, b: 255 } },
 ];
 
-const spectrumWashDefaults = () => ({
-  palette: [
-    { color: { r: 40, g: 60, b: 255 } },
-    { color: { r: 200, g: 0, b: 200 } },
-    { color: { r: 255, g: 60, b: 40 } },
-  ] as Palette,
-  sensitivity: 1,
-});
-const spectrumWashSettings: Setting[] = [
-  { kind: "number", key: "sensitivity", label: "Sensitivity", min: 0, max: 2, step: 0.05 },
-  palette,
-];
 const width = (label: string): Setting => ({
   kind: "number",
   key: "width",
@@ -334,12 +332,13 @@ const axis = (label: string): Setting => ({
     { value: "z", label: "Z" },
   ],
 });
-const point = (key: string, label: string): Setting[] =>
+const point = (key: string, label: string, unless?: string): Setting[] =>
   (["x", "y", "z"] as const).map((c) => ({
     kind: "number",
     key: `${key}.${c}`,
     label: `${label} ${c.toUpperCase()} (m)`,
     step: 0.1,
+    unless,
   }));
 
 function variant<P>(v: Variant<P>): Variant {
@@ -388,7 +387,13 @@ export const EFFECTS: EffectDefinition[] = [
     group: "Basic",
     variants: {
       any: variant<TwinkleParams>({
-        defaults: () => ({ palette: FESTIVE, background: null, density: 0.3, duration: 1 }),
+        defaults: () => ({
+          palette: FESTIVE,
+          background: null,
+          density: 0.3,
+          duration: 1,
+          rise: 0.5,
+        }),
         settings: [
           clearBackground,
           density("Twinkling at Once"),
@@ -399,6 +404,7 @@ export const EFFECTS: EffectDefinition[] = [
             min: 0.05,
             step: 0.1,
           },
+          { kind: "number", key: "rise", label: "Fading In (0-1)", min: 0, max: 1, step: 0.05 },
           palette,
         ],
         draw: eachLight(twinkle),
@@ -1058,8 +1064,9 @@ export const EFFECTS: EffectDefinition[] = [
               ripples(u, v, t, p),
         ),
       }),
-      "3d": variant({
+      "3d": variant<Shockwave3DParams & { fromMiddle?: boolean }>({
         defaults: () => ({
+          fromMiddle: true,
           origin: { x: 0, y: 0, z: 0 },
           color: RED,
           background: OFF,
@@ -1069,11 +1076,16 @@ export const EFFECTS: EffectDefinition[] = [
         settings: [
           color(),
           background,
-          ...point("origin", "Origin"),
+          // Missing from projects saved before it, which start from their origin
+          { kind: "toggle", key: "fromMiddle", label: "From the middle of the lights" },
+          ...point("origin", "Origin", "fromMiddle"),
           { kind: "number", key: "width", label: "Shell Width (m)", min: 0.01, step: 0.1 },
           speedSetting("Ring Speed"),
         ],
-        draw: through(shockwave3d),
+        draw: (p, nodes, { t }) => {
+          const origin = p.fromMiddle ? middleOf(nodes) : p.origin;
+          return nodes.map((n) => shockwave3d(n.x, n.y, n.z, t, { ...p, origin }));
+        },
       }),
     },
   },
@@ -1219,20 +1231,29 @@ export const EFFECTS: EffectDefinition[] = [
     group: "Music",
     variants: {
       any: variant({
-        defaults: spectrumWashDefaults,
-        settings: spectrumWashSettings,
+        defaults: () => ({
+          palette: [
+            { color: { r: 40, g: 60, b: 255 } },
+            { color: { r: 200, g: 0, b: 200 } },
+            { color: { r: 255, g: 60, b: 40 } },
+          ] as Palette,
+          sensitivity: 1,
+        }),
+        settings: [
+          {
+            kind: "number",
+            key: "sensitivity",
+            label: "Sensitivity",
+            min: 0,
+            max: 2,
+            step: 0.05,
+          },
+          palette,
+        ],
         draw: (p, nodes, context) => {
-          const light = spectrumWash(0, 0, energyAt(context), p);
+          const light = spectrumWash(energyAt(context), p);
           return nodes.map(() => light);
         },
-      }),
-      "2d": variant({
-        defaults: spectrumWashDefaults,
-        settings: spectrumWashSettings,
-        draw: across((p, context) => {
-          const energy = energyAt(context);
-          return (u, v) => spectrumWash(u, v, energy, p);
-        }),
       }),
     },
   },
@@ -1240,7 +1261,6 @@ export const EFFECTS: EffectDefinition[] = [
     id: "beat_strobe",
     name: "Beat Strobe",
     group: "Music",
-    shared: ["decay"],
     variants: {
       any: variant({
         defaults: () => ({ color: WHITE, background: null as Color | null, decay: 0.3 }),
@@ -1253,18 +1273,6 @@ export const EFFECTS: EffectDefinition[] = [
           const light = beatFlash(sinceBeat(context, p.decay), p);
           return nodes.map(() => light);
         },
-      }),
-      "2d": variant({
-        defaults: () => ({ color: RED, background: OFF, decay: 0.3 }),
-        settings: [
-          color(),
-          background,
-          { kind: "number", key: "decay", label: "Decay (s)", min: 0.01, step: 0.05 },
-        ],
-        draw: across((p, context) => {
-          const since = sinceBeat(context, p.decay);
-          return (u, v) => beatStrobe(u, v, since, p);
-        }),
       }),
     },
   },

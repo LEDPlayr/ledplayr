@@ -124,7 +124,7 @@ test("every 2D effect has a new name", () => {
   ]) {
     const converted = convertEffect({ kind: "effect2d", effect: old, params: {} });
     if (converted.kind !== "effect") throw new Error("not an effect");
-    expect(findEffect(converted.effect)?.variants["2d"], old).toBeDefined();
+    expect(findEffect(converted.effect)?.variants[converted.dimension], old).toBeDefined();
   }
 });
 
@@ -386,4 +386,43 @@ test("only effects where it means more have a speed setting", () => {
       expect(v.settings.every((s) => s.kind !== "number" || s.label !== "Speed")).toBe(true);
     }
   }
+});
+
+test("3D ripples start from the middle of the lights, unless saved with an origin", () => {
+  const ripples = findEffect("ripples")?.variants["3d"];
+  if (!ripples) throw new Error("no 3D ripples");
+  const nodes = index.nodes;
+  const context = (t: number) => ({
+    t,
+    step: 0,
+    frame: 0,
+    stepTimeMs: 25,
+    scene: null,
+    audio: emptyAudioEnvelope(1),
+    patterns: {},
+    seed: 1,
+    progress: 0,
+    sinceStart: 0,
+  });
+  const fresh = ripples.defaults() as Record<string, unknown>;
+  expect(fresh.fromMiddle).toBe(true);
+  // The lights' middle is at (1, 0.3, 0.25)
+  const middle = { x: 1, y: 0.3, z: 0.25 };
+  const at = (origin: typeof middle) =>
+    nodes.map((n) =>
+      shockwave3d(n.x, n.y, n.z, 0.4, {
+        origin,
+        color: RED,
+        background: BLACK,
+        speed: fresh.speed as number,
+        width: fresh.width as number,
+      }),
+    );
+  expect(
+    ripples.draw({ ...fresh, color: RED, background: BLACK }, nodes, context(0.4)),
+  ).toEqual(at(middle));
+  // Saved before the setting existed
+  const saved: Record<string, unknown> = { ...fresh, color: RED, background: BLACK };
+  delete saved.fromMiddle;
+  expect(ripples.draw(saved, nodes, context(0.4))).toEqual(at({ x: 0, y: 0, z: 0 }));
 });

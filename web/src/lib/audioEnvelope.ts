@@ -259,7 +259,7 @@ export async function loadProjectAudioEnvelope(
 
 /** Seconds since the most recent beat at or before `frame`, scanning back at
  * most `maxLookbackFrames` - the audio-reactive equivalent of "time since
- * the clip started" for effects like `beatStrobe` that fade over a bounded
+ * the clip started" for effects like Beat Strobe that fade over a bounded
  * window. Returns `Infinity` when no beat was found within that window, so
  * callers can treat it identically to "long enough ago that it's fully
  * faded" without a special case. */

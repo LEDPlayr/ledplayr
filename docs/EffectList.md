@@ -353,6 +353,14 @@ The table above lists both in 3D, but no milestone covered them.
   by default than in 2D. On the local house, with 50 sparks, they light patches of the
   matrix, pipe, shrub and trees in each burst. Baking 10 s of them over every light
   takes about 25 s.
+- 3D Ripples starts from the middle of the lights by default, like Explosion. Its origin
+  can still be set, and projects saved before keep theirs.
+- Twinkle can come on faster than it fades: "Fading In" is how much of each twinkle is
+  spent fading in, from 0 for at once to 1. Half is even, as before; the local xLights
+  icicles are about 0.35.
+- Beat Strobe and Spectrum Wash are only on each light now. Their 2D versions did the
+  same to every light, and old clips of them load as on each light. Every local project
+  still bakes the same.
 
 ---
 

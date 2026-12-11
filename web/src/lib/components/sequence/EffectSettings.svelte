@@ -22,13 +22,15 @@
 
   // Settings of one point, like `origin.x`, `origin.y` and `origin.z`, go on one row
   const rows = $derived(
-    settings.reduce<Setting[][]>((rows, setting) => {
-      const prefix = (s: Setting) => (s.key.includes(".") ? s.key.split(".")[0] : undefined);
-      const last = rows.at(-1);
-      if (last && prefix(setting) && prefix(last[0]) === prefix(setting)) last.push(setting);
-      else rows.push([setting]);
-      return rows;
-    }, []),
+    settings
+      .filter((s) => !("unless" in s && s.unless && get(s.unless)))
+      .reduce<Setting[][]>((rows, setting) => {
+        const prefix = (s: Setting) => (s.key.includes(".") ? s.key.split(".")[0] : undefined);
+        const last = rows.at(-1);
+        if (last && prefix(setting) && prefix(last[0]) === prefix(setting)) last.push(setting);
+        else rows.push([setting]);
+        return rows;
+      }, []),
   );
 </script>
 
