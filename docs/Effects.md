@@ -1,5 +1,8 @@
 # Sequencer Effects Expansion — Plan
 
+This plan is done. The next one, which puts every effect in one list, is in
+`docs/EffectList.md`.
+
 ## Background
 
 The sequence editor currently supports two effect families:
