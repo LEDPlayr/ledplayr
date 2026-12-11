@@ -6,7 +6,7 @@ import type { Shape } from "#lib/shapes/shape.js";
 import { Vector3 } from "three";
 import { describe, expect, test } from "vitest";
 
-import { addPoint, dropSpacing } from "#lib/shapes/path.js";
+import { addPoint, dropSpacing, shiftUnlit } from "#lib/shapes/path.js";
 import {
   addOutlinePoint,
   changeSweep,
@@ -296,6 +296,38 @@ describe("path", () => {
       const { nodes } = generate({ ...frame, smooth: true, closed });
       expectClose([nodes[0]], [[-0.5, 0, 0]]);
     }
+  });
+
+  test("lights are spaced along the parts that have them", () => {
+    // Up the left, and down the right, but not across the top
+    const sides = { ...frame, lights: 6, unlit: [1] };
+    const nodes = [
+      [-0.5, 0, 0],
+      [-0.5, 0.8, 0],
+      [-0.5, 1.6, 0],
+      [0.5, 1.6, 0],
+      [0.5, 0.8, 0],
+      [0.5, 0, 0],
+    ];
+    expectClose(generate(sides).nodes, nodes);
+    expectClose(generate({ ...sides, reverse: true }).nodes, nodes.toReversed());
+    expect(measure(sides)[0].length).toBeCloseTo(4);
+    // Starting with a gap
+    expectClose(generate({ ...frame, lights: 3, unlit: [0] }).nodes, [
+      [-0.5, 2, 0],
+      [0.5, 1.5, 0],
+      [0.5, 0, 0],
+    ]);
+    // Curved
+    const curved = generate({ ...frame, lights: 20, smooth: true, unlit: [1] }).nodes;
+    expect(curved.every(([x, y]) => y < 1.7 || Math.abs(x) > 0.45)).toBe(true);
+  });
+
+  test("gaps stay with their part when points are added or removed", () => {
+    expect(shiftUnlit([1, 3], 2, true)).toEqual([1, 2, 4]);
+    expect(shiftUnlit([1, 3], 1, true)).toEqual([2, 4]);
+    expect(shiftUnlit([1, 3], 1, false)).toEqual([2]);
+    expect(shiftUnlit([1, 3], 3, false)).toEqual([1]);
   });
 
   test("a new point goes in the longest part", () => {

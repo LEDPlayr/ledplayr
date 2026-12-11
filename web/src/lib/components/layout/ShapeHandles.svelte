@@ -22,10 +22,12 @@
     shape: Shape;
     group: Group;
     snap: boolean;
+    /** Where the house is under the pointer, to put points on, in world space */
+    surface?: (e: PointerEvent) => Vector3 | undefined;
     /** `amend` is set when this carries on from the last change */
     onChange: (shape: Shape, amend: boolean) => void;
   }
-  const { shape, group, snap, onChange }: Props = $props();
+  const { shape, group, snap, surface, onChange }: Props = $props();
 
   const { camera, dom, invalidate } = useThrelte();
 
@@ -125,12 +127,14 @@
     if (!e.isPrimary) return;
     e.stopPropagation();
 
-    const to = rayAt(e).intersectPlane(drag.plane, new Vector3())?.add(drag.offset);
+    const handle = handles[drag.index];
+    const onHouse = handle.onSurface ? surface?.(e) : undefined;
+    const to = onHouse
+      ? group.worldToLocal(onHouse)
+      : rayAt(e).intersectPlane(drag.plane, new Vector3())?.add(drag.offset);
     if (!to) return;
-    const step = snap ? 0.05 : 0.002;
-    const next = handles[drag.index].move(to, (v) =>
-      Number((Math.round(v / step) * step).toFixed(4)),
-    );
+    const step = snap && !onHouse ? 0.05 : 0.002;
+    const next = handle.move(to, (v) => Number((Math.round(v / step) * step).toFixed(4)));
     const position = handlesOf(next, angle)[drag.index].position;
     if (position.distanceTo(drag.last) < 1e-6) return;
     onChange(next, drag.changed);

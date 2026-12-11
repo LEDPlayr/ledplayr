@@ -1,11 +1,12 @@
 <script lang="ts">
   import type { Group } from "three";
   import type { Layout, Mesh, Model, Placement } from "#lib/client/index.js";
+  import type { Point } from "#lib/shapes/path.js";
   import type { Shape } from "#lib/shapes/shape.js";
 
   import { T } from "@threlte/core";
   import { TransformControls } from "@threlte/extras";
-  import { BufferAttribute, BufferGeometry, Color, MathUtils } from "three";
+  import { BufferAttribute, BufferGeometry, Color, MathUtils, Vector3 } from "three";
 
   import ShapeHandles from "#lib/components/layout/ShapeHandles.svelte";
   import ShowScene from "#lib/components/ShowScene.svelte";
@@ -23,6 +24,12 @@
     showOrder: boolean;
     /** An earlier version of a model, to compare it with */
     ghost?: Model;
+    /** Points being traced on the house, in world space */
+    tracing?: Point[];
+    /** Called with a point on the house that's been clicked while tracing */
+    onTrace?: (point: Point) => void;
+    /** Drag points on to the house */
+    stick?: boolean;
     /** Lights in the selected model to point out */
     highlighted?: number[];
     /** Called with the model and the light's place in it, when one is clicked */
@@ -39,6 +46,9 @@
     snap,
     showOrder,
     ghost,
+    tracing,
+    onTrace,
+    stick = false,
     highlighted = [],
     onPickLight,
     onPlace,
@@ -55,6 +65,12 @@
   const UNSELECTED = "#ffd9a0";
 
   const GHOST = "#e879f9";
+  /** How far out from the house traced points are, in metres */
+  const STAND_OFF = 0.02;
+
+  const traced = $derived(
+    tracing && new BufferGeometry().setFromPoints(tracing.map((p) => new Vector3(...p))),
+  );
 
   const FIRST = new Color("#3b82f6");
   const LAST = new Color("#facc15");
@@ -123,7 +139,12 @@
   bind:this={scene}
   nodes={index.nodes}
   {meshes}
-  onPick={(node) => {
+  onPick={(node, at) => {
+    if (tracing) {
+      const point = scene?.surfaceAt(at.x, at.y, STAND_OFF);
+      if (point) onTrace?.(point.toArray());
+      return;
+    }
     if (usedGizmo) return;
     const id = node && modelOfNode(index, node)?.id;
     selectedId = id;
@@ -182,6 +203,7 @@
           {shape}
           {group}
           {snap}
+          surface={stick ? (e) => scene?.surfaceAt(e.clientX, e.clientY, STAND_OFF) : undefined}
           onChange={(next, amend) => onReshape(model.id, next, amend)} />
       {/if}
     </T.Group>
@@ -194,6 +216,23 @@
       renderOrder={1}>
       <T is={geometry(ghost.nodes)} />
       <T is={LightMaterial} size={0.06} color={GHOST} toneMapped={false} />
+    </T.Points>
+  {/if}
+
+  {#if traced}
+    <T.Line renderOrder={3}>
+      <T is={traced} />
+      <T.LineBasicMaterial color="#ffffff" depthTest={false} transparent toneMapped={false} />
+    </T.Line>
+    <T.Points renderOrder={4}>
+      <T is={traced} />
+      <T
+        is={LightMarkerMaterial}
+        size={1}
+        color="#38bdf8"
+        depthTest={false}
+        transparent
+        toneMapped={false} />
     </T.Points>
   {/if}
 

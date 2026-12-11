@@ -93,7 +93,7 @@ paths.
 
 | Shape | Settings | Example |
 |---|---|---|
-| **Path** | Points, open or closed, straight or curved | Door frame, roofline |
+| **Path** | Points, open or closed, straight or curved, and any parts without lights | Door frame, roofline |
 | **Arc** | Width, height, angle | Arch, hoop |
 | **Round** | Outline, sweep, depth, winding | Tree, wrapped pipe, shrub |
 | **Grid** | Columns, rows, panels, size | Matrix |
@@ -362,9 +362,12 @@ Reindeer and Merry Xmas sign both turned out to be layers of a grid.
    - Erase lights, and select them to move, copy, reverse or renumber them.
    - Show the layers in front and behind faintly. Clicking a light in 3D finds it on the paper.
 2. Rebuild imported custom models as drawings, with their order and submodels.
-3. Draw a Path directly in the 3D view, point by point.
-4. Snap points to loaded meshes, so a roofline can be traced on the house.
-5. Support gaps, where the wire continues but has no lights.
+3. Trace a Path by clicking along the house, a little way out from its surface. A line can
+   be carried on from its last point, with the same spacing.
+4. Drag a path's points along the house. The graphics card finds where the house is, as
+   scans are too big to search quickly.
+5. Support gaps, where the wire continues but has no lights. Lights are spaced along the
+   parts that have them.
 
 ### Success criteria
 - The Reindeer and the Merry Xmas sign can be rebuilt as drawings, in the same place and with

@@ -18,6 +18,9 @@ export interface Path {
   lights: number;
   /** Start from the last point */
   reverse: boolean;
+  /** Parts of the line with no lights, where part 0 goes from the first point to
+   * the second */
+  unlit?: number[];
 }
 
 /** A row of lines hanging down from a path, such as icicles */
@@ -42,17 +45,40 @@ export function pathWire({
   closed,
   smooth,
   reverse,
-}: Pick<Path, "points" | "closed" | "smooth" | "reverse">): Wire {
+  unlit = [],
+}: Pick<Path, "points" | "closed" | "smooth" | "reverse" | "unlit">): Wire {
   const vectors = points.map((p) => new Vector3(...p));
   const joined = closed && points.length > 2;
+  const parts = joined ? points.length : points.length - 1;
   let line = joined ? [...vectors, vectors[0].clone()] : vectors;
+  let steps = 1;
   if (smooth && points.length > 2) {
-    const parts = joined ? points.length : points.length - 1;
-    line = new CatmullRomCurve3(vectors, joined, "centripetal").getPoints(
-      parts * STEPS_PER_PART,
-    );
+    steps = STEPS_PER_PART;
+    line = new CatmullRomCurve3(vectors, joined, "centripetal").getPoints(parts * steps);
   }
-  return { points: reverse ? line.reverse() : line, closed: joined };
+
+  const along = distances(line);
+  const length = along.at(-1) ?? 0;
+  const dark = unlit
+    .filter((part) => part >= 0 && part < parts)
+    .map((part): [number, number] => {
+      const [from, to] = [along[part * steps], along[(part + 1) * steps]];
+      return reverse ? [length - to, length - from] : [from, to];
+    });
+  return {
+    points: reverse ? line.reverse() : line,
+    closed: joined,
+    ...(dark.length > 0 && { unlit: dark }),
+  };
+}
+
+/** Change which parts are unlit when a point is added at `index` or removed from it */
+export function shiftUnlit(unlit: number[], index: number, added: boolean): number[] {
+  if (added) {
+    // The part it splits in two keeps its lights, or doesn't, on both sides
+    return unlit.flatMap((p) => (p < index - 1 ? [p] : p === index - 1 ? [p, p + 1] : [p + 1]));
+  }
+  return unlit.flatMap((p) => (p < index ? [p] : p === index ? [] : [p - 1]));
 }
 
 /** The wire for each drop, in data order */

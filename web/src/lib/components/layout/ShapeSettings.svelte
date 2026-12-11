@@ -55,7 +55,8 @@
       <PointList
         points={shape.points}
         closed={shape.closed}
-        onChange={(points) => onChange({ ...shape, points })} />
+        unlit={shape.unlit ?? []}
+        onChange={(points, unlit) => onChange({ ...shape, points, unlit })} />
       <div class="flex flex-wrap gap-x-6 gap-y-2">
         <Checkbox
           label="Join the ends"

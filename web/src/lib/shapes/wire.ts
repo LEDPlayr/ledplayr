@@ -7,6 +7,8 @@ import type { Vector3 } from "three";
 export interface Wire {
   points: Vector3[];
   closed: boolean;
+  /** Distances along the wire that have no lights, from the start to the end of each */
+  unlit?: [number, number][];
 }
 
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
@@ -17,21 +19,34 @@ export function distances(points: Vector3[]): number[] {
   return points.map((p, i) => (total += i > 0 ? p.distanceTo(points[i - 1]) : 0));
 }
 
-export function wireLength({ points }: Wire): number {
-  return distances(points).at(-1) ?? 0;
+/** The length of the wire that has lights on it */
+export function wireLength({ points, unlit = [] }: Wire): number {
+  const dark = unlit.reduce((total, [from, to]) => total + to - from, 0);
+  return (distances(points).at(-1) ?? 0) - dark;
+}
+
+/** How far along the wire something is, from how far along the parts with lights */
+function skipUnlit(distance: number, unlit: [number, number][]): number {
+  let along = distance;
+  // A light right at the start of a gap stays before it, unless there's nothing before
+  for (const [from, to] of [...unlit].sort((a, b) => a[0] - b[0])) {
+    if (along > from + 1e-9 || from < 1e-9) along += to - from;
+  }
+  return along;
 }
 
 /**
  * Place lights at equal distances along a wire. An open one has a light at each
  * end. On a closed one, the last light is a gap away from the first.
  */
-export function placeLights({ points, closed }: Wire, count: number): Vector3[] {
+export function placeLights(wire: Wire, count: number): Vector3[] {
+  const { points, closed, unlit = [] } = wire;
   const along = distances(points);
-  const gap = (along.at(-1) ?? 0) / Math.max(1, closed ? count : count - 1);
+  const gap = wireLength(wire) / Math.max(1, closed ? count : count - 1);
 
   let next = 1;
   return Array.from({ length: count }, (_, i) => {
-    const distance = i * gap;
+    const distance = skipUnlit(i * gap, unlit);
     while (next < points.length - 1 && along[next] < distance) next++;
     const step = along[next] - along[next - 1];
     const t = step > 0 ? Math.min(1, (distance - along[next - 1]) / step) : 0;

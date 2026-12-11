@@ -9,7 +9,19 @@
   import { T, useThrelte } from "@threlte/core";
   import { GLTF, OrbitControls } from "@threlte/extras";
   import { onMount } from "svelte";
-  import { Box3, MathUtils, Raycaster, Sphere, Vector3 } from "three";
+  import {
+    Box3,
+    Color,
+    DoubleSide,
+    FloatType,
+    MathUtils,
+    Raycaster,
+    ShaderMaterial,
+    Sphere,
+    Vector3,
+    Vector4,
+    WebGLRenderTarget,
+  } from "three";
 
   /**
    * What every 3D view has in common: the camera and its controls, lighting,
@@ -24,13 +36,14 @@
     light?: number;
     /** Whether dragging moves the camera */
     orbit?: boolean;
-    /** Called when the view is clicked, with the light that was clicked on */
-    onPick?: (node: DisplayNode | undefined) => void;
+    /** Called when the view is clicked, with the light that was clicked on and where
+     * on the page */
+    onPick?: (node: DisplayNode | undefined, at: { x: number; y: number }) => void;
     children?: Snippet;
   }
   const { nodes, meshes = [], light = 3, orbit = true, onPick, children }: Props = $props();
 
-  const { dom, invalidate } = useThrelte();
+  const { dom, invalidate, renderer, scene } = useThrelte();
   let cam: PerspectiveCamera | undefined = $state();
   let controls: ThreeOrbitControls | undefined = $state();
   let house: Group | undefined = $state();
@@ -122,6 +135,78 @@
     };
   }
 
+  /** Only the house is drawn on this layer, to find where it is */
+  const HOUSE_LAYER = 1;
+  /** Draws the position of the house, or which way it faces, as colours */
+  const surfaceMaterial = new ShaderMaterial({
+    uniforms: { facing: { value: false } },
+    vertexShader: `
+      varying vec3 world;
+      void main() {
+        vec4 w = modelMatrix * vec4(position, 1.0);
+        world = w.xyz;
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
+    fragmentShader: `
+      uniform bool facing;
+      varying vec3 world;
+      void main() {
+        vec3 normal = normalize(cross(dFdx(world), dFdy(world)));
+        gl_FragColor = vec4(facing ? normal : world, 1.0);
+      }`,
+    side: DoubleSide,
+  });
+  const pixel = new WebGLRenderTarget(1, 1, { type: FloatType });
+
+  /** Draw the house into the one pixel under a point on the page */
+  function readHouse(view: PerspectiveCamera, facing: boolean): Vector4 {
+    const before = {
+      target: renderer.getRenderTarget(),
+      color: renderer.getClearColor(new Color()),
+      alpha: renderer.getClearAlpha(),
+      override: scene.overrideMaterial,
+      background: scene.background,
+    };
+    surfaceMaterial.uniforms.facing.value = facing;
+    scene.overrideMaterial = surfaceMaterial;
+    scene.background = null;
+    renderer.setRenderTarget(pixel);
+    renderer.setClearColor(0x000000, 0);
+    renderer.clear();
+    renderer.render(scene, view);
+    const value = new Float32Array(4);
+    renderer.readRenderTargetPixels(pixel, 0, 0, 1, 1, value);
+
+    renderer.setRenderTarget(before.target);
+    renderer.setClearColor(before.color, before.alpha);
+    scene.overrideMaterial = before.override;
+    scene.background = before.background;
+    return new Vector4(...value);
+  }
+
+  /**
+   * Where the house is under a point on the page, a little way out from its surface
+   * so that lights there aren't hidden in it. `undefined` if it isn't there. The
+   * graphics card does this, as scans are too big to search quickly.
+   */
+  export function surfaceAt(x: number, y: number, standOff: number): Vector3 | undefined {
+    if (!cam || !house || meshes.length === 0) return undefined;
+    // Meshes arrive whenever they've loaded
+    house.traverse((o) => o.layers.enable(HOUSE_LAYER));
+    const rect = dom.getBoundingClientRect();
+    const view = cam.clone();
+    view.layers.set(HOUSE_LAYER);
+    view.setViewOffset(rect.width, rect.height, x - rect.left, y - rect.top, 1, 1);
+
+    const position = readHouse(view, false);
+    if (position.w === 0) return undefined;
+    const point = new Vector3(position.x, position.y, position.z);
+    const normal = new Vector3().copy(readHouse(view, true));
+    // Towards the camera, whichever way the scan's faces point
+    if (normal.dot(point.clone().sub(cam.position)) > 0) normal.negate();
+    return point.addScaledVector(normal.normalize(), standOff);
+  }
+
   function nodeAt(clientX: number, clientY: number): DisplayNode | undefined {
     let nearest: DisplayNode | undefined;
     let nearestDistance = CLICK_DISTANCE;
@@ -146,7 +231,7 @@
       pressed = undefined;
       if (!start || !onPick) return;
       if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > DRAG_DISTANCE) return;
-      onPick(nodeAt(e.clientX, e.clientY));
+      onPick(nodeAt(e.clientX, e.clientY), { x: e.clientX, y: e.clientY });
     };
 
     dom.addEventListener("pointerdown", down);

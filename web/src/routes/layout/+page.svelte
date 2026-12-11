@@ -1,22 +1,28 @@
 <script lang="ts">
   import type { Controller, Layout, Mesh, Model } from "#lib/client/index.js";
+  import type { Path, Point } from "#lib/shapes/path.js";
   import type { Shape } from "#lib/shapes/shape.js";
 
   import PhArrowClockwise from "~icons/ph/arrow-clockwise";
   import PhArrowCounterClockwise from "~icons/ph/arrow-counter-clockwise";
   import PhArrowsOutCardinal from "~icons/ph/arrows-out-cardinal";
+  import PhBackspace from "~icons/ph/backspace";
+  import PhCheck from "~icons/ph/check";
   import PhCopyDuotone from "~icons/ph/copy-duotone";
   import PhCornersOut from "~icons/ph/corners-out";
   import PhFloppyDiskDuotone from "~icons/ph/floppy-disk-duotone";
+  import PhHouseLine from "~icons/ph/house-line";
   import PhMagnetStraight from "~icons/ph/magnet-straight";
   import PhPath from "~icons/ph/path";
+  import PhPencilLine from "~icons/ph/pencil-line";
   import PhPlus from "~icons/ph/plus";
   import PhRepeat from "~icons/ph/repeat";
   import PhShapes from "~icons/ph/shapes";
+  import PhX from "~icons/ph/x";
 
   import { Canvas } from "@threlte/core";
   import { onMount, tick } from "svelte";
-  import { MathUtils } from "three";
+  import { Euler, MathUtils, Matrix4, Quaternion, Vector3 } from "three";
 
   import { listMeshes } from "#lib/client/index.js";
   import DeleteModel from "#lib/components/layout/DeleteModel.svelte";
@@ -29,7 +35,8 @@
   import { outOfDateSequences } from "#lib/rebake.js";
   import { recognise } from "#lib/shapes/recognise.js";
   import { isWiredInParts } from "#lib/shapes/reshape.js";
-  import { generate, PRESETS, shapeOf } from "#lib/shapes/shape.js";
+  import { generate, measure, PRESETS, shapeOf } from "#lib/shapes/shape.js";
+  import { countForSpacing } from "#lib/shapes/wire.js";
   import { notify } from "#lib/utils.js";
   import { beforeNavigate } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -46,6 +53,8 @@
   let outOfDate = $state(0);
   let saving = $state(false);
   let resizePercent = $state(100);
+  /** Drag points on to the house. Off to start with, as new shapes are in front of it. */
+  let stick = $state(false);
 
   const selected = $derived(editor?.model(selectedId));
   const shape = $derived(selected && shapeOf(selected));
@@ -134,6 +143,90 @@
     resizePercent = 100;
   }
 
+  const MAX_LIGHTS = 5000;
+  /** The same as a new Line */
+  const TRACE_SPACING = 0.04;
+
+  /** Points being clicked on the house, in world space, and the line they carry on */
+  let tracing: { modelId?: string; points: Point[] } | undefined = $state.raw();
+  const traced = $derived.by(() => {
+    if (!tracing) return undefined;
+    const model = editor?.model(tracing.modelId);
+    const path = model && shapeOf(model);
+    if (!model || path?.type !== "path") return tracing.points;
+    const end = path.points.at(-1);
+    return end ? [toWorld(model, end), ...tracing.points] : tracing.points;
+  });
+
+  function matrixOf({ placement }: Model): Matrix4 {
+    return new Matrix4().compose(
+      new Vector3(...placement.position),
+      new Quaternion().setFromEuler(new Euler(...placement.rotation, "XYZ")),
+      new Vector3(1, 1, 1),
+    );
+  }
+  const toWorld = (model: Model, point: Point): Point =>
+    new Vector3(...point).applyMatrix4(matrixOf(model)).toArray();
+  const toModel = (model: Model, point: Point): Point =>
+    new Vector3(...point)
+      .applyMatrix4(matrixOf(model).invert())
+      .toArray()
+      .map((v) => Number(v.toFixed(4))) as Point;
+
+  function startTracing(modelId?: string) {
+    tracing = { modelId, points: [] };
+    if (!modelId) selectedId = undefined;
+  }
+
+  function finishTracing() {
+    if (!editor || !tracing) return;
+    const { modelId, points } = tracing;
+    const model = editor.model(modelId);
+    const old = model && shapeOf(model);
+    if (model && old?.type === "path") {
+      // More of the same, with the lights the same distance apart
+      if (points.length === 0) return;
+      const [before] = measure(old);
+      const gap = old.lights > 1 ? before.length / (old.lights - 1) : TRACE_SPACING;
+      const next = { ...old, points: [...old.points, ...points.map((p) => toModel(model, p))] };
+      const lights = countForSpacing(measure(next)[0].length, next.closed, gap);
+      if (reshape({ ...next, lights: Math.min(MAX_LIGHTS, lights) })) {
+        tracing = undefined;
+        stick = true;
+      }
+      return;
+    }
+    if (points.length < 2) return;
+    const start = new Vector3(...points[0]);
+    const shape: Path = {
+      type: "path",
+      points: points.map((p) =>
+        new Vector3(...p)
+          .sub(start)
+          .toArray()
+          .map((v) => Number(v.toFixed(4))),
+      ) as Point[],
+      closed: false,
+      smooth: false,
+      lights: 1,
+      reverse: false,
+    };
+    const lights = countForSpacing(measure(shape)[0].length, false, TRACE_SPACING);
+    selectedId = editor.add(
+      "Traced line",
+      { ...shape, lights: Math.min(MAX_LIGHTS, lights) },
+      start.toArray(),
+    );
+    chosenMode = "shape";
+    tracing = undefined;
+    stick = true;
+  }
+
+  const removeTraced = () => {
+    if (tracing) tracing = { ...tracing, points: tracing.points.slice(0, -1) };
+  };
+  const canFinish = $derived(tracing && tracing.points.length >= (tracing.modelId ? 1 : 2));
+
   function add(preset: (typeof PRESETS)[number]) {
     if (!editor) return;
     const { nodes } = generate(preset.shape);
@@ -205,6 +298,14 @@
     if (!editor || typing) return;
 
     const key = e.key.toLowerCase();
+    if (tracing) {
+      if (key === "enter") finishTracing();
+      else if (key === "escape") tracing = undefined;
+      else if (key === "backspace" || ((e.ctrlKey || e.metaKey) && key === "z")) removeTraced();
+      else return;
+      e.preventDefault();
+      return;
+    }
     if (e.ctrlKey || e.metaKey) {
       if (key === "z" && e.shiftKey) editor.redo();
       else if (key === "z") editor.undo();
@@ -287,58 +388,101 @@
         class={["flex min-w-0 flex-col gap-4", !drawing && "xl:sticky xl:top-4 xl:self-start"]}>
         <Panel title="View">
           {#snippet headerRight()}
-            <div class="flex flex-wrap items-center gap-2">
-              <div class="join">
+            {#if tracing}
+              <div class="flex flex-wrap items-center gap-2">
                 <button
-                  class="btn btn-xs join-item"
-                  class:btn-active={mode === "translate"}
-                  aria-pressed={mode === "translate"}
-                  onclick={() => (chosenMode = "translate")}>
-                  <PhArrowsOutCardinal />
-                  Move
+                  class="btn btn-xs"
+                  disabled={tracing.points.length === 0}
+                  onclick={removeTraced}>
+                  <PhBackspace />
+                  Remove last point
+                </button>
+                <button class="btn btn-xs" onclick={() => (tracing = undefined)}>
+                  <PhX />
+                  Cancel
                 </button>
                 <button
-                  class="btn btn-xs join-item"
-                  class:btn-active={mode === "rotate"}
-                  aria-pressed={mode === "rotate"}
-                  onclick={() => (chosenMode = "rotate")}>
-                  <PhRepeat />
-                  Turn
+                  class="btn btn-primary btn-xs"
+                  disabled={!canFinish}
+                  onclick={finishTracing}>
+                  <PhCheck />
+                  Finish
                 </button>
-                {#if shape}
+              </div>
+            {:else}
+              <div class="flex flex-wrap items-center gap-2">
+                {#if meshes.length > 0}
+                  <button
+                    class="btn btn-xs"
+                    title="Make a line by clicking along the house"
+                    onclick={() => startTracing()}>
+                    <PhPencilLine />
+                    Trace
+                  </button>
+                {/if}
+                <div class="join">
                   <button
                     class="btn btn-xs join-item"
-                    class:btn-active={mode === "shape"}
-                    aria-pressed={mode === "shape"}
-                    onclick={() => (chosenMode = "shape")}>
-                    <PhShapes />
-                    Shape
+                    class:btn-active={mode === "translate"}
+                    aria-pressed={mode === "translate"}
+                    onclick={() => (chosenMode = "translate")}>
+                    <PhArrowsOutCardinal />
+                    Move
+                  </button>
+                  <button
+                    class="btn btn-xs join-item"
+                    class:btn-active={mode === "rotate"}
+                    aria-pressed={mode === "rotate"}
+                    onclick={() => (chosenMode = "rotate")}>
+                    <PhRepeat />
+                    Turn
+                  </button>
+                  {#if shape}
+                    <button
+                      class="btn btn-xs join-item"
+                      class:btn-active={mode === "shape"}
+                      aria-pressed={mode === "shape"}
+                      onclick={() => (chosenMode = "shape")}>
+                      <PhShapes />
+                      Shape
+                    </button>
+                  {/if}
+                </div>
+                <button
+                  class="btn btn-xs"
+                  class:btn-active={snap}
+                  aria-pressed={snap}
+                  title="Move in steps of 5cm and turn in steps of 15°"
+                  onclick={() => (snap = !snap)}>
+                  <PhMagnetStraight />
+                  Snap
+                </button>
+                <button
+                  class="btn btn-xs"
+                  class:btn-active={showOrder}
+                  aria-pressed={showOrder}
+                  title="Show which way the data runs along each model"
+                  onclick={() => (showOrder = !showOrder)}>
+                  <PhPath />
+                  Data order
+                </button>
+                <button class="btn btn-xs" onclick={() => view?.focus(selectedId)}>
+                  <PhCornersOut />
+                  {selected ? "Zoom to model" : "Zoom to fit"}
+                </button>
+                {#if mode === "shape" && (shape?.type === "path" || shape?.type === "drops") && meshes.length > 0}
+                  <button
+                    class="btn btn-xs"
+                    class:btn-active={stick}
+                    aria-pressed={stick}
+                    title="Dragging a point puts it on the house"
+                    onclick={() => (stick = !stick)}>
+                    <PhHouseLine />
+                    Stick to house
                   </button>
                 {/if}
               </div>
-              <button
-                class="btn btn-xs"
-                class:btn-active={snap}
-                aria-pressed={snap}
-                title="Move in steps of 5cm and turn in steps of 15°"
-                onclick={() => (snap = !snap)}>
-                <PhMagnetStraight />
-                Snap
-              </button>
-              <button
-                class="btn btn-xs"
-                class:btn-active={showOrder}
-                aria-pressed={showOrder}
-                title="Show which way the data runs along each model"
-                onclick={() => (showOrder = !showOrder)}>
-                <PhPath />
-                Data order
-              </button>
-              <button class="btn btn-xs" onclick={() => view?.focus(selectedId)}>
-                <PhCornersOut />
-                {selected ? "Zoom to model" : "Zoom to fit"}
-              </button>
-            </div>
+            {/if}
           {/snippet}
 
           <div
@@ -355,6 +499,11 @@
                 {snap}
                 {showOrder}
                 ghost={comparing}
+                tracing={traced}
+                onTrace={(point) => {
+                  if (tracing) tracing = { ...tracing, points: [...tracing.points, point] };
+                }}
+                {stick}
                 highlighted={drawing ? highlighted : []}
                 onPickLight={(id, light) => {
                   if (id === selectedId) paper?.show(light);
@@ -365,7 +514,10 @@
             </Canvas>
           </div>
           <p class="mt-2 text-xs opacity-60">
-            {#if showOrder}
+            {#if tracing}
+              Click along the house to add points, then Finish or press Enter. Backspace removes
+              the last one. Drag to look around.
+            {:else if showOrder}
               The first light on each model has a white square behind it. Data runs from blue to
               yellow, and white lines show where it goes on to the next model.
             {:else if drawing}
@@ -522,6 +674,15 @@
                   </button>
                 </div>
               </div>
+            {/if}
+            {#if shape.type === "path" && meshes.length > 0}
+              <button
+                class="btn btn-sm mb-3 w-full"
+                disabled={!!tracing}
+                onclick={() => startTracing(selected?.id)}>
+                <PhPencilLine />
+                Trace more from the last point
+              </button>
             {/if}
             {#key selectedId}
               <ShapeSettings {shape} onChange={reshape} />

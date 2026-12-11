@@ -17,6 +17,8 @@ export interface Handle {
   normals: Vector3[];
   /** `snap` rounds a distance to whatever steps the user wants */
   move: (to: Vector3, snap: (v: number) => number) => Shape;
+  /** It can go anywhere, so it can be put on the house */
+  onSurface?: boolean;
 }
 
 const X = new Vector3(1, 0, 0);
@@ -32,6 +34,7 @@ function pointHandles(points: Point[], change: (points: Point[]) => Shape): Hand
     // Straight on to whichever way the user is looking, so a path can go round
     // corners
     normals: [Z, X, Y],
+    onSurface: true,
     move: (to, snap) => change(points.with(i, [snap(to.x), snap(to.y), snap(to.z)])),
   }));
 }
