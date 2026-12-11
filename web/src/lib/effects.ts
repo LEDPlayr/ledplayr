@@ -5,6 +5,16 @@
  */
 import type { AudioEnvelope } from "#lib/audioEnvelope.js";
 import type { Color, Pattern, Scene } from "#lib/client/index.js";
+import type {
+  Axis,
+  DripParams,
+  LevelMeter1DParams,
+  Meteors1DParams,
+  Meteors3DParams,
+  Stripes1DParams,
+  Stripes2DParams,
+  Stripes3DParams,
+} from "#lib/directionEffects.js";
 import type { BandEnergy, Palette } from "#lib/effects2d.js";
 import type { DisplayNode } from "#lib/layout.js";
 import type {
@@ -18,7 +28,19 @@ import type {
 
 import { secondsSinceLastBeat } from "#lib/audioEnvelope.js";
 import {
+  acrossBox,
+  drips,
+  levelMeter1d,
+  meteors1d,
+  meteors3d,
+  onStrands,
+  stripes1d,
+  stripes2d,
+  stripes3d,
+} from "#lib/directionEffects.js";
+import {
   bars,
+  barsAt,
   beatStrobe,
   DEFAULT_FIRE_PALETTE,
   explosion,
@@ -37,6 +59,7 @@ import {
 import { orbit3d, rain3d, shockwave3d, volumetricNoise } from "#lib/effects3d.js";
 import {
   cyclicLookup,
+  fade,
   fadeBetween,
   randomColours,
   sparkle,
@@ -86,6 +109,8 @@ export type Setting =
     }
   | { kind: "toggle"; key: string; label: string }
   | { kind: "palette"; key: string }
+  /** Colours used one after another, as a palette whose positions don't matter */
+  | { kind: "colors"; key: string }
   | { kind: "pattern"; key: string };
 
 /** What an effect is drawn from, besides its settings */
@@ -128,6 +153,8 @@ export interface EffectDefinition {
    * so they're kept when it changes
    */
   shared?: string[];
+  /** The dimension it starts in, if not the first */
+  preferred?: Dimension;
   /** In the order they're offered */
   variants: Partial<Record<Dimension, Variant>>;
 }
@@ -192,6 +219,19 @@ const RAINBOW: Palette = [
   { color: { r: 0, g: 0, b: 255 } },
   { color: { r: 255, g: 0, b: 255 } },
 ];
+
+const colors: Setting = { kind: "colors", key: "colors" };
+/** Stripes move a stripe a second, at the clip's speed */
+const movement = (forward: string): Setting => ({
+  kind: "choice",
+  key: "movement",
+  label: "Moving",
+  options: [
+    { value: 1, label: forward },
+    { value: -1, label: "Back" },
+    { value: 0, label: "Still" },
+  ],
+});
 
 /** Each light by itself, from the clip, the light and the time */
 function eachLight<P>(
@@ -500,9 +540,61 @@ export const EFFECTS: EffectDefinition[] = [
     },
   },
   {
+    id: "stripes",
+    name: "Stripes",
+    group: "Movement",
+    shared: ["colors", "movement"],
+    variants: {
+      "1d": variant<Stripes1DParams>({
+        defaults: () => ({ colors: FESTIVE, width: 5, movement: 1, mirror: false }),
+        settings: [
+          { kind: "number", key: "width", label: "Lights per Stripe", min: 1, step: 1 },
+          movement("Forward, along the wire"),
+          { kind: "toggle", key: "mirror", label: "Mirror from the middle" },
+          colors,
+        ],
+        draw: (p, nodes, { t }) => stripes1d(nodes.length, t, p),
+      }),
+      "2d": variant<Stripes2DParams>({
+        defaults: () => ({ colors: FESTIVE, width: 0.1, angle: 0, movement: 1 }),
+        settings: [
+          {
+            kind: "number",
+            key: "width",
+            label: "Stripe Width (0-1)",
+            min: 0.01,
+            max: 1,
+            step: 0.01,
+          },
+          { kind: "number", key: "angle", label: "Angle (degrees)", step: 15 },
+          movement("Forward"),
+          colors,
+        ],
+        draw: across(
+          (p, { t }) =>
+            (u, v) =>
+              stripes2d(u, v, t, p),
+        ),
+      }),
+      "3d": variant<Stripes3DParams>({
+        defaults: () => ({ colors: FESTIVE, axis: "y", repeats: 1, twist: 1, movement: 1 }),
+        settings: [
+          axis("Around Axis"),
+          { kind: "number", key: "repeats", label: "Times Round", min: 1, step: 1 },
+          { kind: "number", key: "twist", label: "Turns per Metre", step: 0.25 },
+          movement("Round"),
+          colors,
+        ],
+        draw: (p, nodes, { t }) => stripes3d(nodes, t, p),
+      }),
+    },
+  },
+  {
     id: "bars",
     name: "Bars",
     group: "Movement",
+    preferred: "2d",
+    shared: ["count", "softness", "direction"],
     variants: {
       "2d": clipSpeed({
         defaults: () => ({
@@ -550,12 +642,81 @@ export const EFFECTS: EffectDefinition[] = [
               bars(u, v, t, p),
         ),
       }),
+      "1d": clipSpeed({
+        defaults: () => ({
+          color: RED,
+          background: OFF,
+          count: 4,
+          softness: 0.05,
+          direction: 1 as const,
+        }),
+        settings: [
+          color(),
+          background,
+          { kind: "number", key: "count", label: "Bar Count", min: 1, step: 1 },
+          {
+            kind: "number",
+            key: "softness",
+            label: "Edge Softness",
+            min: 0,
+            max: 0.5,
+            step: 0.01,
+          },
+          {
+            kind: "choice",
+            key: "direction",
+            label: "Direction",
+            options: [
+              { value: 1, label: "Forward" },
+              { value: -1, label: "Reverse" },
+            ],
+          },
+        ],
+        draw: (p, nodes, { t }) =>
+          nodes.map((_, i) => barsAt(nodes.length > 1 ? i / (nodes.length - 1) : 0, t, p)),
+      }),
+      "3d": clipSpeed({
+        defaults: () => ({
+          color: RED,
+          background: OFF,
+          axis: "y" as Axis,
+          count: 4,
+          softness: 0.05,
+          direction: 1 as const,
+        }),
+        settings: [
+          axis("Along Axis"),
+          color(),
+          background,
+          { kind: "number", key: "count", label: "Bar Count", min: 1, step: 1 },
+          {
+            kind: "number",
+            key: "softness",
+            label: "Edge Softness",
+            min: 0,
+            max: 0.5,
+            step: 0.01,
+          },
+          {
+            kind: "choice",
+            key: "direction",
+            label: "Direction",
+            options: [
+              { value: 1, label: "Forward" },
+              { value: -1, label: "Reverse" },
+            ],
+          },
+        ],
+        draw: (p, nodes, { t }) => acrossBox(nodes, p.axis).map((at) => barsAt(at, t, p)),
+      }),
     },
   },
   {
     id: "meteors",
     name: "Meteors",
     group: "Movement",
+    preferred: "2d",
+    shared: ["spawnInterval", "trailDuration", "width"],
     variants: {
       "2d": variant({
         defaults: () => ({
@@ -589,6 +750,69 @@ export const EFFECTS: EffectDefinition[] = [
             (u, v) =>
               meteors(u, v, t, p),
         ),
+      }),
+      "1d": variant<Meteors1DParams>({
+        defaults: () => ({
+          color: RED,
+          background: OFF,
+          spawnInterval: 0.6,
+          speed: 1,
+          trailDuration: 0.4,
+          width: 0.1,
+          seed: 1,
+          reverse: false,
+        }),
+        settings: [
+          color(),
+          background,
+          spawnInterval(0.05, 0.05),
+          {
+            kind: "number",
+            key: "trailDuration",
+            label: "Trail Duration (s)",
+            min: 0.05,
+            step: 0.05,
+          },
+          width("Trail Width"),
+          speedSetting("Travel Speed"),
+          { kind: "toggle", key: "reverse", label: "Back along the wire" },
+        ],
+        draw: (p, nodes, { t }) =>
+          meteors1d(nodes.length, t, p).map((b) => fade(p.background, p.color, b)),
+      }),
+      "3d": variant<Meteors3DParams>({
+        defaults: () => ({
+          color: RED,
+          background: OFF,
+          spawnInterval: 0.6,
+          direction: { x: 0, y: -1, z: 0 },
+          speed: 1,
+          trailDuration: 0.4,
+          width: 0.1,
+          seed: 1,
+        }),
+        settings: [
+          color(),
+          background,
+          spawnInterval(0.05, 0.05),
+          {
+            kind: "number",
+            key: "trailDuration",
+            label: "Trail Duration (s)",
+            min: 0.05,
+            step: 0.05,
+          },
+          width("Trail Width"),
+          speedSetting("Travel Speed"),
+          ...(["x", "y", "z"] as const).map((c): Setting => ({
+            kind: "number",
+            key: `direction.${c}`,
+            label: `Direction ${c.toUpperCase()}`,
+            step: 0.1,
+          })),
+        ],
+        draw: (p, nodes, { t }) =>
+          meteors3d(nodes, t, p).map((b) => fade(p.background, p.color, b)),
       }),
     },
   },
@@ -652,6 +876,7 @@ export const EFFECTS: EffectDefinition[] = [
     name: "Rain",
     group: "Nature",
     shared: ["density"],
+    preferred: "2d",
     variants: {
       "2d": clipSpeed({
         defaults: () => ({ color: RED, background: OFF, density: 0.3 }),
@@ -683,6 +908,21 @@ export const EFFECTS: EffectDefinition[] = [
         ],
         draw: through(rain3d),
       }),
+      "1d": variant<DripParams>({
+        defaults: () => ({
+          color: { r: 160, g: 220, b: 255 },
+          background: null,
+          density: 0.3,
+          tail: 0.5,
+        }),
+        settings: [
+          color(),
+          clearBackground,
+          density("Strands Dripping per Second"),
+          { kind: "number", key: "tail", label: "Tail (0-1)", min: 0, max: 1, step: 0.05 },
+        ],
+        draw: (p, nodes, { seed, t }) => onStrands(nodes).map((s) => drips(seed, s, t, p)),
+      }),
     },
   },
   {
@@ -709,6 +949,7 @@ export const EFFECTS: EffectDefinition[] = [
     id: "fire",
     name: "Fire",
     group: "Nature",
+    preferred: "2d",
     variants: {
       "2d": clipSpeed({
         defaults: () => ({ intensity: 1, palette: DEFAULT_FIRE_PALETTE }),
@@ -721,6 +962,16 @@ export const EFFECTS: EffectDefinition[] = [
             (u, v) =>
               fire(u, v, t, p),
         ),
+      }),
+      "1d": clipSpeed({
+        defaults: () => ({ intensity: 1, palette: DEFAULT_FIRE_PALETTE }),
+        settings: [
+          { kind: "number", key: "intensity", label: "Intensity", min: 0, max: 1, step: 0.05 },
+          palette,
+        ],
+        // Each strand is a column of the 2D fire, burning up from the bottom
+        draw: (p, nodes, { t }) =>
+          onStrands(nodes).map((s) => fire(s.index * 0.73, s.down, t, p)),
       }),
     },
   },
@@ -866,6 +1117,7 @@ export const EFFECTS: EffectDefinition[] = [
     id: "level_meter",
     name: "Level Meter",
     group: "Music",
+    preferred: "2d",
     variants: {
       "2d": variant({
         defaults: () => ({
@@ -884,6 +1136,35 @@ export const EFFECTS: EffectDefinition[] = [
           const energy = energyAt(context);
           return (u, v) => vuBars(u, v, energy, p);
         }),
+      }),
+      "1d": variant<LevelMeter1DParams>({
+        defaults: () => ({
+          palette: [
+            { color: { r: 0, g: 255, b: 0 } },
+            { color: { r: 255, g: 255, b: 0 } },
+            { color: { r: 255, g: 0, b: 0 } },
+          ],
+          background: OFF,
+          band: "all",
+          eachStrand: false,
+        }),
+        settings: [
+          clearBackground,
+          {
+            kind: "choice",
+            key: "band",
+            label: "Follows",
+            options: [
+              { value: "all", label: "Everything" },
+              { value: "bass", label: "Bass" },
+              { value: "mid", label: "Middle" },
+              { value: "treble", label: "Treble" },
+            ],
+          },
+          { kind: "toggle", key: "eachStrand", label: "Fill up each strand" },
+          palette,
+        ],
+        draw: (p, nodes, context) => levelMeter1d(nodes, energyAt(context), p),
       }),
     },
   },

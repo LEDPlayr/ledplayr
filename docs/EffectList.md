@@ -273,6 +273,23 @@ where these fade in and out evenly.
 
 **Goal:** Effects that run along the wire, across the view or through the space.
 
+**Status:** Done. The new effects are in `web/src/lib/directionEffects.ts`.
+
+- Stripes move one stripe a second, times the clip's Speed. Along the wire they can be
+  mirrored from the middle; across the view they can be at an angle; through the space
+  they go round an axis through the middle of the lights, and twist along it.
+- Every light now knows which strand it's on. Rain along the wire drips down each strand
+  by itself, and Level Meter can fill each strand rather than the whole wire. Which end
+  of a strand is the top is worked out from where its ends are.
+- Bars, Meteors and Rain have all three dimensions, and Fire has a 1D version. Their 2D
+  versions draw exactly as before: the Test and Audio projects still bake the same.
+
+The Drain Pipe was rebuilt with 1D Stripes of red, green, blue and white, 17 lights wide,
+mirrored, at a clip Speed of 10.5/17. Compared with `coloured_house`, 93.7% of its
+lights match frame by frame, at the best offset in time. Around the Y axis, with one
+turn a metre, the same colours spiral up the pipe and turn as a barber's pole. The
+Icicles drip with 1D Rain, each icicle on its own, from the top down.
+
 ### Tasks
 1. Add Stripes in 1D, 2D and 3D.
 2. Add the missing dimensions of Bars, Meteors, Rain and Fire.

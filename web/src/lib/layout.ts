@@ -14,6 +14,8 @@ export interface DisplayNode {
    * as `composite()`'s output and a baked sequence's frames. It's only
    * meaningful for one version of the layout, so never save it. */
   node: number;
+  /** Index among every strand in the show, in layout order. Like `node`, never save it. */
+  strand: number;
 }
 
 interface IndexedModel {
@@ -45,13 +47,33 @@ export function distancesBetween(a: Model, b: Model): number[] {
     .map((p, i) => p.distanceTo(to[i]));
 }
 
+/** Which of its strands each of a model's lights is on. A model whose strands don't add
+ * up is one strand. */
+export function strandOfEachLight(model: Model): number[] {
+  const counts =
+    model.strands.reduce((sum, c) => sum + c, 0) === model.nodes.length
+      ? model.strands
+      : [model.nodes.length];
+  return counts.flatMap((count, i) => Array<number>(count).fill(i));
+}
+
 export function indexLayout(layout: Layout): LayoutIndex {
   const nodes: DisplayNode[] = [];
   const models = new Map<string, IndexedModel>();
 
+  let strands = 0;
   for (const model of layout.models) {
     const start = nodes.length;
-    const placed = placedNodes(model).map(({ x, y, z }, i) => ({ x, y, z, node: start + i }));
+    const own = strandOfEachLight(model);
+    const strandOf = own.map((s) => strands + s);
+    strands += (own.at(-1) ?? -1) + 1;
+    const placed = placedNodes(model).map(({ x, y, z }, i) => ({
+      x,
+      y,
+      z,
+      node: start + i,
+      strand: strandOf[i],
+    }));
 
     for (const n of placed) nodes.push(n);
     models.set(model.id, { model, start, nodes: placed });

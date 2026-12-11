@@ -274,7 +274,11 @@ function fract(x: number): number {
 }
 
 export function bars(u: number, v: number, t: number, p: BarsParams): Color {
-  const coord = p.axis === "u" ? u : v;
+  return barsAt(p.axis === "u" ? u : v, t, p);
+}
+
+/** Bars at `coord`, from 0 to 1 along wherever they run */
+export function barsAt(coord: number, t: number, p: Omit<BarsParams, "axis">): Color {
   const phase = fract(coord * p.count + t * p.speed * p.direction);
   const softness = Math.max(0.001, Math.min(0.5, p.softness));
 

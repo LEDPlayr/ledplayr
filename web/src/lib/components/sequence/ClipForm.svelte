@@ -106,7 +106,7 @@
     if (effect.id === effectId) return;
     effectId = effect.id;
     const supported = dimensionsOf(effect);
-    if (!supported.includes(dimension)) dimension = supported[0];
+    if (!supported.includes(dimension)) dimension = effect.preferred ?? supported[0];
     params = effect.variants[dimension]?.defaults() ?? {};
   }
 

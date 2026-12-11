@@ -7,7 +7,13 @@
 
   import Panel from "#lib/components/Panel.svelte";
   import SubmodelPicker from "#lib/components/SubmodelPicker.svelte";
-  import { loadLayout, strandsWith, submodelNodes, updateLayout } from "#lib/layout.js";
+  import {
+    loadLayout,
+    strandOfEachLight,
+    strandsWith,
+    submodelNodes,
+    updateLayout,
+  } from "#lib/layout.js";
   import { shapeOf, strandName } from "#lib/shapes/shape.js";
   import { newId, notify } from "#lib/utils.js";
   import { page } from "$app/state";
@@ -17,9 +23,17 @@
   let selectedModelId = $state("");
   const selectedModel = $derived(layout?.models.find((m) => m.id === selectedModelId));
   // Only this model is shown, so its own positions and numbering will do
-  const modelNodes: DisplayNode[] = $derived(
-    selectedModel?.nodes.map(([x, y, z], node) => ({ x, y, z, node })) ?? [],
-  );
+  const modelNodes: DisplayNode[] = $derived.by(() => {
+    if (!selectedModel) return [];
+    const strands = strandOfEachLight(selectedModel);
+    return selectedModel.nodes.map(([x, y, z], node) => ({
+      x,
+      y,
+      z,
+      node,
+      strand: strands[node],
+    }));
+  });
 
   // The submodel being created or edited. The picker and save controls stay
   // hidden until there is one.

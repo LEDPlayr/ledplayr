@@ -3,6 +3,8 @@
   import type { Setting } from "#lib/effects.js";
   import type { Palette } from "#lib/effects2d.js";
 
+  import PhX from "~icons/ph/x";
+
   import PaletteEditor from "#lib/components/sequence/PaletteEditor.svelte";
   import PatternPicker from "#lib/components/test/PatternPicker.svelte";
   import { getSetting, setSetting } from "#lib/effects.js";
@@ -99,6 +101,43 @@
       {:else if setting.kind === "palette"}
         <PaletteEditor
           bind:palette={() => get(setting.key) as Palette, (v) => set(setting.key, v)} />
+      {:else if setting.kind === "colors"}
+        {@const list = get(setting.key) as Palette}
+        <div class="flex flex-col gap-1">
+          <span class="text-sm">Colours, one after another</span>
+          <div class="flex flex-wrap items-center gap-2">
+            {#each list as stop, i (i)}
+              <div class="flex items-center">
+                <input
+                  type="color"
+                  aria-label={`Colour ${i + 1}`}
+                  class="h-8 w-10 cursor-pointer"
+                  value={rgb8ToHex(stop.color)}
+                  oninput={(e) =>
+                    set(
+                      setting.key,
+                      list.with(i, { color: hexToRGB8(e.currentTarget.value) }),
+                    )} />
+                <button
+                  class="btn btn-ghost btn-xs btn-square"
+                  aria-label={`Remove colour ${i + 1}`}
+                  disabled={list.length <= 1}
+                  onclick={() => set(setting.key, list.toSpliced(i, 1))}>
+                  <PhX />
+                </button>
+              </div>
+            {/each}
+            <button
+              class="btn btn-xs"
+              onclick={() =>
+                set(setting.key, [
+                  ...list,
+                  { color: list.at(-1)?.color ?? { r: 255, g: 255, b: 255 } },
+                ])}>
+              Add colour
+            </button>
+          </div>
+        </div>
       {:else if setting.kind === "pattern"}
         <PatternPicker
           bind:pattern={() => get(setting.key) as Pattern, (v) => set(setting.key, v)} />

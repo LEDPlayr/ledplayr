@@ -264,7 +264,8 @@ test("changing dimension keeps the colours and speed", () => {
 test("names say which dimension, when there's a choice", () => {
   const name = (effect: unknown) => effectName(convertEffect(effect));
   expect(name({ kind: "effect3d", effect: "rain3d", params: {} })).toBe("Rain (3D)");
-  expect(name({ kind: "effect2d", effect: "fire", params: {} })).toBe("Fire");
+  expect(name({ kind: "effect2d", effect: "fire", params: {} })).toBe("Fire (2D)");
+  expect(name({ kind: "effect2d", effect: "puddles", params: {} })).toBe("Puddles");
   expect(name({ moving_pattern: "rainbow" })).toBe("Moving pattern: rainbow");
 });
 
@@ -370,7 +371,14 @@ test("only effects where it means more have a speed setting", () => {
       .filter(([, v]) => v.settings.some((s) => s.key === "speed"))
       .map(([d]) => `${e.id} ${d}`),
   );
-  expect(withSpeed).toEqual(["meteors 2d", "ripples 2d", "ripples 3d", "fireworks 2d"]);
+  expect(withSpeed.sort()).toEqual([
+    "fireworks 2d",
+    "meteors 1d",
+    "meteors 2d",
+    "meteors 3d",
+    "ripples 2d",
+    "ripples 3d",
+  ]);
   for (const e of EFFECTS) {
     for (const v of Object.values(e.variants)) {
       expect(v.settings.some((s) => s.key === "speed")).toBe("speed" in v.defaults());
