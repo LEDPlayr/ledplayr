@@ -253,11 +253,12 @@ their defaults, since 2D measures them across the view and 3D in metres.
   is the deliberate change allowed by the principles: in the Milestone 0 Everything
   project, every frame that changed has a Twinkle playing, and no other frame changed.
 
-The trees were rebuilt with a green Solid, and a Twinkle above it of red and blue, 30%
-at once, with the longest at 1.5 s. Compared with `coloured_house`, they twinkle 0.26 to
-0.32 times a second each (0.30 to 0.33 in xLights), for a median of 42 to 46 frames (38
-to 42), through the same crossfades. xLights' twinkles often start suddenly and fade out,
-where these fade in and out evenly.
+The Tree was rebuilt over green with a Twinkle of red and blue, at a density of 0.16 and
+the longest at 0.7 s. Compared with `coloured_house`, each light twinkles 0.31 times a
+second (0.30 in xLights), and each twinkle lasts a median of 20 frames (21), through the
+same crossfades. xLights' twinkles often start suddenly and fade out, where these fade in
+and out evenly. A Twinkle twinkles each light about density ÷ (0.75 × longest) times a
+second.
 
 ### Tasks
 1. Add Twinkle, Sparkle, Strobe, Fade, Colour Wash and Random Colours.
@@ -285,10 +286,13 @@ where these fade in and out evenly.
   versions draw exactly as before: the Test and Audio projects still bake the same.
 
 The Drain Pipe was rebuilt with 1D Stripes of red, green, blue and white, 17 lights wide,
-mirrored, at a clip Speed of 10.5/17. Compared with `coloured_house`, 93.7% of its
-lights match frame by frame, at the best offset in time. Around the Y axis, with one
-turn a metre, the same colours spiral up the pipe and turn as a barber's pole. The
-Icicles drip with 1D Rain, each icicle on its own, from the top down.
+mirrored, at a clip Speed of 10.5/17. Compared with `coloured_house`, 97% of its
+lights match frame by frame over 11 s, at the best offset in time (83% at Speed 1).
+Around the Y axis, with one turn a metre, the same colours spiral up the pipe and turn
+as a barber's pole. The Icicles drip with 1D Rain, each icicle on its own, from the top
+down. In `coloured_house` the icicles twinkle white rather than drip; a white Twinkle
+over clear, at a density of 0.21 with the longest at 0.3 s, matches them: 0.95
+twinkles a light a second (0.92), a median of 9 frames each (9).
 
 ### Tasks
 1. Add Stripes in 1D, 2D and 3D.
