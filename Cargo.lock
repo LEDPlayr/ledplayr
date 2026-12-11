@@ -1690,6 +1690,7 @@ dependencies = [
  "futures-core",
  "futures-util",
  "image",
+ "ledplayr-fseq",
  "ledplayr-layout",
  "mime_guess",
  "parking_lot",
@@ -1719,15 +1720,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "ledplayr-fseq"
+version = "0.5.0"
+dependencies = [
+ "anyhow",
+ "byteorder",
+ "flate2",
+ "tempfile",
+ "thiserror 2.0.21",
+ "zstd",
+]
+
+[[package]]
 name = "ledplayr-import"
 version = "0.5.0"
 dependencies = [
  "anyhow",
+ "axum",
  "clap",
  "diesel",
+ "ledplayr-fseq",
  "ledplayr-layout",
+ "memchr",
  "serde",
  "serde_json",
+ "tempfile",
+ "tokio",
  "uuid",
 ]
 

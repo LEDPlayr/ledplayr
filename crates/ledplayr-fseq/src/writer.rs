@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use anyhow::{bail, Result};
 use byteorder::{BigEndian, LittleEndian, WriteBytesExt};
 
-use crate::fseq::parser::CompressionType;
+use crate::parser::CompressionType;
 
 /// Most players expect the number of blocks to fit in a byte
 const MAX_BLOCKS: usize = 255;
@@ -89,7 +89,7 @@ mod tests {
     use tempfile::NamedTempFile;
 
     use super::*;
-    use crate::fseq::parser;
+    use crate::parser;
 
     #[test]
     fn round_trips_through_the_parser() {

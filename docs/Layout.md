@@ -193,7 +193,8 @@ Do not start a milestone until the previous one's success criteria are met.
 2. Back up the instance's database and storage directory.
 3. Record a full xLights upload against that version (discovery, outputs,
    models, display map, sequences, media). Milestone 6 is built from this recording,
-   and it's much harder to get once the endpoints are gone.
+   and it's much harder to get once the endpoints are gone. The Milestone 6 importer
+   records every upload it gets, so it can make this recording too.
 
 ### Success criteria
 - The `pre-layout` build plays a sequence on real controllers.
@@ -408,6 +409,12 @@ timeline so new effects can be layered over it and replace it bit by bit.
 **Goal:** Move a show over straight from xLights, without handling files.
 
 **Depends on:** Milestone 1, and the recording from Milestone 0.
+
+**Status:** Built, but not yet tried with xLights. `ledplayr-import xlights` keeps every
+request it gets, with its body, so the first real upload is the recording. A recording
+made from the local `.instance-pre-layout` files replays to the same models, controllers
+and channel map as `convert`. Still to confirm with xLights: that it finds the importer,
+that it uses port 80, and that it uploads using the endpoints the old version answered.
 
 ### Tasks
 1. Extend `ledplayr-import` to appear as an FPP on the network and accept an upload.

@@ -10,8 +10,13 @@ use serde::de::DeserializeOwned;
 
 use convert::{Options, Source};
 
+mod client;
+mod collect;
 mod convert;
 mod fpp;
+mod merge;
+mod network;
+mod xlights;
 
 /// Files that the layout replaces
 const REPLACED: [&str; 5] = [
@@ -58,6 +63,49 @@ fn main() -> Result<()> {
                         .action(ArgAction::SetTrue),
                 ),
         )
+        .subcommand(
+            Command::new("xlights")
+                .about("Receive a show from xLights, and import it into LEDPlayr")
+                .long_about(
+                    "Receive a show from xLights, and import it into LEDPlayr.\n\n\
+                     This appears in xLights' FPP Connect as an FPP player. Upload to it, \
+                     then press Enter. Nothing is changed in LEDPlayr until you've seen what \
+                     was sent and said yes.",
+                )
+                .arg(
+                    Arg::new("scale")
+                        .long("scale")
+                        .help("Metres per 100 units of xLights' layout, as for convert. Check the size it shows.")
+                        .required(true)
+                        .value_parser(value_parser!(f32)),
+                )
+                .arg(
+                    Arg::new("server")
+                        .long("server")
+                        .help("LEDPlayr's address")
+                        .default_value("http://localhost:3000"),
+                )
+                .arg(
+                    Arg::new("port")
+                        .long("port")
+                        .help("The port to listen on. xLights only uses 80.")
+                        .default_value("80")
+                        .value_parser(value_parser!(u16)),
+                )
+                .arg(
+                    Arg::new("keep")
+                        .long("keep")
+                        .help("A new directory to keep what xLights sends in")
+                        .value_parser(value_parser!(PathBuf)),
+                )
+                .arg(
+                    Arg::new("from")
+                        .long("from")
+                        .help("Import what was kept from an earlier upload, instead of waiting for xLights")
+                        .value_parser(value_parser!(PathBuf))
+                        .conflicts_with_all(["keep", "port"]),
+                ),
+        )
         .get_matches();
 
     match matches.subcommand() {
@@ -73,6 +121,16 @@ fn main() -> Result<()> {
                 },
             )
         }
+        Some(("xlights", args)) => xlights::run(&xlights::Options {
+            scale: *args.get_one("scale").expect("required argument"),
+            server: args
+                .get_one::<String>("server")
+                .expect("has a default")
+                .clone(),
+            port: *args.get_one("port").expect("has a default"),
+            keep: args.get_one::<PathBuf>("keep").cloned(),
+            from: args.get_one::<PathBuf>("from").cloned(),
+        }),
         _ => unreachable!("a subcommand is required"),
     }
 }

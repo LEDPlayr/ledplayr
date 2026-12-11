@@ -8,7 +8,7 @@ pub mod button;
 pub mod config;
 pub mod db;
 pub mod error;
-pub mod fseq;
+pub use ledplayr_fseq as fseq;
 pub mod models;
 pub mod patterns;
 pub mod player;

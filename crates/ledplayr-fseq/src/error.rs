@@ -4,6 +4,8 @@ use thiserror::Error;
 pub enum FSeqError {
     #[error("Bad magic number")]
     BadMagic,
+    #[error("The block index is damaged")]
+    BadBlockIndex,
     #[error("Bad variable block")]
     BadVariableBlock,
     #[error("Only version 2 sequences are supported, not version {0}")]

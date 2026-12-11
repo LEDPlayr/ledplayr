@@ -50,6 +50,7 @@ dotenvy = "0.15.7"
 futures-core = "0.3.34"
 futures-util = "0.3.34"
 image = "0.25.10"
+ledplayr-fseq = { path = "crates/ledplayr-fseq" }
 ledplayr-layout = { path = "crates/ledplayr-layout", features = ["openapi"] }
 mime_guess = "2.0.5"
 parking_lot = "0.13.0"

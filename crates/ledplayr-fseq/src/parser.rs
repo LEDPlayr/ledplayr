@@ -7,7 +7,7 @@ use std::{
 use anyhow::{bail, Context, Result};
 use byteorder::{BigEndian, LittleEndian, ReadBytesExt};
 
-use crate::fseq::error::FSeqError;
+use crate::error::FSeqError;
 
 pub struct FSeq {
     f: File,
@@ -192,6 +192,9 @@ pub fn parse(path: &Path) -> Result<FSeq> {
         }
 
         if let Some(cb) = compressed_blocks.last_mut() {
+            if first_frame_number <= cb.first_frame_number {
+                bail!(FSeqError::BadBlockIndex);
+            }
             cb.last_frame_number = first_frame_number - 1;
         }
 
@@ -227,7 +230,9 @@ pub fn parse(path: &Path) -> Result<FSeq> {
     }
 
     let mut variables = Vec::new();
-    let mut variable_count = channel_data_offset - variable_data_offset;
+    let mut variable_count = channel_data_offset
+        .checked_sub(variable_data_offset)
+        .ok_or(FSeqError::BadVariableBlock)?;
     while variable_count >= 4 {
         let size = f.read_u16::<LittleEndian>()?;
 
@@ -394,5 +399,27 @@ mod tests {
             let frame = seq.get_frame(f).unwrap().unwrap();
             assert_eq!(frame, [f as u8, (f >> 8) as u8, 7]);
         }
+    }
+
+    #[test]
+    fn a_damaged_block_index_is_an_error() {
+        let mut file = Vec::new();
+        file.extend(b"PSEQ");
+        file.extend(48u16.to_le_bytes());
+        file.extend([0, 2]);
+        file.extend(48u16.to_le_bytes());
+        file.extend(3u32.to_le_bytes()); // channels
+        file.extend(2u32.to_le_bytes()); // frames
+        file.extend([50, 0, 1, 2, 0, 0]); // two zstd blocks
+        file.extend([0; 8]); // UUID
+        for _ in 0..2 {
+            // Both say they start at frame 0
+            file.extend(0u32.to_le_bytes());
+            file.extend(1u32.to_le_bytes());
+        }
+
+        let mut tmp = tempfile::NamedTempFile::new().unwrap();
+        tmp.write_all(&file).unwrap();
+        assert!(parse(tmp.path()).is_err());
     }
 }

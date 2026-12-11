@@ -33,12 +33,20 @@ Most of what I need is included. Below is a list of what I may include if I find
 
 * Docker images
 * Webcam streaming to the UI to make testing LED placement easier
-* Tracing lights along a 3D model of the house
-	* See [the plan](docs/Layout.md)
-* Importing straight from xLights
 
 ## Moving from xLights
-LEDPlayr has its own layout, rather than using the files xLights uploads to FPP. If you used an earlier version of LEDPlayr, convert your existing data with `ledplayr-import`. Stop LEDPlayr first.
+LEDPlayr has its own layout, rather than using the files xLights uploads to FPP. To bring a show over from xLights, run `ledplayr-import`, which pretends to be an FPP player:
+
+```bash
+cargo build --release -p ledplayr-import
+sudo target/release/ledplayr-import xlights --scale 0.15 --server http://localhost:3000
+```
+
+In xLights, open FPP Connect and upload to `ledplayr-import`, including the models and outputs. If it isn't listed, add the computer's address by hand. Press Enter when xLights has finished. Nothing changes in LEDPlayr until you've seen a summary of what was sent and said yes. If LEDPlayr already has a layout, you can add to it or replace it.
+
+xLights only uploads to port 80, which is why it needs `sudo`. Everything xLights sent is kept in a new directory, and `--from` imports it again without xLights. `--scale` is the same as below, and the summary shows how big the show is so it can be checked.
+
+If you used an earlier version of LEDPlayr, convert your existing data with `ledplayr-import`. Stop LEDPlayr first.
 
 ```bash
 cargo run --release -p ledplayr-import -- convert \
