@@ -2660,6 +2660,93 @@
         }
       }
     },
+    "/api/sequence/{filename}/frames": {
+      "get": {
+        "tags": [
+          "Sequences"
+        ],
+        "summary": "Get some of a sequence's frames",
+        "description": "Each frame has every light of every model, in the same order as the layout, so\nframes from any sequence can be mixed with each other. Lights the sequence has no\ndata for are off. The layout's revision is in the `x-layout-revision` header.",
+        "operationId": "get_sequence_frames",
+        "parameters": [
+          {
+            "name": "filename",
+            "in": "path",
+            "description": "The sequence",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "description": "The first frame, counting from 0",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "description": "How many frames. Fewer are returned past the end of the sequence.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 2000,
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The frames, one after another",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The sequence can't be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The sequence wasn't found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/sequence/{filename}/meta": {
       "get": {
         "tags": [

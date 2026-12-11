@@ -389,9 +389,12 @@ timeline so new effects can be layered over it and replace it bit by bit.
 ### Tasks
 1. Add a clip type that plays frames from an existing sequence, using that sequence's
    channel map to match its data to models.
-2. Add an endpoint that serves ranges of frames as binary.
+2. Add an endpoint that serves ranges of frames as binary. The server reorders them into
+   the current layout's order, so the browser never needs channel maps, and lights the
+   sequence doesn't cover are off.
 3. Allow the clip to be trimmed, offset and limited to its layer's target. Handle a
-   project with a different step time.
+   project with a different step time. Add an **Everything** target, as an imported show
+   usually covers every model.
 
 ### Success criteria
 - A project containing only an imported clip bakes to the same model colours as the

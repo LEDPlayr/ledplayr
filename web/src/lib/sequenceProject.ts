@@ -118,8 +118,19 @@ export type Effect3DClipEffect =
   | { kind: "effect3d"; effect: "orbit3d"; params: Orbit3DParams }
   | { kind: "effect3d"; effect: "volumetric_noise"; params: VolumetricNoiseParams };
 
-/** Either the existing 1D `Sequence` effect vocabulary, a 2D effect, or a 3D effect. */
-export type ClipEffect = Sequence | Effect2DClipEffect | Effect3DClipEffect;
+/** Frames of another sequence, such as one imported from xLights. Each light shows
+ * what it did in that sequence. */
+export interface ImportedClipEffect {
+  kind: "imported";
+  sequence: string;
+  /** How far into the sequence the clip starts */
+  offset_ms: number;
+}
+
+/** Either the existing 1D `Sequence` effect vocabulary, a 2D effect, a 3D effect, or
+ * frames from another sequence. */
+export type ClipEffect =
+  Sequence | Effect2DClipEffect | Effect3DClipEffect | ImportedClipEffect;
 
 /** What each effect is called in the UI */
 export const EFFECT_2D_NAMES: Record<Effect2DClipEffect["effect"], string> = {
@@ -148,6 +159,7 @@ export const EFFECT_3D_NAMES: Record<Effect3DClipEffect["effect"], string> = {
 };
 
 export function effectName(effect: ClipEffect): string {
+  if (isImported(effect)) return effect.sequence;
   if (isEffect2D(effect)) return EFFECT_2D_NAMES[effect.effect];
   if (isEffect3D(effect)) return EFFECT_3D_NAMES[effect.effect];
   if ("solid" in effect) return "Solid";
@@ -163,6 +175,10 @@ export function isEffect2D(effect: ClipEffect): effect is Effect2DClipEffect {
 
 export function isEffect3D(effect: ClipEffect): effect is Effect3DClipEffect {
   return "kind" in effect && effect.kind === "effect3d";
+}
+
+export function isImported(effect: ClipEffect): effect is ImportedClipEffect {
+  return "kind" in effect && effect.kind === "imported";
 }
 
 export interface Clip {
@@ -184,6 +200,7 @@ export interface Clip {
  * always-present-but-sometimes-ignored field on every target kind.
  */
 export type LayerTarget =
+  | { type: "all" }
   | { type: "model"; model_id: string }
   | { type: "group"; group_id: string; projection_mode?: "per_model" | "group" }
   | { type: "submodel"; model_id: string; submodel_id: string };

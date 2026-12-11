@@ -6,7 +6,7 @@ import { get } from "svelte/store";
 
 import { getTestPattern } from "#lib/client/index.js";
 import { targetNodeSets } from "#lib/sequenceCompositor.js";
-import { isEffect2D, isEffect3D } from "#lib/sequenceProject.js";
+import { isEffect2D, isEffect3D, isImported } from "#lib/sequenceProject.js";
 import { patterns } from "#lib/stores.js";
 
 const loading = new Map<string, Promise<void>>();
@@ -44,7 +44,7 @@ export async function loadProjectPatterns(
   const needed = project.layers.flatMap((layer) => {
     const lengths = targetNodeSets(index, layer.target).map((nodes) => nodes.length);
     return layer.clips.flatMap(({ effect }) =>
-      isEffect2D(effect) || isEffect3D(effect)
+      isEffect2D(effect) || isEffect3D(effect) || isImported(effect)
         ? []
         : lengths.map((length) => loadPattern(effect, length)),
     );

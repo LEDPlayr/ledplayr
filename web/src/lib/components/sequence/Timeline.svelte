@@ -16,7 +16,11 @@
   import PhTrashDuotone from "~icons/ph/trash-duotone";
 
   import { decodeAudio } from "#lib/audioDecode.js";
-  import { totalFrames as computeTotalFrames, effectName } from "#lib/sequenceProject.js";
+  import {
+    totalFrames as computeTotalFrames,
+    effectName,
+    isImported,
+  } from "#lib/sequenceProject.js";
   import { newId } from "#lib/utils.js";
   import AudioWaveform from "./AudioWaveform.svelte";
 
@@ -65,6 +69,7 @@
    * row - the full editable form lives in that row's gear-icon popover. */
   function layerSummary(layer: Layer): string {
     const t = layer.target;
+    if (t.type === "all") return "Everything";
     if (t.type === "group") {
       const group = layout.groups.find((g) => g.id === t.group_id);
       return `${group?.name ?? "(choose a group)"} (group)`;
@@ -97,7 +102,9 @@
   }
 
   function setTargetType(layer: Layer, type: LayerTarget["type"]) {
-    if (type === "model") {
+    if (type === "all") {
+      layer.target = { type: "all" };
+    } else if (type === "model") {
       layer.target = { type: "model", model_id: layout.models[0]?.id ?? "" };
     } else if (type === "group") {
       layer.target = { type: "group", group_id: layout.groups[0]?.id ?? "" };
@@ -220,6 +227,8 @@
     startClientX: number;
     originalStartFrame: number;
     originalLengthFrames: number;
+    /** Where an imported clip started in its sequence */
+    originalOffsetMs: number;
     bounds: Bounds;
   }
   let resizing: ResizeState | null = $state(null);
@@ -232,6 +241,7 @@
       startClientX: event.clientX,
       originalStartFrame: clip.start_frame,
       originalLengthFrames: clip.length_frames,
+      originalOffsetMs: isImported(clip.effect) ? clip.effect.offset_ms : 0,
       bounds: neighborBounds(layer, clip.id),
     };
     (event.currentTarget as Element).setPointerCapture(event.pointerId);
@@ -263,6 +273,11 @@
       );
       resizing.clip.start_frame = resizing.originalStartFrame + clampedDelta;
       resizing.clip.length_frames = resizing.originalLengthFrames - clampedDelta;
+      // An imported clip keeps showing the same frames where it still covers them
+      if (isImported(resizing.clip.effect)) {
+        resizing.clip.effect.offset_ms =
+          resizing.originalOffsetMs + clampedDelta * project.step_time_ms * resizing.clip.speed;
+      }
     }
   }
 
@@ -524,6 +539,7 @@
             value={layer.target.type}
             onchange={(e) =>
               setTargetType(layer, e.currentTarget.value as LayerTarget["type"])}>
+            <option value="all">Everything</option>
             <option value="model">Model</option>
             <option value="group">Group</option>
             <option value="submodel">Submodel</option>
@@ -541,7 +557,7 @@
                 <option value={g.id}>{g.name}</option>
               {/each}
             </select>
-          {:else}
+          {:else if layer.target.type === "submodel"}
             <label class="flex flex-col gap-1">
               <span class="text-xs opacity-70">Model</span>
               <select

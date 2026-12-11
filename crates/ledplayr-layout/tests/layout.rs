@@ -50,6 +50,17 @@ fn send(layout: &Layout, map: &ChannelMap, frame: &[u8]) -> Vec<u8> {
 }
 
 #[test]
+fn reorders_a_whole_frame_into_layout_order() {
+    let mut l = layout(vec![model("a", 2), model("b", 1), model("c", 1)], vec![]);
+    // Made when "a" was first and had one light fewer, and "c" didn't exist
+    let map = ChannelMap::packed(&[model("b", 1), model("a", 1)]);
+    l.models[2].channels_per_node = 3;
+    let frame = [1, 1, 1, 2, 2, 2];
+    let plan = ControllerPlan::whole_layout(&l, &map);
+    assert_eq!(plan.apply(&frame), [2, 2, 2, 0, 0, 0, 1, 1, 1, 0, 0, 0]);
+}
+
+#[test]
 fn follows_wiring_order_not_frame_order() {
     let l = layout(
         vec![model("a", 1), model("b", 2)],

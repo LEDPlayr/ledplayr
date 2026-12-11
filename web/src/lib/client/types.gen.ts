@@ -2189,6 +2189,54 @@ export type BakeSequenceResponses = {
 
 export type BakeSequenceResponse = BakeSequenceResponses[keyof BakeSequenceResponses];
 
+export type GetSequenceFramesData = {
+  body?: never;
+  path: {
+    /**
+     * The sequence
+     */
+    filename: string;
+  };
+  query: {
+    /**
+     * The first frame, counting from 0
+     */
+    start: number;
+    /**
+     * How many frames. Fewer are returned past the end of the sequence.
+     */
+    count: number;
+  };
+  url: "/api/sequence/{filename}/frames";
+};
+
+export type GetSequenceFramesErrors = {
+  /**
+   * The sequence can't be read
+   */
+  400: Status;
+  /**
+   * The sequence wasn't found
+   */
+  404: Status;
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type GetSequenceFramesError = GetSequenceFramesErrors[keyof GetSequenceFramesErrors];
+
+export type GetSequenceFramesResponses = {
+  /**
+   * The frames, one after another
+   */
+  200: Blob | File;
+};
+
+export type GetSequenceFramesResponse =
+  GetSequenceFramesResponses[keyof GetSequenceFramesResponses];
+
 export type GetSequenceMetaData = {
   body?: never;
   path: {

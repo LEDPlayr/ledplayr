@@ -1,11 +1,12 @@
 <script lang="ts">
-  import type { Pattern, Scene } from "#lib/client/index.js";
+  import type { Pattern, Scene, SequenceMeta } from "#lib/client/index.js";
   import type { Palette } from "#lib/effects2d.js";
   import type { Axis3D } from "#lib/effects3d.js";
   import type { Clip, ClipEffect } from "#lib/sequenceProject.js";
 
-  import { untrack } from "svelte";
+  import { onMount, untrack } from "svelte";
 
+  import { getSequenceMeta, listSequences } from "#lib/client/index.js";
   import PaletteEditor from "#lib/components/sequence/PaletteEditor.svelte";
   import PatternPicker from "#lib/components/test/PatternPicker.svelte";
   import { DEFAULT_FIRE_PALETTE } from "#lib/effects2d.js";
@@ -14,6 +15,7 @@
     EFFECT_3D_NAMES,
     isEffect2D,
     isEffect3D,
+    isImported,
   } from "#lib/sequenceProject.js";
   import { hexToRGB8, rgb8ToHex } from "#lib/utils.js";
 
@@ -57,6 +59,8 @@
     initial?: Clip;
     /** Used as the default `start_frame` in add mode only. */
     currentFrame: number;
+    stepTimeMs: number;
+    projectName: string;
     onSave: (clipData: {
       start_frame: number;
       length_frames: number;
@@ -70,6 +74,8 @@
     scenes,
     initial: initialProp,
     currentFrame: currentFrameProp,
+    stepTimeMs,
+    projectName,
     onSave,
     canSubmit = $bindable(),
   }: Props = $props();
@@ -100,13 +106,40 @@
     return undefined;
   }
 
-  let tab: "1d" | "2d" | "3d" = $state(
+  let tab: "1d" | "2d" | "3d" | "imported" = $state(
     initial && isEffect2D(initial.effect)
       ? "2d"
       : initial && isEffect3D(initial.effect)
         ? "3d"
-        : "1d",
+        : initial && isImported(initial.effect)
+          ? "imported"
+          : "1d",
   );
+
+  // --- frames from another sequence ---
+  const initialImported = initial && isImported(initial.effect) ? initial.effect : undefined;
+  let importedSequence = $state(initialImported?.sequence);
+  let importedOffset = $state((initialImported?.offset_ms ?? 0) / 1000);
+  let sequences: SequenceMeta[] = $state([]);
+
+  onMount(async () => {
+    const { data: names = [] } = await listSequences();
+    const metas = await Promise.all(
+      names.map(async (filename) => (await getSequenceMeta({ path: { filename } })).data),
+    );
+    // A project can't show what it was baked into
+    sequences = metas
+      .filter((m) => m !== undefined)
+      .filter((m) => m.source_project !== projectName);
+  });
+
+  /** Fit a new clip to what's left of the sequence */
+  function fitImported() {
+    const meta = sequences.find((s) => s.name === importedSequence);
+    if (initial || !meta) return;
+    const ms = meta.frame_count * meta.step_time_ms - importedOffset * 1000;
+    lengthFrames = Math.max(1, Math.ceil(ms / (stepTimeMs * (speed || 1))));
+  }
   let sequenceType: SequenceType | undefined = $state(initial1DType());
   let pattern: Pattern = $state(
     (() => {
@@ -660,14 +693,31 @@
   /** Save the clip. Only does anything while `canSubmit` is true. */
   export function submit() {
     const effect =
-      tab === "1d" ? build1DEffect() : tab === "2d" ? build2DEffect() : build3DEffect();
+      tab === "1d"
+        ? build1DEffect()
+        : tab === "2d"
+          ? build2DEffect()
+          : tab === "3d"
+            ? build3DEffect()
+            : importedSequence && {
+                kind: "imported" as const,
+                sequence: importedSequence,
+                offset_ms: Math.round(importedOffset * 1000),
+              };
     if (!effect) return;
 
     onSave({ start_frame: startFrame, length_frames: lengthFrames, speed, effect });
   }
 
   $effect(() => {
-    canSubmit = tab === "1d" ? !!sequenceType : tab === "2d" ? !!effect2DType : !!effect3DType;
+    canSubmit =
+      tab === "1d"
+        ? !!sequenceType
+        : tab === "2d"
+          ? !!effect2DType
+          : tab === "3d"
+            ? !!effect3DType
+            : !!importedSequence;
   });
 </script>
 
@@ -712,7 +762,42 @@
       }}>
       3D Effects
     </button>
+    <button
+      class="tab"
+      class:tab-active={tab === "imported"}
+      onclick={() => {
+        tab = "imported";
+      }}>
+      Imported
+    </button>
   </div>
+
+  {#if tab === "imported"}
+    <div class="flex flex-col gap-2">
+      <p class="text-sm opacity-70">
+        Show another sequence, such as one from xLights, on this layer's lights. Layers above it
+        can replace parts of it.
+      </p>
+      <label class="select select-sm">
+        <span class="label">Sequence</span>
+        <select bind:value={importedSequence} onchange={fitImported}>
+          <option value={undefined}>Choose a sequence</option>
+          {#each sequences as s (s.name)}
+            <option value={s.name}>{s.name}</option>
+          {/each}
+        </select>
+      </label>
+      <label class="input input-sm">
+        <span class="label">Start from (s)</span>
+        <input
+          type="number"
+          min="0"
+          step="0.1"
+          bind:value={importedOffset}
+          onchange={fitImported} />
+      </label>
+    </div>
+  {/if}
 
   {#if tab === "1d"}
     <div class="flex flex-col gap-2">
@@ -991,7 +1076,7 @@
         </label>
       {/if}
     </div>
-  {:else}
+  {:else if tab === "3d"}
     <div class="flex flex-col gap-2">
       <p class="text-sm opacity-70">
         3D effects sample each node's real world position directly - no camera projection, so

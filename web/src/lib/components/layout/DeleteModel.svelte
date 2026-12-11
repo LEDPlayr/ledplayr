@@ -36,7 +36,9 @@
         const { data } = await getProject({ path: { name } });
         const layers = data ? (normalizeProject(data).layers ?? []) : [];
         const used = layers.some(
-          ({ target }) => target.type !== "group" && target.model_id === model.id,
+          ({ target }) =>
+            (target.type === "model" || target.type === "submodel") &&
+            target.model_id === model.id,
         );
         return used ? [name] : [];
       }),

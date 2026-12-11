@@ -29,9 +29,10 @@ import {
   vuBars,
 } from "#lib/effects2d.js";
 import { orbit3d, rain3d, shockwave3d, volumetricNoise } from "#lib/effects3d.js";
+import { importedColors } from "#lib/importedFrames.js";
 import { resolveGroup, resolveMember } from "#lib/layout.js";
 import { projectNodes } from "#lib/projection.js";
-import { activeClip, isEffect2D, isEffect3D } from "#lib/sequenceProject.js";
+import { activeClip, isEffect2D, isEffect3D, isImported } from "#lib/sequenceProject.js";
 import { rotate } from "#lib/utils.js";
 
 const OFF: Color = { r: 0, g: 0, b: 0 };
@@ -227,6 +228,10 @@ function applyOpacity(base: Color, blended: Color, opacity: number): Color {
 /** The models and submodels a layer covers, in order. */
 export function resolveTarget(index: LayoutIndex, target: Layer["target"]): ResolvedMember[] {
   switch (target.type) {
+    case "all":
+      return index.layout.models
+        .map((m) => resolveMember(index, m.id))
+        .filter((m) => m !== undefined);
     case "model":
       return [resolveMember(index, target.model_id)].filter((m) => m !== undefined);
     case "submodel":
@@ -284,6 +289,9 @@ export function composite(
     }
     if (isEffect3D(effect)) {
       return evaluate3DClip(clip, effect, nodes, frame, project.step_time_ms);
+    }
+    if (isImported(effect)) {
+      return importedColors(clip, effect, nodes, frame, project.step_time_ms, index);
     }
     return evaluate1DClip(clip, nodes.length, frame, patterns);
   };

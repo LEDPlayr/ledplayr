@@ -7,9 +7,10 @@ import { get } from "svelte/store";
 import { emptyAudioEnvelope, loadProjectAudioEnvelope } from "#lib/audioEnvelope.js";
 import { renderMixdown } from "#lib/audioMixdown.js";
 import { bakeSequence, fileUpload, getSequenceMeta } from "#lib/client/index.js";
+import { loadImportedFrames } from "#lib/importedFrames.js";
 import { loadProjectPatterns } from "#lib/patterns.js";
 import { composite } from "#lib/sequenceCompositor.js";
-import { totalFrames } from "#lib/sequenceProject.js";
+import { isImported, totalFrames } from "#lib/sequenceProject.js";
 import { patterns as patternStore } from "#lib/stores.js";
 
 function clampByte(v: number): number {
@@ -38,6 +39,7 @@ export async function bakeProject(
   onProgress: (fraction: number) => void = () => {},
 ): Promise<{ error?: string }> {
   await loadProjectPatterns(project, index);
+  await loadImportedFrames(project, index, (done) => onProgress(done / 2));
   const patterns = get(patternStore);
 
   const frameCount = totalFrames(project);
@@ -86,7 +88,9 @@ export async function bakeProject(
   for (let frame = 0; frame < frameCount; frame++) {
     // Let the page update now and then, rather than freezing until it's done
     if (performance.now() - lastPause > 50) {
-      onProgress(frame / frameCount);
+      // Fetching imported frames was the first half, if there are any
+      const imported = project.layers.some((l) => l.clips.some((c) => isImported(c.effect)));
+      onProgress(imported ? 0.5 + frame / frameCount / 2 : frame / frameCount);
       await new Promise((resolve) => setTimeout(resolve));
       lastPause = performance.now();
     }

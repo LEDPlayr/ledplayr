@@ -1,3 +1,5 @@
+use std::net::Ipv4Addr;
+
 use crate::{ChannelMap, Controller, Layout, NodeRange, WiringEntry};
 
 #[derive(Debug, PartialEq)]
@@ -72,6 +74,27 @@ impl ControllerPlan {
         }
 
         Self { copies, len }
+    }
+
+    /// Every light of every model, in layout order, which is how a bake lays out
+    /// its frames
+    pub fn whole_layout(layout: &Layout, map: &ChannelMap) -> Self {
+        let wiring = layout
+            .models
+            .iter()
+            .map(|m| WiringEntry::Model {
+                model_id: m.id.clone(),
+                range: None,
+            })
+            .collect();
+        let everything = Controller {
+            id: String::new(),
+            name: String::new(),
+            address: Ipv4Addr::UNSPECIFIED,
+            enabled: true,
+            wiring,
+        };
+        Self::new(&everything, layout, map)
     }
 
     /// Number of channels the controller is sent

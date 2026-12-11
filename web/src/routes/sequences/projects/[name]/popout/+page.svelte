@@ -9,6 +9,7 @@
   import { emptyAudioEnvelope, loadProjectAudioEnvelope } from "#lib/audioEnvelope.js";
   import { getProject, listMeshes, listScenes } from "#lib/client/index.js";
   import VirtualDisplay from "#lib/components/VirtualDisplay.svelte";
+  import { importedFrames, loadImportedFrames } from "#lib/importedFrames.js";
   import { indexLayout, loadLayout } from "#lib/layout.js";
   import { loadProjectPatterns } from "#lib/patterns.js";
   import { composite } from "#lib/sequenceCompositor.js";
@@ -126,11 +127,17 @@
     if (project && index) loadProjectPatterns(project, index);
   });
 
-  let colors = $derived(
-    project && index
+  $effect(() => {
+    if (project && index) loadImportedFrames(project, index);
+  });
+
+  let colors = $derived.by(() => {
+    // Imported frames arrive a few at a time
+    void $importedFrames;
+    return project && index
       ? composite(project, index, scenesByName, $patterns, $channel.frame, audioEnvelope)
-      : [],
-  );
+      : [];
+  });
 </script>
 
 <svelte:head>

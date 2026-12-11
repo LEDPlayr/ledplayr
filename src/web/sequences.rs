@@ -4,10 +4,11 @@ use anyhow::Context;
 use axum::{
     body::Bytes,
     extract,
+    http::{header, HeaderName},
     response::{IntoResponse, Response},
     Json,
 };
-use ledplayr_layout::ChannelMap;
+use ledplayr_layout::{ChannelMap, ControllerPlan};
 use parking_lot::Mutex;
 
 use crate::{
@@ -146,6 +147,88 @@ pub async fn get_sequence_meta(
         Ok(None) => APIError::NotFound("Sequence".into()).into_response(),
         Err(e) => APIError::UnexpectedError(e).into_response(),
     }
+}
+
+/// The most frames that can be asked for at once
+const MAX_FRAMES: u32 = 2000;
+
+/// Get some of a sequence's frames
+///
+/// Each frame has every light of every model, in the same order as the layout, so
+/// frames from any sequence can be mixed with each other. Lights the sequence has no
+/// data for are off. The layout's revision is in the `x-layout-revision` header.
+#[utoipa::path(
+    get,
+    path = "/api/sequence/{filename}/frames",
+    params(
+        ("filename" = String, Path, description = "The sequence"),
+        FrameRange
+    ),
+    responses(
+        (status = 200, description = "The frames, one after another", body = inline(BinaryFile), content_type = "application/octet-stream"),
+        (status = 400, description = "The sequence can't be read", body = Status),
+        (status = 404, description = "The sequence wasn't found", body = Status),
+        (status = 500, description = "Something went wrong", body = Status)
+    ),
+    tag = "Sequences"
+)]
+pub async fn get_sequence_frames(
+    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::Path(filename): extract::Path<String>,
+    extract::Query(range): extract::Query<FrameRange>,
+) -> Response {
+    match frames(&state, &filename, range) {
+        Ok((data, revision)) => (
+            [
+                (header::CONTENT_TYPE, "application/octet-stream".to_string()),
+                (
+                    HeaderName::from_static("x-layout-revision"),
+                    revision.to_string(),
+                ),
+            ],
+            data,
+        )
+            .into_response(),
+        Err(e) => e.into_response(),
+    }
+}
+
+fn frames(
+    state: &Mutex<State>,
+    filename: &str,
+    range: FrameRange,
+) -> Result<(Vec<u8>, u64), APIError> {
+    let (layout, map, mut fseq) = {
+        let mut state = state.lock();
+        let (sequence, _) = db::get_sequence(&mut state.db_conn, filename.to_string())?
+            .ok_or_else(|| APIError::NotFound("Sequence".into()))?;
+        let layout = storage::read_layout(&state.cfg)?.unwrap_or_default();
+        let map = match &sequence.channel_map_id {
+            Some(id) => db::get_channel_map(&mut state.db_conn, id)?,
+            None => layout.imported_channel_map.clone(),
+        }
+        .ok_or_else(|| {
+            APIError::BadRequest("There's nothing to say which models this is for".into())
+        })?;
+        let fseq = storage::read_sequence(&state.cfg, filename)?
+            .ok_or_else(|| APIError::NotFound("Sequence".into()))?;
+        (layout, map, fseq)
+    };
+    fseq.check_supported()
+        .map_err(|e| APIError::BadRequest(e.to_string()))?;
+
+    // Reading can take a while, so it's done without holding up the player
+    let plan = ControllerPlan::whole_layout(&layout, &map);
+    let end = range
+        .start
+        .saturating_add(range.count.min(MAX_FRAMES))
+        .min(fseq.frame_count);
+    let mut data = Vec::with_capacity(end.saturating_sub(range.start) as usize * plan.len());
+    for frame in range.start..end {
+        let channels = fseq.get_frame(frame)?.unwrap_or_default();
+        data.extend(plan.apply(&channels));
+    }
+    Ok((data, layout.revision))
 }
 
 /// Update a sequence

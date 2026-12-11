@@ -74,6 +74,9 @@ import type {
   GetScheduleResponses,
   GetSequenceData,
   GetSequenceErrors,
+  GetSequenceFramesData,
+  GetSequenceFramesErrors,
+  GetSequenceFramesResponses,
   GetSequenceMetaData,
   GetSequenceMetaErrors,
   GetSequenceMetaResponses,
@@ -1017,6 +1020,22 @@ export const bakeSequence = <ThrowOnError extends boolean = false>(
       ...options.headers,
     },
   });
+
+/**
+ * Get some of a sequence's frames
+ *
+ * Each frame has every light of every model, in the same order as the layout, so
+ * frames from any sequence can be mixed with each other. Lights the sequence has no
+ * data for are off. The layout's revision is in the `x-layout-revision` header.
+ */
+export const getSequenceFrames = <ThrowOnError extends boolean = false>(
+  options: Options<GetSequenceFramesData, ThrowOnError>,
+): RequestResult<GetSequenceFramesResponses, GetSequenceFramesErrors, ThrowOnError> =>
+  (options.client ?? client).get<
+    GetSequenceFramesResponses,
+    GetSequenceFramesErrors,
+    ThrowOnError
+  >({ url: "/api/sequence/{filename}/frames", ...options });
 
 /**
  * Get a sequence's metadata

@@ -60,6 +60,16 @@ pub struct UpdateSequence {
 
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
+pub struct FrameRange {
+    /// The first frame, counting from 0
+    pub start: u32,
+    /// How many frames. Fewer are returned past the end of the sequence.
+    #[param(maximum = 2000)]
+    pub count: u32,
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct BakeOptions {
     /// Step time in milliseconds
     #[param(example = 25)]

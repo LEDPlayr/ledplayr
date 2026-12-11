@@ -79,6 +79,10 @@ pub async fn run_server(state: Arc<Mutex<State>>, cancel: CancellationToken) {
             get(sequences::get_sequence_meta),
         )
         .route(
+            "/api/sequence/{filename}/frames",
+            get(sequences::get_sequence_frames),
+        )
+        .route(
             "/api/sequence/{filename}/bake",
             post(sequences::bake_sequence).layer(DefaultBodyLimit::max(MAX_UPLOAD)),
         )

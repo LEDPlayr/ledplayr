@@ -23,6 +23,10 @@
     index: LayoutIndex;
     scenes: Scene[];
     currentFrame: number;
+    /** Of the project, to work out how long an imported clip is */
+    stepTimeMs: number;
+    /** Sequences baked from this project, which can't be imported into it */
+    projectName: string;
     onSave: (clipData: {
       start_frame: number;
       length_frames: number;
@@ -32,8 +36,18 @@
     onDelete: () => void;
     onClose: () => void;
   }
-  const { target, layer, index, scenes, currentFrame, onSave, onDelete, onClose }: Props =
-    $props();
+  const {
+    target,
+    layer,
+    index,
+    scenes,
+    currentFrame,
+    stepTimeMs,
+    projectName,
+    onSave,
+    onDelete,
+    onClose,
+  }: Props = $props();
 
   const targetExists = $derived(
     layer !== undefined && resolveTarget(index, layer.target).length > 0,
@@ -84,6 +98,8 @@
             {scenes}
             initial={target.clip}
             {currentFrame}
+            {stepTimeMs}
+            {projectName}
             {onSave} />
         {/key}
       {/if}
