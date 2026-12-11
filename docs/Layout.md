@@ -187,6 +187,11 @@ Do not start a milestone until the previous one's success criteria are met.
 
 **Goal:** A known-good version to go back to, since Milestone 1 breaks xLights uploads.
 
+**Status:** Partly done. The `pre-layout` branch and a backup of the instance are kept.
+Still to do, with the real lights and xLights: play a sequence on the controllers from
+`pre-layout`, and record an xLights upload. The Milestone 6 importer records every upload
+it gets, so a first real upload to it is the recording.
+
 ### Tasks
 1. Commit the current work and keep it as a branch, `pre-layout`. Any live show should
    run from this until Milestone 2 is done.
@@ -353,6 +358,12 @@ converted. No new editing features.
 
 **Depends on:** Milestone 3.
 
+**Status:** Done. Drawings are edited on squared paper, in layers, and the imported
+Reindeer and Merry Xmas sign can be rebuilt as them. Lines can be traced on the house,
+carried on from their last point, dragged along it, and have gaps. Finding the house
+under the mouse is done by the graphics card; with a software renderer it took about
+half a second a click, so it's worth checking it feels quick on a real machine.
+
 Moving single lights around in 3D was part of this, but it's hard to judge depth, and the local
 Reindeer and Merry Xmas sign both turned out to be layers of a grid.
 
@@ -383,6 +394,11 @@ Reindeer and Merry Xmas sign both turned out to be layers of a grid.
 **Goal:** Move an xLights show into the editor gradually.
 
 **Depends on:** Milestone 1.
+
+**Status:** Done. A project with only `coloured_house` as a clip bakes to the same
+bytes as the original, and a layer over the Matrix changes only the Matrix. Frames are
+sent to the editor uncompressed, which is slow from a Pi over Wi-Fi; that's in the
+backlog.
 
 An imported FSEQ is finished frames with no effects to edit. This lets one sit on the
 timeline so new effects can be layered over it and replace it bit by bit.

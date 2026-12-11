@@ -16,10 +16,6 @@ The home page only shows the logo. Make it show what's useful at a glance:
 also need the current playlist, sequence and position, and the next schedule. The player
 already knows when a controller can't be reached, but only logs it.
 
-## External link icon on the OpenAPI menu item
-
-It leaves the app, unlike the rest of the menu, so show that with a small icon.
-
 ## Compress the house mesh
 
 The local one is 138 MB, so it takes a while to appear, especially from a Pi. Waiting for a

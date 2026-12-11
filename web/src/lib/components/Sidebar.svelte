@@ -1,4 +1,6 @@
 <script lang="ts">
+  import ArrowSquareOut from "~icons/ph/arrow-square-out";
+
   import { asset, resolve } from "$app/paths";
   import Stats from "./Stats.svelte";
   import Theme from "./Theme.svelte";
@@ -47,7 +49,12 @@
         <li><a href={resolve("/logs")}>View Server Logs</a></li>
         <li><a href={resolve("/config")}>System Configuration</a></li>
         <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-        <li><a rel="external" target="_blank" href="/rapidoc">OpenAPI</a></li>
+        <li>
+          <a rel="external" target="_blank" href="/rapidoc">
+            OpenAPI
+            <ArrowSquareOut class="opacity-60" aria-label="Opens in a new tab" />
+          </a>
+        </li>
       </ul>
     </li>
   </ul>
