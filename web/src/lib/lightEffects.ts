@@ -101,6 +101,47 @@ export function sparkle(seed: number, light: number, t: number, p: SparkleParams
   return chance(seed, light, slot, 1) < p.density ? p.color : over(p.background);
 }
 
+export interface BeatSparkleParams {
+  /** The colours sparkles can be, chosen at random */
+  palette: Palette;
+  background: Background;
+  /** 0 to 1, how many of the lights are on at once, just after a beat */
+  density: number;
+  /** Seconds after a beat until the sparkles have died away */
+  decay: number;
+  /** How many times a second each light might change */
+  rate: number;
+}
+
+/** Lights flick on and off at random after each beat, fewer and fewer until the next.
+ * `sinceBeat` is the seconds since the last beat, or `Infinity` if there wasn't one. */
+export function beatSparkle(
+  seed: number,
+  light: number,
+  t: number,
+  sinceBeat: number,
+  p: BeatSparkleParams,
+): Light {
+  if (!(sinceBeat < p.decay)) return over(p.background);
+  const { slot } = slotAt(seed, light, t, 1 / Math.max(p.rate, 1e-3));
+  const density = p.density * (1 - sinceBeat / p.decay);
+  if (chance(seed, light, slot, 1) >= density) return over(p.background);
+  return pick(p.palette, chance(seed, light, slot, 2));
+}
+
+interface BeatFlashParams {
+  color: Color;
+  background: Background;
+  /** Seconds the flash takes to fade */
+  decay: number;
+}
+
+/** A flash on each beat, fading back over `decay` seconds */
+export function beatFlash(sinceBeat: number, p: BeatFlashParams): Light {
+  const k = p.decay > 0 ? Math.max(0, 1 - sinceBeat / p.decay) : 0;
+  return fade(over(p.background), p.color, k);
+}
+
 export interface StrobeParams {
   color: Color;
   background: Background;

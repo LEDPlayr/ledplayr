@@ -54,6 +54,7 @@ function drawEffect(
       0,
       Math.min(1, (frame - clip.start_frame) / Math.max(1, clip.length_frames - 1)),
     ),
+    sinceStart: frame - clip.start_frame,
   });
 }
 

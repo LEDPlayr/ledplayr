@@ -310,6 +310,26 @@ twinkles a light a second (0.92), a median of 9 frames each (9).
 
 **Goal:** More effects that follow the audio.
 
+**Status:** Done.
+
+- Beat Sparkle: lights flick on and off in colours from a palette after each beat, fewer
+  and fewer until they've died away. It runs on each light.
+- Beat Strobe and Spectrum Wash also run on each light now, as every light does the same
+  thing. Beat Strobe's background can be clear there.
+- Music effects only see the beats inside their own clip. Before, a beat just before a
+  clip started showed in its first frames. This is the only change to the Milestone 4
+  bakes: 3 frames of the Everything project, where Beat Strobe clips start at frames 400
+  and 720. Test and Audio still bake the same.
+
+In the Bluey sequence, the sparkles come in four bursts of about a second, on the big
+hits after a quiet moment, not on every beat. Our beat detection finds 40 beats in the
+song, including those four, but they aren't the four strongest, so a setting for strong
+beats only wouldn't pick them out. Like the xLights sequence, the bursts are placed by
+hand: a short Beat Sparkle clip over each, on the nine models that sparkle, in Bluey's
+colours with a density of 0.15. Each burst then starts, peaks and ends on the same frames
+as in xLights, at about 10% of the lights at once. 1.5% of light-frames are lit over the
+song (1.6% in xLights), and 89% of sparkles last one frame (85%).
+
 ### Tasks
 1. Add Beat Sparkle.
 

@@ -18,6 +18,7 @@ import type {
 import type { BandEnergy, Palette } from "#lib/effects2d.js";
 import type { DisplayNode } from "#lib/layout.js";
 import type {
+  BeatSparkleParams,
   FadeParams,
   Light,
   RandomColoursParams,
@@ -58,6 +59,8 @@ import {
 } from "#lib/effects2d.js";
 import { orbit3d, rain3d, shockwave3d, volumetricNoise } from "#lib/effects3d.js";
 import {
+  beatFlash,
+  beatSparkle,
   cyclicLookup,
   fade,
   fadeBetween,
@@ -130,6 +133,8 @@ interface DrawContext {
   seed: number;
   /** 0 at the clip's first frame, to 1 at its last */
   progress: number;
+  /** Frames since the clip started, whatever its speed */
+  sinceStart: number;
 }
 
 /** How an effect runs in one dimension */
@@ -186,6 +191,14 @@ function through<P>(
 function energyAt({ audio, frame }: DrawContext): BandEnergy {
   const f = Math.max(0, Math.min(audio.frameCount - 1, frame));
   return { bass: audio.bass[f] ?? 0, mid: audio.mid[f] ?? 0, treble: audio.treble[f] ?? 0 };
+}
+
+/** Seconds since the last beat in the clip, up to `within` seconds ago, or `Infinity` */
+function sinceBeat({ audio, frame, stepTimeMs, sinceStart }: DrawContext, within: number) {
+  if (audio.frameCount === 0) return Infinity;
+  const f = Math.max(0, Math.min(audio.frameCount - 1, frame));
+  const lookback = Math.min(sinceStart, Math.ceil((within * 1000) / stepTimeMs));
+  return secondsSinceLastBeat(audio, f, stepTimeMs, lookback);
 }
 
 const color = (key = "color", label = "Color"): Setting => ({ kind: "color", key, label });
@@ -264,6 +277,19 @@ const speedSetting = (label: string): Setting => ({
   step: 0.1,
 });
 const palette: Setting = { kind: "palette", key: "palette" };
+
+const spectrumWashDefaults = () => ({
+  palette: [
+    { color: { r: 40, g: 60, b: 255 } },
+    { color: { r: 200, g: 0, b: 200 } },
+    { color: { r: 255, g: 60, b: 40 } },
+  ] as Palette,
+  sensitivity: 1,
+});
+const spectrumWashSettings: Setting[] = [
+  { kind: "number", key: "sensitivity", label: "Sensitivity", min: 0, max: 2, step: 0.05 },
+  palette,
+];
 const width = (label: string): Setting => ({
   kind: "number",
   key: "width",
@@ -1173,26 +1199,17 @@ export const EFFECTS: EffectDefinition[] = [
     name: "Spectrum Wash",
     group: "Music",
     variants: {
+      any: variant({
+        defaults: spectrumWashDefaults,
+        settings: spectrumWashSettings,
+        draw: (p, nodes, context) => {
+          const light = spectrumWash(0, 0, energyAt(context), p);
+          return nodes.map(() => light);
+        },
+      }),
       "2d": variant({
-        defaults: () => ({
-          palette: [
-            { color: { r: 40, g: 60, b: 255 } },
-            { color: { r: 200, g: 0, b: 200 } },
-            { color: { r: 255, g: 60, b: 40 } },
-          ] as Palette,
-          sensitivity: 1,
-        }),
-        settings: [
-          {
-            kind: "number",
-            key: "sensitivity",
-            label: "Sensitivity",
-            min: 0,
-            max: 2,
-            step: 0.05,
-          },
-          palette,
-        ],
+        defaults: spectrumWashDefaults,
+        settings: spectrumWashSettings,
         draw: across((p, context) => {
           const energy = energyAt(context);
           return (u, v) => spectrumWash(u, v, energy, p);
@@ -1204,7 +1221,20 @@ export const EFFECTS: EffectDefinition[] = [
     id: "beat_strobe",
     name: "Beat Strobe",
     group: "Music",
+    shared: ["decay"],
     variants: {
+      any: variant({
+        defaults: () => ({ color: WHITE, background: null as Color | null, decay: 0.3 }),
+        settings: [
+          color(),
+          clearBackground,
+          { kind: "number", key: "decay", label: "Decay (s)", min: 0.01, step: 0.05 },
+        ],
+        draw: (p, nodes, context) => {
+          const light = beatFlash(sinceBeat(context, p.decay), p);
+          return nodes.map(() => light);
+        },
+      }),
       "2d": variant({
         defaults: () => ({ color: RED, background: OFF, decay: 0.3 }),
         settings: [
@@ -1212,12 +1242,37 @@ export const EFFECTS: EffectDefinition[] = [
           background,
           { kind: "number", key: "decay", label: "Decay (s)", min: 0.01, step: 0.05 },
         ],
-        draw: across((p, { audio, frame, stepTimeMs }) => {
-          const f = Math.max(0, Math.min(audio.frameCount - 1, frame));
-          const lookback = Math.ceil((p.decay * 1000) / stepTimeMs);
-          const since = secondsSinceLastBeat(audio, f, stepTimeMs, lookback);
+        draw: across((p, context) => {
+          const since = sinceBeat(context, p.decay);
           return (u, v) => beatStrobe(u, v, since, p);
         }),
+      }),
+    },
+  },
+  {
+    id: "beat_sparkle",
+    name: "Beat Sparkle",
+    group: "Music",
+    variants: {
+      any: variant<BeatSparkleParams>({
+        defaults: () => ({
+          palette: FESTIVE,
+          background: null,
+          density: 0.15,
+          decay: 1,
+          rate: 20,
+        }),
+        settings: [
+          palette,
+          clearBackground,
+          density("On at Once, on the Beat"),
+          { kind: "number", key: "decay", label: "Dies Away in (s)", min: 0.05, step: 0.05 },
+          { kind: "number", key: "rate", label: "Changes per Second", min: 0.1, step: 1 },
+        ],
+        draw: (p, nodes, context) => {
+          const since = sinceBeat(context, p.decay);
+          return nodes.map((n) => beatSparkle(context.seed, n.node, context.t, since, p));
+        },
       }),
     },
   },

@@ -6,6 +6,8 @@ import { expect, test, vi } from "vitest";
 import { emptyAudioEnvelope } from "#lib/audioEnvelope.js";
 import { indexLayout } from "#lib/layout.js";
 import {
+  beatFlash,
+  beatSparkle,
   chance,
   cyclicLookup,
   fade,
@@ -257,4 +259,82 @@ test("the old 2D Twinkle becomes the new one", () => {
     params: { palette: [{ color: RED }], background: BLACK, density: 0.2, duration: 0.25 },
     projection_scene: null,
   });
+});
+
+test("beat sparkles start dense and die away before the next beat", () => {
+  const p = {
+    palette: [{ color: RED }, { color: BLUE }],
+    background: null,
+    density: 0.5,
+    decay: 1,
+    rate: 20,
+  };
+  const share = (since: number) =>
+    times.filter((t) => lights.some((light) => (beatSparkle(7, light, t, since, p).a ?? 1) > 0))
+      .length / times.length;
+  const on = (since: number) => {
+    let count = 0;
+    for (const t of times)
+      for (const light of lights) if ((beatSparkle(7, light, t, since, p).a ?? 1) > 0) count++;
+    return count / (times.length * lights.length);
+  };
+  expect(on(0)).toBeCloseTo(0.5, 1);
+  expect(on(0.5)).toBeCloseTo(0.25, 1);
+  expect(on(1)).toBe(0);
+  expect(on(Infinity)).toBe(0);
+  expect(share(0)).toBe(1);
+  // Only the palette's colours
+  for (const light of lights) {
+    const c = beatSparkle(7, light, 0.3, 0, p);
+    if ((c.a ?? 1) > 0) expect([RED, BLUE]).toContainEqual(c);
+  }
+});
+
+test("a beat flash fades back to what's below", () => {
+  const p = { color: RED, background: null, decay: 0.5 };
+  expect(beatFlash(0, p)).toEqual(RED);
+  expect(beatFlash(0.25, p)).toEqual({ ...RED, a: 0.5 });
+  expect(beatFlash(Infinity, p).a).toBe(0);
+});
+
+test("music effects only see beats in their own clip", () => {
+  const audio = emptyAudioEnvelope(40);
+  audio.beat[8] = 1;
+  audio.beat[30] = 1;
+  const project = normalizeProject({
+    version: 3,
+    name: "b",
+    step_time_ms: 25,
+    duration_frames: 40,
+    audio_clips: [],
+    layers: [
+      {
+        id: "l",
+        target: { type: "all" },
+        blend_mode: "normal",
+        opacity: 100,
+        clips: [
+          {
+            id: "c",
+            start_frame: 10,
+            length_frames: 30,
+            speed: 1,
+            effect: {
+              kind: "effect",
+              effect: "beat_strobe",
+              dimension: "any",
+              params: { color: RED, background: BLACK, decay: 1 },
+              projection_scene: null,
+            },
+          },
+        ],
+      },
+    ],
+  });
+  const at = (frame: number) =>
+    composite(project, indexLayout(layout), {}, {}, frame, audio)[0];
+  // The beat at frame 8 was before the clip
+  expect(at(12)).toEqual(BLACK);
+  expect(at(30)).toEqual(RED);
+  expect(at(31).r).toBeGreaterThan(200);
 });
