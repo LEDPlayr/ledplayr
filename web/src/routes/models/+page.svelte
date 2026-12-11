@@ -6,6 +6,7 @@
   import ModelGroupEditor from "#lib/components/ModelGroupEditor.svelte";
   import Panel from "#lib/components/Panel.svelte";
   import { loadLayout } from "#lib/layout.js";
+  import { resolve } from "$app/paths";
 
   let layout: Layout | undefined = $state.raw();
 
@@ -57,7 +58,9 @@
             <tbody>
               {#each layout.models as model (model.id)}
                 <tr class="hover:bg-base-300">
-                  <td class="font-semibold">{model.name}</td>
+                  <td class="font-semibold">
+                    <a class="link" href={resolve(`/layout?model=${model.id}`)}>{model.name}</a>
+                  </td>
                   <td>{model.nodes.length}</td>
                   <td>{model.strands.length}</td>
                   <td>{model.submodels.length}</td>
