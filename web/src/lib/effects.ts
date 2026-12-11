@@ -7,6 +7,14 @@ import type { AudioEnvelope } from "#lib/audioEnvelope.js";
 import type { Color, Pattern, Scene } from "#lib/client/index.js";
 import type { BandEnergy, Palette } from "#lib/effects2d.js";
 import type { DisplayNode } from "#lib/layout.js";
+import type {
+  FadeParams,
+  Light,
+  RandomColoursParams,
+  SparkleParams,
+  StrobeParams,
+  TwinkleParams,
+} from "#lib/lightEffects.js";
 
 import { secondsSinceLastBeat } from "#lib/audioEnvelope.js";
 import {
@@ -24,10 +32,17 @@ import {
   ripples,
   spectrumWash,
   spiral,
-  twinkle,
   vuBars,
 } from "#lib/effects2d.js";
 import { orbit3d, rain3d, shockwave3d, volumetricNoise } from "#lib/effects3d.js";
+import {
+  cyclicLookup,
+  fadeBetween,
+  randomColours,
+  sparkle,
+  strobe,
+  twinkle,
+} from "#lib/lightEffects.js";
 import { projectNodes } from "#lib/projection.js";
 import { rotate } from "#lib/utils.js";
 
@@ -60,7 +75,8 @@ export type EffectGroup = (typeof GROUPS)[number];
 
 /** One thing the user can change. `key` is a path into the params, like `origin.x`. */
 export type Setting =
-  | { kind: "color"; key: string; label: string }
+  /** `optional` colours can be clear, to show what's below */
+  | { kind: "color"; key: string; label: string; optional?: boolean }
   | { kind: "number"; key: string; label: string; min?: number; max?: number; step?: number }
   | {
       kind: "choice";
@@ -85,6 +101,10 @@ interface DrawContext {
   audio: AudioEnvelope;
   /** Gradients from the server, keyed by `${pattern}@${count}` */
   patterns: Record<string, Color[]>;
+  /** Different for each clip, for effects that are random */
+  seed: number;
+  /** 0 at the clip's first frame, to 1 at its last */
+  progress: number;
 }
 
 /** How an effect runs in one dimension */
@@ -92,7 +112,7 @@ interface Variant<P = Params> {
   defaults: () => P;
   settings: Setting[];
   /** A colour for each of `nodes` */
-  draw: (params: P, nodes: DisplayNode[], context: DrawContext) => Color[];
+  draw: (params: P, nodes: DisplayNode[], context: DrawContext) => Light[];
 }
 
 // Effects' settings are checked by their own types where they're defined, and stored
@@ -121,7 +141,7 @@ const RED: Color = { r: 255, g: 0, b: 0 };
 
 /** Draws each light from where a camera sees it */
 function across<P>(
-  prepare: (params: P, context: DrawContext) => (u: number, v: number) => Color,
+  prepare: (params: P, context: DrawContext) => (u: number, v: number) => Light,
 ): Variant<P>["draw"] {
   return (params, nodes, context) => {
     const at = prepare(params, context);
@@ -143,6 +163,57 @@ function energyAt({ audio, frame }: DrawContext): BandEnergy {
 
 const color = (key = "color", label = "Color"): Setting => ({ kind: "color", key, label });
 const background = color("background", "Background");
+const clearBackground: Setting = {
+  kind: "color",
+  key: "background",
+  label: "Background",
+  optional: true,
+};
+const density = (label: string): Setting => ({
+  kind: "number",
+  key: "density",
+  label,
+  min: 0,
+  max: 1,
+  step: 0.05,
+});
+const WHITE: Color = { r: 255, g: 255, b: 255 };
+const FESTIVE: Palette = [
+  { color: { r: 255, g: 0, b: 0 } },
+  { color: { r: 0, g: 255, b: 0 } },
+  { color: { r: 0, g: 0, b: 255 } },
+  { color: { r: 255, g: 170, b: 0 } },
+];
+const RAINBOW: Palette = [
+  { color: { r: 255, g: 0, b: 0 } },
+  { color: { r: 255, g: 255, b: 0 } },
+  { color: { r: 0, g: 255, b: 0 } },
+  { color: { r: 0, g: 255, b: 255 } },
+  { color: { r: 0, g: 0, b: 255 } },
+  { color: { r: 255, g: 0, b: 255 } },
+];
+
+/** Each light by itself, from the clip, the light and the time */
+function eachLight<P>(
+  at: (seed: number, light: number, t: number, params: P) => Light,
+): Variant<P>["draw"] {
+  return (params, nodes, { seed, t }) => nodes.map((n) => at(seed, n.node, t, params));
+}
+
+interface ColourWashParams {
+  palette: Palette;
+  /** Seconds to go once through the palette, or 0 to stay still */
+  period: number;
+}
+const washAt = (p: ColourWashParams, t: number, offset: number) =>
+  cyclicLookup(p.palette, (p.period > 0 ? t / p.period : 0) + offset);
+const period: Setting = {
+  kind: "number",
+  key: "period",
+  label: "Seconds per Cycle",
+  min: 0,
+  step: 0.5,
+};
 /** Only for effects where it means more than how fast time passes, which the clip's speed
  * does for every effect */
 const speedSetting = (label: string): Setting => ({
@@ -231,19 +302,164 @@ export const EFFECTS: EffectDefinition[] = [
     name: "Twinkle",
     group: "Basic",
     variants: {
-      "2d": variant({
-        defaults: () => ({ color: RED, background: OFF, density: 0.3, rate: 4 }),
+      any: variant<TwinkleParams>({
+        defaults: () => ({ palette: FESTIVE, background: null, density: 0.3, duration: 1 }),
+        settings: [
+          clearBackground,
+          density("Twinkling at Once"),
+          {
+            kind: "number",
+            key: "duration",
+            label: "Longest Twinkle (s)",
+            min: 0.05,
+            step: 0.1,
+          },
+          palette,
+        ],
+        draw: eachLight(twinkle),
+      }),
+    },
+  },
+  {
+    id: "sparkle",
+    name: "Sparkle",
+    group: "Basic",
+    variants: {
+      any: variant<SparkleParams>({
+        defaults: () => ({ color: WHITE, background: null, density: 0.1, rate: 10 }),
         settings: [
           color(),
-          background,
-          { kind: "number", key: "density", label: "Density", min: 0, max: 1, step: 0.05 },
-          { kind: "number", key: "rate", label: "Flicker Rate (Hz)", min: 0.1, step: 0.1 },
+          clearBackground,
+          density("On at Once"),
+          { kind: "number", key: "rate", label: "Changes per Second", min: 0.1, step: 1 },
+        ],
+        draw: eachLight(sparkle),
+      }),
+    },
+  },
+  {
+    id: "strobe",
+    name: "Strobe",
+    group: "Basic",
+    variants: {
+      any: variant<StrobeParams>({
+        defaults: () => ({ color: WHITE, background: null, rate: 8, duty: 0.5 }),
+        settings: [
+          color(),
+          clearBackground,
+          { kind: "number", key: "rate", label: "Flashes per Second", min: 0.1, step: 1 },
+          { kind: "number", key: "duty", label: "On for (0-1)", min: 0, max: 1, step: 0.05 },
+        ],
+        draw: (p, nodes, { t }) => {
+          const light = strobe(t, p);
+          return nodes.map(() => light);
+        },
+      }),
+    },
+  },
+  {
+    id: "fade",
+    name: "Fade",
+    group: "Basic",
+    variants: {
+      any: variant<FadeParams>({
+        defaults: () => ({ from: null, to: WHITE }),
+        settings: [
+          { kind: "color", key: "from", label: "From", optional: true },
+          { kind: "color", key: "to", label: "To", optional: true },
+        ],
+        draw: (p, nodes, { progress }) => {
+          const light = fadeBetween(progress, p);
+          return nodes.map(() => light);
+        },
+      }),
+    },
+  },
+  {
+    id: "colour_wash",
+    name: "Colour Wash",
+    group: "Basic",
+    shared: ["period"],
+    variants: {
+      any: variant<ColourWashParams>({
+        defaults: () => ({ palette: RAINBOW, period: 4 }),
+        settings: [period, palette],
+        draw: (p, nodes, { t }) => {
+          const light = washAt(p, t, 0);
+          return nodes.map(() => light);
+        },
+      }),
+      "1d": variant<ColourWashParams & { spread: number }>({
+        defaults: () => ({ palette: RAINBOW, period: 4, spread: 1 }),
+        settings: [
+          period,
+          { kind: "number", key: "spread", label: "Cycles Along the Wire", step: 0.5 },
+          palette,
+        ],
+        draw: (p, nodes, { t }) =>
+          nodes.map((_, i) => washAt(p, t, -(i / nodes.length) * p.spread)),
+      }),
+      "2d": variant<ColourWashParams & { spread: number; axis: "u" | "v" }>({
+        defaults: () => ({ palette: RAINBOW, period: 4, spread: 1, axis: "u" }),
+        settings: [
+          period,
+          {
+            kind: "choice",
+            key: "axis",
+            label: "Across",
+            options: [
+              { value: "u", label: "Horizontally" },
+              { value: "v", label: "Vertically" },
+            ],
+          },
+          { kind: "number", key: "spread", label: "Cycles Across the View", step: 0.5 },
+          palette,
         ],
         draw: across(
           (p, { t }) =>
             (u, v) =>
-              twinkle(u, v, t, p),
+              washAt(p, t, -(p.axis === "u" ? u : v) * p.spread),
         ),
+      }),
+      "3d": variant<ColourWashParams & { size: number; axis: "x" | "y" | "z" }>({
+        defaults: () => ({ palette: RAINBOW, period: 4, size: 5, axis: "x" }),
+        settings: [
+          period,
+          axis("Along Axis"),
+          { kind: "number", key: "size", label: "Metres per Cycle", min: 0.1, step: 0.5 },
+          palette,
+        ],
+        draw: (p, nodes, { t }) =>
+          nodes.map((n) => washAt(p, t, -n[p.axis] / Math.max(p.size, 1e-3))),
+      }),
+    },
+  },
+  {
+    id: "random_colours",
+    name: "Random Colours",
+    group: "Basic",
+    variants: {
+      any: variant<RandomColoursParams>({
+        defaults: () => ({ palette: FESTIVE, interval: 1, blend: 0.3 }),
+        settings: [
+          {
+            kind: "number",
+            key: "interval",
+            label: "Seconds Between Changes",
+            min: 0.05,
+            step: 0.1,
+          },
+          {
+            kind: "number",
+            key: "blend",
+            label: "Fading (0-1)",
+            min: 0,
+            max: 1,
+            step: 0.05,
+          },
+          palette,
+        ],
+        draw: eachLight(randomColours),
       }),
     },
   },

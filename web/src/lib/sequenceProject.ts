@@ -69,6 +69,26 @@ const MERGED: Record<string, string> = {
 };
 
 /**
+ * Twinkle was a 2D effect that lit lights near each other fully on and off together. It's
+ * now one where each light fades in and out by itself, which looks the most like it.
+ */
+function newTwinkle(old: Record<string, unknown>): EffectClipEffect {
+  const rate = typeof old.rate === "number" && old.rate > 0 ? old.rate : 4;
+  return {
+    kind: "effect",
+    effect: "twinkle",
+    dimension: "any",
+    params: {
+      palette: [{ color: old.color }],
+      background: old.background ?? null,
+      density: old.density,
+      duration: 1 / rate,
+    },
+    projection_scene: null,
+  };
+}
+
+/**
  * A clip's effect in the current format. Before version 2, 1D effects were saved as the
  * server's test patterns, and 2D and 3D effects separately.
  */
@@ -84,6 +104,8 @@ export function convertEffect(raw: unknown): ClipEffect {
   switch (old.kind) {
     case "effect": {
       const current = old as unknown as EffectClipEffect;
+      if (current.effect === "twinkle" && current.dimension === "2d")
+        return newTwinkle(current.params);
       const merged = MERGED[current.effect];
       return merged ? { ...current, effect: merged } : current;
     }
@@ -92,6 +114,7 @@ export function convertEffect(raw: unknown): ClipEffect {
     case "effect2d":
     case "effect3d": {
       const name = old.effect as string;
+      if (name === "twinkle") return newTwinkle(old.params as Record<string, unknown>);
       return effect(
         RENAMED[name] ?? name,
         old.kind === "effect2d" ? "2d" : "3d",

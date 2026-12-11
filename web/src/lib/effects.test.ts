@@ -113,7 +113,6 @@ test("every 2D effect has a new name", () => {
     "explosion",
     "plasma",
     "ripples",
-    "twinkle",
     "spiral",
     "bars",
     "meteors",

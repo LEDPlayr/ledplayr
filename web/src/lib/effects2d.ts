@@ -229,24 +229,6 @@ export function ripples(u: number, v: number, t: number, p: RipplesParams): Colo
   return mixColor(p.background, p.color, best);
 }
 
-export interface TwinkleParams {
-  color: Color;
-  background: Color;
-  /** 0-1: proportion of the model lit at any instant. */
-  density: number;
-  /** How many times per second the flicker pattern changes. */
-  rate: number;
-}
-
-export function twinkle(u: number, v: number, t: number, p: TwinkleParams): Color {
-  const generation = Math.floor(t * p.rate);
-  // High spatial frequency + an irrational per-generation z-step so
-  // consecutive generations are decorrelated rather than smoothly drifting.
-  const n = noise3D(u * 37.1, v * 37.1, generation * 0.6180339887);
-  const threshold = 1 - p.density * 2;
-  return n > threshold ? p.color : p.background;
-}
-
 export interface SpiralParams {
   palette: Palette;
   /** Number of spokes/arms. */

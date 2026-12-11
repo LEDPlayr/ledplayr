@@ -238,6 +238,27 @@ their defaults, since 2D measures them across the view and 3D in metres.
 
 **Goal:** The effects that don't depend on position.
 
+**Status:** Done. The effects are in `web/src/lib/lightEffects.ts`.
+
+- Effects can now leave a light **clear**, or partly clear, so the layers below show
+  through. Twinkle, Sparkle and Strobe have a background that can be clear, and is by
+  default. Fade can go from or to clear, to fade a layer in or out. Fading from a colour
+  to clear is a straight crossfade with what's below, as xLights does.
+- Randomness for each light comes from the clip's ID, the light and the time, so two
+  clips of the same effect don't do the same thing.
+- Twinkles last between half and all of their "Longest Twinkle", so they don't look even.
+- Colour Wash goes round its palette, back from the last colour to the first, in every
+  dimension.
+- The old 2D Twinkle becomes the new one, in its colour and over its background. This
+  is the deliberate change allowed by the principles: in the Milestone 0 Everything
+  project, every frame that changed has a Twinkle playing, and no other frame changed.
+
+The trees were rebuilt with a green Solid, and a Twinkle above it of red and blue, 30%
+at once, with the longest at 1.5 s. Compared with `coloured_house`, they twinkle 0.26 to
+0.32 times a second each (0.30 to 0.33 in xLights), for a median of 42 to 46 frames (38
+to 42), through the same crossfades. xLights' twinkles often start suddenly and fade out,
+where these fade in and out evenly.
+
 ### Tasks
 1. Add Twinkle, Sparkle, Strobe, Fade, Colour Wash and Random Colours.
 2. Turn the 2D Twinkle into the new one.

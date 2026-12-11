@@ -39,13 +39,28 @@
         : "grid grid-cols-3 gap-2"}>
     {#each row as setting (setting.key)}
       {#if setting.kind === "color"}
-        <label class="input input-sm cursor-pointer">
-          <span class="label">{setting.label}</span>
-          <input
-            type="color"
-            value={rgb8ToHex(get(setting.key) as Color)}
-            oninput={(e) => set(setting.key, hexToRGB8(e.currentTarget.value))} />
-        </label>
+        {@const value = get(setting.key) as Color | null}
+        <div class="flex items-center gap-3">
+          <label class="input input-sm grow cursor-pointer">
+            <span class="label">{setting.label}</span>
+            <input
+              type="color"
+              disabled={value === null}
+              value={value ? rgb8ToHex(value) : "#000000"}
+              oninput={(e) => set(setting.key, hexToRGB8(e.currentTarget.value))} />
+          </label>
+          {#if setting.optional}
+            <label class="label cursor-pointer gap-1 text-sm" title="Show the layers below">
+              <input
+                type="checkbox"
+                class="checkbox checkbox-sm"
+                checked={value === null}
+                onchange={(e) =>
+                  set(setting.key, e.currentTarget.checked ? null : { r: 0, g: 0, b: 0 })} />
+              Clear
+            </label>
+          {/if}
+        </div>
       {:else if setting.kind === "number"}
         <label class="input input-sm">
           <span class="label">{setting.label}</span>

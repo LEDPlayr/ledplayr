@@ -1,6 +1,7 @@
 import type { AudioEnvelope } from "#lib/audioEnvelope.js";
 import type { Color, Scene } from "#lib/client/index.js";
 import type { DisplayNode, LayoutIndex, ResolvedMember } from "#lib/layout.js";
+import type { Light } from "#lib/lightEffects.js";
 import type {
   BlendMode,
   Clip,
@@ -12,6 +13,7 @@ import type {
 import { findEffect } from "#lib/effects.js";
 import { importedColors } from "#lib/importedFrames.js";
 import { resolveGroup, resolveMember } from "#lib/layout.js";
+import { hashString } from "#lib/rng.js";
 import { activeClip, isImported } from "#lib/sequenceProject.js";
 
 const OFF: Color = { r: 0, g: 0, b: 0 };
@@ -30,7 +32,7 @@ function drawEffect(
   stepTimeMs: number,
   patterns: Record<string, Color[]>,
   audio: AudioEnvelope,
-): Color[] {
+): Light[] {
   const variant = findEffect(effect.effect)?.variants[effect.dimension];
   // From a newer LEDPlayr, perhaps
   if (!variant) return nodes.map(() => OFF);
@@ -47,6 +49,11 @@ function drawEffect(
     scene,
     audio,
     patterns,
+    seed: hashString(clip.id),
+    progress: Math.max(
+      0,
+      Math.min(1, (frame - clip.start_frame) / Math.max(1, clip.length_frames - 1)),
+    ),
   });
 }
 
@@ -134,7 +141,7 @@ export function composite(
 ): Color[] {
   const result: Color[] = Array(index.nodes.length).fill(OFF);
 
-  const evaluate = (clip: Clip, nodes: DisplayNode[]): Color[] =>
+  const evaluate = (clip: Clip, nodes: DisplayNode[]): Light[] =>
     isImported(clip.effect)
       ? importedColors(clip, clip.effect, nodes, frame, project.step_time_ms, index)
       : drawEffect(
@@ -156,8 +163,11 @@ export function composite(
       if (nodes.length === 0) continue;
       const colors = evaluate(clip, nodes);
       nodes.forEach(({ node }, i) => {
-        const blended = blendColor(layer.blend_mode, result[node], colors[i]);
-        result[node] = applyOpacity(result[node], blended, layer.opacity);
+        const light = colors[i];
+        const blended = blendColor(layer.blend_mode, result[node], light);
+        // Lights an effect leaves clear show what's below
+        const opacity = light.a === undefined ? layer.opacity : layer.opacity * light.a;
+        result[node] = applyOpacity(result[node], blended, opacity);
       });
     }
   }
