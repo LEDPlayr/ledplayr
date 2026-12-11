@@ -127,7 +127,7 @@ pub async fn update_mesh(
         ("mesh" = String, Path, description = "The name of the mesh")
     ),
     responses(
-        (status = 200, description = "The requested mesh was deleted", body = Status),
+        (status = 200, description = "The requested mesh was deleted, with its file", body = Status),
         (status = 404, description = "The mesh wasn't found", body = Status),
         (status = 500, description = "Something went wrong", body = Status)
     ),
@@ -139,8 +139,11 @@ pub async fn del_mesh(
 ) -> Response {
     let mut state = state.lock();
 
-    match db::del_mesh(&mut state.db_conn, mesh) {
-        Ok(Some(_)) => APIError::Ok.into_response(),
+    match db::del_mesh(&mut state.db_conn, mesh.clone()) {
+        Ok(Some(_)) => match storage::del_file(&state.cfg, &mesh, StorageType::Meshes) {
+            Ok(()) => APIError::Ok.into_response(),
+            Err(e) => APIError::UnexpectedError(e).into_response(),
+        },
         Ok(None) => APIError::NotFound("Scene".into()).into_response(),
         Err(e) => APIError::UnexpectedError(e).into_response(),
     }

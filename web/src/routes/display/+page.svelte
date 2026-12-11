@@ -1,5 +1,13 @@
 <script lang="ts">
-  import type { Color, Layout, Mesh, Scene, Sequence } from "#lib/client/index.js";
+  import type {
+    Color,
+    Layout,
+    Mesh,
+    Scene,
+    Sequence,
+    Test,
+    TestTarget,
+  } from "#lib/client/index.js";
 
   import PhArrowsIn from "~icons/ph/arrows-in";
   import PhArrowsOut from "~icons/ph/arrows-out";
@@ -25,7 +33,7 @@
   import Panel from "#lib/components/Panel.svelte";
   import TestForm from "#lib/components/test/TestForm.svelte";
   import VirtualDisplay from "#lib/components/VirtualDisplay.svelte";
-  import { indexLayout, loadLayout } from "#lib/layout.js";
+  import { indexLayout, loadLayout, submodelNodes } from "#lib/layout.js";
   import { loadPattern } from "#lib/patterns.js";
   import { patterns, playerStatus } from "#lib/stores.js";
   import { isPlaying, notify, rotate, updateStatus } from "#lib/utils.js";
@@ -37,11 +45,70 @@
   let meshes: Mesh[] = $state([]);
   let view: ReturnType<typeof VirtualDisplay> | undefined = $state();
 
-  /** What to show on each model, by ID */
-  let tests: Record<string, Sequence | undefined> = $state({});
-  let selectedId: string | undefined = $state();
-  const selected = $derived(selectedId ? index?.models.get(selectedId)?.model : undefined);
-  const anyTests = $derived(Object.values(tests).some((t) => t !== undefined));
+  /** What's being tested. The last one changed is shown over the others. */
+  let tests: Test[] = $state([]);
+  /** What the form is changing, or every model */
+  let chosen: TestTarget | undefined = $state();
+  const anyTests = $derived(tests.length > 0);
+
+  const keyOf = (t: TestTarget) =>
+    t.type === "model"
+      ? `model:${t.model_id}`
+      : t.type === "submodel"
+        ? `submodel:${t.model_id}/${t.submodel_id}`
+        : `group:${t.group_id}`;
+  const testOf = (target: TestTarget) =>
+    tests.find((t) => keyOf(t.target) === keyOf(target))?.sequence;
+  const everyModel = $derived(
+    layout?.models.map((m) => ({ type: "model" as const, model_id: m.id })) ?? [],
+  );
+
+  /** The model to point the camera at */
+  const selectedId = $derived(chosen && "model_id" in chosen ? chosen.model_id : undefined);
+  const title = $derived.by(() => {
+    if (!chosen || !layout) return "Every model";
+    const target = chosen;
+    if (target.type === "group")
+      return layout.groups.find((g) => g.id === target.group_id)?.name;
+    const model = layout.models.find((m) => m.id === target.model_id);
+    if (target.type === "model") return model?.name;
+    const submodel = model?.submodels.find((s) => s.id === target.submodel_id);
+    return `${model?.name} / ${submodel?.name}`;
+  });
+
+  /** Where each model's lights start in the preview */
+  const starts = $derived.by(() => {
+    const out: Record<string, number> = {};
+    let at = 0;
+    for (const m of layout?.models ?? []) {
+      out[m.id] = at;
+      at += m.nodes.length;
+    }
+    return out;
+  });
+
+  /** Every light a test covers, in order, as its place in the preview */
+  function lightsOf(target: TestTarget): number[] {
+    if (!layout) return [];
+    const whole = (modelId: string) => {
+      const model = layout?.models.find((m) => m.id === modelId);
+      return model ? model.nodes.map((_, i) => starts[model.id] + i) : [];
+    };
+    const part = (modelId: string, submodelId: string) => {
+      const model = layout?.models.find((m) => m.id === modelId);
+      const submodel = model?.submodels.find((s) => s.id === submodelId);
+      return model && submodel
+        ? submodelNodes(model, submodel).map((i) => starts[model.id] + i)
+        : [];
+    };
+    if (target.type === "model") return whole(target.model_id);
+    if (target.type === "submodel") return part(target.model_id, target.submodel_id);
+    const group = layout.groups.find((g) => g.id === target.group_id);
+    return (group?.members ?? []).flatMap((m) =>
+      m.kind === "model" ? whole(m.model_id) : part(m.model_id, m.submodel_id),
+    );
+  }
+  const testLights = $derived(tests.map((t) => lightsOf(t.target)));
 
   let step = $state(40);
   let offset = $state(0);
@@ -78,10 +145,13 @@
     if (error) notify(`${error.error}`, "error");
   };
 
-  function setTests(ids: string[], sequence: Sequence | undefined) {
-    for (const id of ids) {
-      tests[id] = sequence;
-      const length = index?.models.get(id)?.nodes.length;
+  /** Change what some things show. Changed ones go on top of the rest. */
+  function setTests(targets: TestTarget[], sequence: Sequence | undefined) {
+    const keys = targets.map(keyOf);
+    const rest = tests.filter((t) => !keys.includes(keyOf(t.target)));
+    tests = sequence ? [...rest, ...targets.map((target) => ({ target, sequence }))] : rest;
+    for (const target of targets) {
+      const length = lightsOf(target).length;
       if (sequence && length) loadPattern(sequence, length);
     }
     updateRunningTest();
@@ -101,9 +171,15 @@
     return off;
   }
 
-  const colors = $derived(
-    layout?.models.flatMap((m) => modelColors(m.nodes.length, tests[m.id])) ?? [],
-  );
+  const colors = $derived.by(() => {
+    const out: Color[] = Array(index?.nodes.length ?? 0).fill(OFF);
+    tests.forEach((test, i) => {
+      const lights = testLights[i];
+      const shown = modelColors(lights.length, test.sequence);
+      lights.forEach((light, j) => (out[light] = shown[j]));
+    });
+    return out;
+  });
 
   function describe(test: Sequence | undefined): string {
     if (!test) return "";
@@ -115,12 +191,9 @@
   }
 
   async function startTest() {
-    const enabled = Object.entries(tests).filter(
-      (t): t is [string, Sequence] => t[1] !== undefined,
-    );
     const { error } =
-      enabled.length > 0
-        ? await runTest({ body: { step_ms: step, tests: Object.fromEntries(enabled) } })
+      tests.length > 0
+        ? await runTest({ body: { step_ms: step, tests: $state.snapshot(tests) } })
         : await stop();
     if (error) notify(`${error.error}`, "error");
     await updateStatus();
@@ -239,7 +312,7 @@
             </label>
             <button class="btn btn-xs" onclick={() => view?.focus(selectedId)}>
               <PhCornersOut />
-              {selected ? "Zoom to model" : "Zoom to fit"}
+              {selectedId ? "Zoom to model" : "Zoom to fit"}
             </button>
             <button class="btn btn-xs" onclick={toggleFullscreen}>
               <PhArrowsOut />
@@ -260,7 +333,7 @@
               {meshes}
               {selectedId}
               onSelect={(id) => {
-                selectedId = id;
+                chosen = id ? { type: "model", model_id: id } : undefined;
               }}
               bind:this={view} />
           </Canvas>
@@ -272,23 +345,29 @@
           {/if}
         </div>
         <p class="mt-2 text-xs opacity-60">
-          Click a model to choose what it shows. Press Start Test to send it to the real lights.
+          Click a model, submodel or group to choose what it shows. Where they overlap, the last
+          one changed is shown. Press Start Test to send it to the real lights.
         </p>
       </Panel>
 
       <div class="flex flex-col gap-4">
-        <Panel title={selected?.name ?? "Every model"}>
+        <Panel title={title ?? ""}>
           <div class="flex flex-col gap-3">
-            {#key selectedId}
-              {#if selected}
-                <TestForm
-                  sequence={tests[selected.id]}
-                  onChange={(s) => setTests([selected.id], s)} />
+            {#key chosen && keyOf(chosen)}
+              {#if chosen}
+                {@const target = chosen}
+                <TestForm sequence={testOf(target)} onChange={(s) => setTests([target], s)} />
+                {#if target.type === "group"}
+                  <p class="text-sm opacity-70">
+                    The group's members are tested as one string of lights, in the group's
+                    order.
+                  </p>
+                {/if}
               {:else}
                 <!-- Shows the first model's test, as they may not all be the same -->
                 <TestForm
-                  sequence={tests[index.layout.models[0]?.id]}
-                  onChange={(s) => setTests([...index.models.keys()], s)} />
+                  sequence={everyModel[0] && testOf(everyModel[0])}
+                  onChange={(s) => setTests(everyModel, s)} />
               {/if}
             {/key}
 
@@ -310,30 +389,52 @@
           <ul class="menu menu-sm w-full p-0">
             <li>
               <button
-                class:menu-active={!selected}
-                aria-pressed={!selected}
+                class:menu-active={!chosen}
+                aria-pressed={!chosen}
                 onclick={() => {
-                  selectedId = undefined;
+                  chosen = undefined;
                 }}>
                 Every model
               </button>
             </li>
             {#each index.layout.models as model (model.id)}
-              <li>
-                <button
-                  class="flex"
-                  class:menu-active={model.id === selectedId}
-                  aria-pressed={model.id === selectedId}
-                  onclick={() => {
-                    selectedId = model.id;
-                  }}>
-                  <span class="grow">{model.name}</span>
-                  <span class="text-xs capitalize opacity-60">{describe(tests[model.id])}</span>
-                </button>
-              </li>
+              {@render row({ type: "model", model_id: model.id }, model.name)}
+              {#each model.submodels as submodel (submodel.id)}
+                {@render row(
+                  { type: "submodel", model_id: model.id, submodel_id: submodel.id },
+                  submodel.name,
+                  true,
+                )}
+              {/each}
             {/each}
           </ul>
         </Panel>
+
+        {#if index.layout.groups.length > 0}
+          <Panel title="Groups">
+            <ul class="menu menu-sm w-full p-0">
+              {#each index.layout.groups as group (group.id)}
+                {@render row({ type: "group", group_id: group.id }, group.name)}
+              {/each}
+            </ul>
+          </Panel>
+        {/if}
+
+        {#snippet row(target: TestTarget, name: string, indent = false)}
+          {@const active = !!chosen && keyOf(chosen) === keyOf(target)}
+          <li>
+            <button
+              class={["flex", indent && "pl-7"]}
+              class:menu-active={active}
+              aria-pressed={active}
+              onclick={() => {
+                chosen = target;
+              }}>
+              <span class={["grow", indent && "opacity-80"]}>{name}</span>
+              <span class="text-xs capitalize opacity-60">{describe(testOf(target))}</span>
+            </button>
+          </li>
+        {/snippet}
 
         <Panel title="Cameras">
           <div class="flex flex-col gap-2">

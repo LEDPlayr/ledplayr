@@ -77,6 +77,8 @@ pub fn get_dir(filename: &str) -> Option<StorageType> {
 
     match Path::new(filename).extension() {
         Some(ext) if ext == "fseq" => Some(StorageType::Sequences),
+        // A 3D model of the house
+        Some(ext) if ext == "glb" || ext == "gltf" => Some(StorageType::Meshes),
         ext => {
             tracing::debug!("unknown extension: {ext:?}");
             None

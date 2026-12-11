@@ -23,6 +23,8 @@
     WebGLRenderTarget,
   } from "three";
 
+  import { meshVersion } from "#lib/stores.js";
+
   /**
    * What every 3D view has in common: the camera and its controls, lighting,
    * the house, and clicking on lights. Goes inside a `<Canvas>`, with whatever
@@ -253,7 +255,7 @@
 <T.Group bind:ref={house}>
   {#each meshes as m (m.name)}
     <GLTF
-      url={`/api/mesh/${encodeURIComponent(m.name)}`}
+      url={`/api/mesh/${encodeURIComponent(m.name)}?v=${$meshVersion}`}
       scale={[m.scale_x, m.scale_y, m.scale_z]}
       position={[m.pos_x, m.pos_y, m.pos_z]}
       rotation={[m.rot_x, m.rot_y, m.rot_z]} />

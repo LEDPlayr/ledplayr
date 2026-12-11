@@ -470,12 +470,37 @@ export type System = {
   version: string;
 };
 
+export type Test = {
+  sequence: Sequence;
+  target: TestTarget;
+};
+
 export type TestSpec = {
   step_ms: number;
-  tests: {
-    [key: string]: Sequence;
-  };
+  /**
+   * Later tests are shown over earlier ones, where they cover the same lights
+   */
+  tests: Array<Test>;
 };
+
+/**
+ * What a test runs along. A group's members are treated as one string of lights,
+ * in the group's order.
+ */
+export type TestTarget =
+  | {
+      model_id: string;
+      type: "model";
+    }
+  | {
+      model_id: string;
+      submodel_id: string;
+      type: "submodel";
+    }
+  | {
+      group_id: string;
+      type: "group";
+    };
 
 export type TimeAndTimezone = {
   /**
@@ -1154,7 +1179,7 @@ export type DelMeshError = DelMeshErrors[keyof DelMeshErrors];
 
 export type DelMeshResponses = {
   /**
-   * The requested mesh was deleted
+   * The requested mesh was deleted, with its file
    */
   200: Status;
 };

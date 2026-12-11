@@ -1,9 +1,13 @@
-use std::{sync::Arc, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+    time::Duration,
+};
 
 use anyhow::{anyhow, bail, Context, Result};
 use chrono::NaiveTime;
 use ddp_rs::{connection::DDPConnection, protocol};
-use ledplayr_layout::{ChannelMap, Controller, ControllerPlan, Layout};
+use ledplayr_layout::{ChannelMap, Controller, ControllerPlan, GroupMember, Layout, Model};
 use parking_lot::Mutex;
 use tokio::{
     sync::mpsc::{self, Receiver, Sender},
@@ -461,7 +465,120 @@ async fn sender(name: String, mut conn: DDPConnection, mut frames: Receiver<Vec<
     tracing::info!("Stopped sender for controller: {name}");
 }
 
-/// Run test patterns on models, given by ID
+/// Every light a test covers, in order, as its model's ID and its index in the model
+fn test_lights(layout: &Layout, target: &patterns::TestTarget) -> Result<Vec<(String, usize)>> {
+    let model = |id: &str| {
+        layout
+            .model(id)
+            .with_context(|| format!("There's no model with the ID '{id}'"))
+    };
+    let whole = |m: &Model| {
+        (0..m.nodes.len())
+            .map(|n| (m.id.clone(), n))
+            .collect::<Vec<_>>()
+    };
+    let part = |model_id: &str, submodel_id: &str| -> Result<Vec<(String, usize)>> {
+        let m = model(model_id)?;
+        let submodel = m
+            .submodels
+            .iter()
+            .find(|s| s.id == submodel_id)
+            .with_context(|| format!("'{}' has no submodel with the ID '{submodel_id}'", m.name))?;
+        let nodes = submodel.nodes(m).into_iter();
+        Ok(nodes.map(|n| (m.id.clone(), n as usize)).collect())
+    };
+
+    match target {
+        patterns::TestTarget::Model { model_id } => Ok(whole(model(model_id)?)),
+        patterns::TestTarget::Submodel {
+            model_id,
+            submodel_id,
+        } => part(model_id, submodel_id),
+        patterns::TestTarget::Group { group_id } => {
+            let group = layout
+                .group(group_id)
+                .with_context(|| format!("There's no group with the ID '{group_id}'"))?;
+            let mut lights = Vec::new();
+            for member in &group.members {
+                lights.extend(match member {
+                    GroupMember::Model { model_id } => whole(model(model_id)?),
+                    GroupMember::Submodel {
+                        model_id,
+                        submodel_id,
+                    } => part(model_id, submodel_id)?,
+                });
+            }
+            Ok(lights)
+        }
+    }
+}
+
+/// Where each test's lights are in a frame of the tested models, which are packed
+/// together in layout order
+fn plan_tests<'a>(
+    layout: &Layout,
+    tests: &'a [patterns::Test],
+) -> Result<(Vec<Model>, Vec<PlacedTest<'a>>)> {
+    let mut lights = Vec::new();
+    for test in tests {
+        lights.push((test_lights(layout, &test.target)?, &test.sequence));
+    }
+
+    let tested: HashSet<&str> = lights
+        .iter()
+        .flat_map(|(l, _)| l.iter().map(|(id, _)| id.as_str()))
+        .collect();
+    let models: Vec<Model> = layout
+        .models
+        .iter()
+        .filter(|m| tested.contains(m.id.as_str()))
+        .cloned()
+        .collect();
+
+    let mut starts = HashMap::new();
+    let mut size = 0;
+    for m in &models {
+        if m.channels_per_node != 3 {
+            bail!("'{}' can't be tested as it isn't RGB", m.name);
+        }
+        starts.insert(m.id.as_str(), size);
+        size += m.nodes.len() * 3;
+    }
+    let placed = lights
+        .iter()
+        .map(|(l, sequence)| {
+            let at = l
+                .iter()
+                .map(|(id, n)| starts[id.as_str()] + n * 3)
+                .collect();
+            (at, *sequence)
+        })
+        .collect();
+    Ok((models, placed))
+}
+
+/// Where in a frame each of a test's lights goes, and what it shows
+type PlacedTest<'a> = (Vec<usize>, &'a patterns::Sequence);
+
+/// One frame of every test, with later ones over earlier ones
+fn test_frame(placed: &[PlacedTest], size: usize, step: usize) -> Vec<u8> {
+    let mut frame = vec![0; size];
+    for (at, pattern) in placed {
+        let count = at.len();
+        let mut data = pattern.as_vec(count);
+        // A pattern that couldn't be made has no data
+        data.resize(count * 3, 0);
+        if pattern.moves() && count > 0 {
+            data.rotate_right((step % count) * 3);
+        }
+        for (light, start) in at.iter().enumerate() {
+            frame[*start..start + 3].copy_from_slice(&data[light * 3..light * 3 + 3]);
+        }
+    }
+    frame
+}
+
+/// Run test patterns on models, submodels and groups
 async fn run_test(
     cancel: &CancellationToken,
     player_state: &mut Receiver<PlayerState>,
@@ -472,19 +589,8 @@ async fn run_test(
         bail!("Tests need a step time");
     }
 
-    let mut models = Vec::new();
-    let mut patterns = Vec::new();
-    for (id, pattern) in &tests.tests {
-        let model = outputs
-            .layout
-            .model(id)
-            .with_context(|| format!("There's no model with the ID '{id}'"))?;
-        if model.channels_per_node != 3 {
-            bail!("'{}' can't be tested as it isn't RGB", model.name);
-        }
-        patterns.push((model.nodes.len(), pattern));
-        models.push(model.clone());
-    }
+    let (models, placed) = plan_tests(&outputs.layout, &tests.tests)?;
+    let size: usize = models.iter().map(|m| m.nodes.len() * 3).sum();
 
     // Leave controllers alone if nothing on them is being tested
     let mut plans = outputs.plans(&ChannelMap::packed(&models));
@@ -507,19 +613,131 @@ async fn run_test(
                 }
             }
             _ = interval.tick() => {
-                let mut frame = Vec::new();
-                for (nodes, pattern) in &patterns {
-                    let mut data = pattern.as_vec(*nodes);
-                    // A pattern that couldn't be made has no data
-                    data.resize(nodes * 3, 0);
-                    if pattern.moves() && *nodes > 0 {
-                        data.rotate_right((step % nodes) * 3);
-                    }
-                    frame.append(&mut data);
-                }
-                outputs.send(&plans, &frame).await?;
+                outputs.send(&plans, &test_frame(&placed, size, step)).await?;
                 step += 1;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ledplayr_layout::{Group, Placement, Selection, Submodel};
+
+    use super::*;
+    use crate::patterns::{Chase, Color, Sequence, Test, TestTarget};
+
+    fn model(id: &str, strands: &[u32], submodels: Vec<Submodel>) -> Model {
+        let lights: u32 = strands.iter().sum();
+        Model {
+            id: id.into(),
+            name: id.into(),
+            channels_per_node: 3,
+            shape: None,
+            nodes: vec![[0.0; 3]; lights as usize],
+            strands: strands.to_vec(),
+            placement: Placement::default(),
+            submodels,
+        }
+    }
+
+    /// `a` has 4 lights in two strands, with a submodel of the second strand.
+    /// `b` isn't tested, and `c` has 3 lights.
+    fn layout() -> Layout {
+        let strand = Submodel {
+            id: "s".into(),
+            name: "Second".into(),
+            selection: Selection::Strands(vec![1]),
+        };
+        Layout {
+            models: vec![
+                model("a", &[2, 2], vec![strand]),
+                model("b", &[5], vec![]),
+                model("c", &[3], vec![]),
+            ],
+            groups: vec![Group {
+                id: "g".into(),
+                name: "Group".into(),
+                members: vec![
+                    GroupMember::Model {
+                        model_id: "c".into(),
+                    },
+                    GroupMember::Submodel {
+                        model_id: "a".into(),
+                        submodel_id: "s".into(),
+                    },
+                ],
+            }],
+            ..Layout::default()
+        }
+    }
+
+    const RED: Color = Color { r: 9, g: 0, b: 0 };
+    const BLUE: Color = Color { r: 0, g: 0, b: 9 };
+
+    fn chase(color: Color) -> Sequence {
+        Sequence::Chase(Chase { color, width: 1 })
+    }
+
+    fn lit(frame: &[u8]) -> Vec<u8> {
+        frame.chunks(3).map(|c| c[0] + c[2] * 10).collect()
+    }
+
+    #[test]
+    fn a_group_is_one_string_of_lights_in_its_order() {
+        let layout = layout();
+        let tests = [Test {
+            target: TestTarget::Group {
+                group_id: "g".into(),
+            },
+            sequence: chase(RED),
+        }];
+        let (models, placed) = plan_tests(&layout, &tests).unwrap();
+        let ids: Vec<_> = models.iter().map(|m| m.id.as_str()).collect();
+        assert_eq!(ids, ["a", "c"]);
+
+        // The frame is a's 4 lights then c's 3. The chase starts on c, then goes
+        // on to the second strand of a.
+        let frames: Vec<_> = (0..5)
+            .map(|step| lit(&test_frame(&placed, 21, step)))
+            .collect();
+        assert_eq!(frames[0], [0, 0, 0, 0, 9, 0, 0]);
+        assert_eq!(frames[3], [0, 0, 9, 0, 0, 0, 0]);
+        assert_eq!(frames[4], [0, 0, 0, 9, 0, 0, 0]);
+    }
+
+    #[test]
+    fn later_tests_go_over_earlier_ones() {
+        let layout = layout();
+        let tests = [
+            Test {
+                target: TestTarget::Model {
+                    model_id: "a".into(),
+                },
+                sequence: Sequence::Solid(RED),
+            },
+            Test {
+                target: TestTarget::Submodel {
+                    model_id: "a".into(),
+                    submodel_id: "s".into(),
+                },
+                sequence: Sequence::Solid(BLUE),
+            },
+        ];
+        let (models, placed) = plan_tests(&layout, &tests).unwrap();
+        assert_eq!(models.len(), 1);
+        assert_eq!(lit(&test_frame(&placed, 12, 0)), [9, 9, 90, 90]);
+    }
+
+    #[test]
+    fn missing_targets_are_an_error() {
+        let tests = [Test {
+            target: TestTarget::Submodel {
+                model_id: "a".into(),
+                submodel_id: "gone".into(),
+            },
+            sequence: Sequence::Solid(RED),
+        }];
+        assert!(plan_tests(&layout(), &tests).is_err());
     }
 }

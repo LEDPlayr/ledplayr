@@ -29,6 +29,7 @@
   import DeleteModel from "#lib/components/layout/DeleteModel.svelte";
   import DrawingEditor from "#lib/components/layout/DrawingEditor.svelte";
   import GroupEditor from "#lib/components/layout/GroupEditor.svelte";
+  import HouseSettings from "#lib/components/layout/HouseSettings.svelte";
   import LayoutView from "#lib/components/layout/LayoutView.svelte";
   import ShapeSettings from "#lib/components/layout/ShapeSettings.svelte";
   import Panel from "#lib/components/Panel.svelte";
@@ -122,9 +123,13 @@
 
   const AXES = ["X", "Y", "Z"];
 
-  onMount(async () => {
+  async function loadMeshes() {
     const { data } = await listMeshes();
     meshes = data ?? [];
+  }
+
+  onMount(async () => {
+    await loadMeshes();
     const layout = await loadLayout();
     if (layout) editor = new LayoutEditor(layout);
 
@@ -667,6 +672,14 @@
                     </a>
                   {/each}
                 </p>
+                <p class="text-sm opacity-70">
+                  {selected.submodels.length === 1
+                    ? "1 submodel."
+                    : `${selected.submodels.length} submodels.`}
+                  <a class="link" href={resolve(`/submodels?model=${selected.id}`)}>
+                    Edit submodels
+                  </a>
+                </p>
 
                 <div class="grid grid-cols-2 gap-2">
                   <button
@@ -761,6 +774,7 @@
                 {@const member = members[model.id]}
                 <li>
                   <button
+                    class="flex"
                     class:menu-active={model.id === selectedId}
                     aria-pressed={group ? member === "all" : model.id === selectedId}
                     onclick={() => {
@@ -812,6 +826,7 @@
               {#each editor.current.groups as g (g.id)}
                 <li>
                   <button
+                    class="flex"
                     class:menu-active={g.id === groupId}
                     aria-pressed={g.id === groupId}
                     onclick={() => chooseGroup(g.id === groupId ? undefined : g.id)}>
@@ -824,6 +839,10 @@
               {/each}
             </ul>
           {/if}
+        </Panel>
+
+        <Panel title="House" collapsible open={meshes.length === 0}>
+          <HouseSettings {meshes} onChange={loadMeshes} />
         </Panel>
       </div>
     </div>

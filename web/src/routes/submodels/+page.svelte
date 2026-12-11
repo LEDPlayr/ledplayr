@@ -10,6 +10,7 @@
   import { loadLayout, strandsWith, submodelNodes, updateLayout } from "#lib/layout.js";
   import { shapeOf, strandName } from "#lib/shapes/shape.js";
   import { newId, notify } from "#lib/utils.js";
+  import { page } from "$app/state";
 
   let layout: Layout | undefined = $state.raw();
 
@@ -48,6 +49,9 @@
 
   onMount(async () => {
     layout = await loadLayout();
+    // The layout page links here with a model chosen
+    const linked = page.url.searchParams.get("model");
+    if (linked && layout?.models.some((m) => m.id === linked)) selectedModelId = linked;
   });
 
   function nodesOf(strands: Iterable<number>): number[] {

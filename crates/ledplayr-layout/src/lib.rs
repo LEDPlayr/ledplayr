@@ -53,6 +53,10 @@ impl Layout {
         self.models.iter().find(|m| m.id == id)
     }
 
+    pub fn group(&self, id: &str) -> Option<&Group> {
+        self.groups.iter().find(|g| g.id == id)
+    }
+
     /// Identifies everything that affects how a project is rendered
     ///
     /// Names, shapes and wiring are left out, so changing them doesn't make
@@ -113,6 +117,30 @@ pub struct Submodel {
     pub name: String,
     #[serde(flatten)]
     pub selection: Selection,
+}
+
+impl Submodel {
+    /// The lights in its model that it covers, in data order
+    pub fn nodes(&self, model: &Model) -> Vec<u32> {
+        match &self.selection {
+            Selection::Nodes(nodes) => {
+                let mut nodes = nodes.clone();
+                nodes.sort_unstable();
+                nodes
+            }
+            Selection::Strands(strands) => {
+                let mut start = 0;
+                let mut nodes = Vec::new();
+                for (strand, count) in model.strands.iter().enumerate() {
+                    if strands.contains(&(strand as u32)) {
+                        nodes.extend(start..start + count);
+                    }
+                    start += count;
+                }
+                nodes
+            }
+        }
+    }
 }
 
 /// The part of a model a submodel covers

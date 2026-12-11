@@ -1111,7 +1111,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The requested mesh was deleted",
+            "description": "The requested mesh was deleted, with its file",
             "content": {
               "application/json": {
                 "schema": {
@@ -4306,6 +4306,21 @@
           }
         }
       },
+      "Test": {
+        "type": "object",
+        "required": [
+          "target",
+          "sequence"
+        ],
+        "properties": {
+          "sequence": {
+            "$ref": "#/components/schemas/Sequence"
+          },
+          "target": {
+            "$ref": "#/components/schemas/TestTarget"
+          }
+        }
+      },
       "TestSpec": {
         "type": "object",
         "required": [
@@ -4319,15 +4334,76 @@
             "minimum": 0
           },
           "tests": {
-            "type": "object",
-            "additionalProperties": {
-              "$ref": "#/components/schemas/Sequence"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Test"
             },
-            "propertyNames": {
-              "type": "string"
-            }
+            "description": "Later tests are shown over earlier ones, where they cover the same lights"
           }
         }
+      },
+      "TestTarget": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "model_id",
+              "type"
+            ],
+            "properties": {
+              "model_id": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "model"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "model_id",
+              "submodel_id",
+              "type"
+            ],
+            "properties": {
+              "model_id": {
+                "type": "string"
+              },
+              "submodel_id": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "submodel"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "group_id",
+              "type"
+            ],
+            "properties": {
+              "group_id": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "group"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What a test runs along. A group's members are treated as one string of lights,\nin the group's order."
       },
       "TimeAndTimezone": {
         "type": "object",

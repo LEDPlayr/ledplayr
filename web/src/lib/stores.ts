@@ -13,6 +13,9 @@ export const darkMode = writable<boolean | null>(
 
 export const patterns = writable<Record<string, Color[]>>({});
 
+/** Goes up when a house is replaced, so a file with the same name is loaded again */
+export const meshVersion = writable(0);
+
 /** Transport state shared between a sequence-editor window and its pop-outs. */
 export interface PreviewTransportState {
   playing: boolean;

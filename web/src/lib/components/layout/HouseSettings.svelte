@@ -1,0 +1,149 @@
+<script lang="ts">
+  import type { Mesh, NewMesh } from "#lib/client/index.js";
+
+  import PhTrashDuotone from "~icons/ph/trash-duotone";
+  import PhUploadSimple from "~icons/ph/upload-simple";
+
+  import { MathUtils } from "three";
+
+  import { delMesh, fileUpload, newMesh, updateMesh } from "#lib/client/index.js";
+  import { meshVersion } from "#lib/stores.js";
+  import { notify } from "#lib/utils.js";
+
+  /** The 3D model of the house. Changes are saved straight away, not with the layout. */
+  interface Props {
+    meshes: Mesh[];
+    /** Called after anything changes, to load the meshes again */
+    onChange: () => Promise<void>;
+  }
+  const { meshes, onChange }: Props = $props();
+
+  let busy = $state(false);
+
+  const AXES = ["x", "y", "z"] as const;
+  const PLAIN: Omit<NewMesh, "name"> = {
+    pos_x: 0,
+    pos_y: 0,
+    pos_z: 0,
+    rot_x: 0,
+    rot_y: 0,
+    rot_z: 0,
+    scale_x: 1,
+    scale_y: 1,
+    scale_z: 1,
+  };
+
+  const settings = ({ id: _, ...mesh }: Mesh): NewMesh => mesh;
+
+  async function upload(file: File): Promise<boolean> {
+    const { error } = await fileUpload({ body: { file } });
+    if (error) notify(`Couldn't upload ${file.name}: ${error.error}`, "error", 8000);
+    return !error;
+  }
+
+  /** Add a house, or replace one and keep where it was put */
+  async function choose(input: HTMLInputElement, replacing?: Mesh) {
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file || busy) return;
+    busy = true;
+    try {
+      if (!(await upload(file))) return;
+      const kept = replacing ? settings(replacing) : PLAIN;
+      await newMesh({ body: { ...kept, name: file.name } });
+      if (replacing && replacing.name !== file.name) {
+        await delMesh({ path: { mesh: replacing.name } });
+      }
+      // Load the list first, so a file that's gone isn't asked for again
+      await onChange();
+      meshVersion.update((v) => v + 1);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function set(mesh: Mesh, field: keyof NewMesh, input: HTMLInputElement) {
+    const value = field.startsWith("rot")
+      ? MathUtils.degToRad(input.valueAsNumber)
+      : input.valueAsNumber;
+    if (!Number.isFinite(value)) return;
+    const { error } = await updateMesh({
+      path: { mesh: mesh.name },
+      body: { ...settings(mesh), [field]: value },
+    });
+    if (error) notify(error.error ?? "The house couldn't be changed", "error");
+    await onChange();
+  }
+
+  async function remove(mesh: Mesh) {
+    if (!confirm(`Remove ${mesh.name}? Tracing needs a house to click on.`)) return;
+    await delMesh({ path: { mesh: mesh.name } });
+    await onChange();
+  }
+
+  const shown = (mesh: Mesh, field: keyof NewMesh) => {
+    const value = Number(mesh[field]);
+    return String(
+      Number((field.startsWith("rot") ? MathUtils.radToDeg(value) : value).toFixed(3)),
+    );
+  };
+</script>
+
+<div class="flex flex-col gap-3">
+  <p class="text-sm opacity-70">
+    A 3D model of the house, as a .glb file, to put the lights on and trace along. Changes to it
+    are saved straight away.
+  </p>
+
+  {#each meshes as mesh (mesh.name)}
+    <div class="flex flex-col gap-2">
+      <span class="truncate font-semibold" title={mesh.name}>{mesh.name}</span>
+      {#each [{ part: "pos", title: "Position (m)", step: 0.01 }, { part: "rot", title: "Turned (°)", step: 1 }, { part: "scale", title: "Scale", step: 0.01 }] as const as { part, title, step } (part)}
+        <fieldset class="fieldset py-0">
+          <legend class="fieldset-legend">{title}</legend>
+          <div class="grid grid-cols-3 gap-2">
+            {#each AXES as axis (axis)}
+              {@const field = `${part}_${axis}` as const}
+              <label class="input input-sm">
+                <span class="uppercase opacity-60">{axis}</span>
+                <input
+                  type="number"
+                  {step}
+                  aria-label={`House ${title} ${axis}`}
+                  value={shown(mesh, field)}
+                  onchange={(e) => set(mesh, field, e.currentTarget)} />
+              </label>
+            {/each}
+          </div>
+        </fieldset>
+      {/each}
+      <div class="grid grid-cols-2 gap-2">
+        <label class={["btn btn-sm", busy && "btn-disabled"]}>
+          <PhUploadSimple />
+          Replace
+          <input
+            type="file"
+            accept=".glb,.gltf"
+            class="hidden"
+            aria-label={`Replace ${mesh.name}`}
+            onchange={(e) => choose(e.currentTarget, mesh)} />
+        </label>
+        <button class="btn btn-sm" onclick={() => remove(mesh)}>
+          <PhTrashDuotone />
+          Remove
+        </button>
+      </div>
+    </div>
+  {:else}
+    <label class={["btn btn-sm", busy && "btn-disabled"]}>
+      <PhUploadSimple />
+      {busy ? "Uploading..." : "Add a house"}
+      <input
+        type="file"
+        accept=".glb,.gltf"
+        class="hidden"
+        aria-label="Add a house"
+        onchange={(e) => choose(e.currentTarget)} />
+    </label>
+  {/each}
+</div>
