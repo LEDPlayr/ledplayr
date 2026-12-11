@@ -1,0 +1,185 @@
+# Syncing Between LEDPlayrs — Plan
+
+## Background
+
+A show is likely to be built on one LEDPlayr and played on another:
+
+1. Build the layout on a laptop, and push it to the Pi.
+2. Test it on the real lights from the Pi, and fix what's wrong there.
+3. Pull the fixes back to the laptop.
+4. Build sequences on the laptop, offline.
+5. Push the sequences, audio, playlists and schedules to the Pi.
+
+The Pi keeps the full interface, because it's useful for testing and fixing things in
+front of the lights. Splitting LEDPlayr into an editor and a headless player isn't part
+of this plan.
+
+This plan adds a **Sync** page. You type in the address of another LEDPlayr, see how the
+two differ, and choose what to copy in each direction. A copy always overwrites: nothing
+is merged.
+
+## What can be synced
+
+| Kind | Stored as | Identified by | Depends on |
+|---|---|---|---|
+| Layout: models, controllers, groups | `layout.json` | One per instance | Nothing |
+| House | Meshes | ID | Nothing |
+| Cameras | Scenes | ID | House, for where it points |
+| Projects (in the sequence editor) | Files | Name | Layout IDs, audio, cameras |
+| Sequences | FSEQ file and database row, with its channel map | Name | Audio |
+| Audio | Files | Name | Nothing |
+| Playlists | Database | Name | Sequences |
+| Schedules | Database | Name | Playlists |
+| Buttons | Database | Name | Playlists or sequences |
+
+Settings that belong to the device aren't synced: time zone, Bluetooth and audio output.
+
+The layout is copied whole. Projects and sequences refer to models by ID, and both
+instances start from the same layout, so the IDs match on both sides as long as the
+layout is copied rather than rebuilt. This is why it's never merged.
+
+## How it works
+
+### Who talks to whom
+
+The browser asks its own LEDPlayr, which talks to the other one. This avoids cross-origin
+problems, and works when the browser can't reach the other instance itself. It does
+mean the server needs an HTTP client. The importer's small client in `ledplayr-import`
+is a starting point. hyper, which the server already uses through axum, also has a client.
+
+It uses only the other instance's public API, as the importer does. Where something
+can't be read or written that way, add an endpoint rather than a back door.
+
+### Comparing
+
+Before copying anything, the page shows every item, grouped by kind:
+
+```
+Layout          Different    This one changed more recently    [→ Push] [← Pull]
+House           Same
+Sequences
+  start.fseq    Only here                                       [→ Push]
+  Bluey.fseq    Different                                       [→ Push] [← Pull]
+  Test.fseq     Only there                                                [← Pull]
+Audio
+  Bluey.mp3     Same
+```
+
+"Same" and "different" are decided by content, not by revision numbers, because each
+instance counts its own revisions. The layout already has `fingerprint()`. Other kinds
+need a hash, or a size and modified time, from their list endpoints.
+
+Several items can be chosen at once, then copied together.
+
+### Dependencies
+
+Copying something offers to copy what it needs if the other side doesn't have it, or has
+a different version:
+
+- A schedule needs its playlists, which need their sequences, which need their audio.
+- A project needs the layout it was made with. If the layouts differ, say so, since its
+  layers may target models the other side doesn't have.
+- A sequence carries its own channel map, so it plays correctly even if the layouts
+  differ. Say so anyway.
+
+### Safety
+
+- **Permission.** Today anything on the network can change a LEDPlayr. Syncing makes
+  that easy, so the receiving side needs a setting, *Allow other LEDPlayrs to change
+  this one*, which is off by default. Reading is always allowed.
+- **Versions.** Both sides must have the same layout version and compatible API
+  versions. Check `/api/system` first, and refuse with a clear message if they don't.
+- **Playing.** Don't replace a sequence while it's playing. The player already uses a
+  new layout the next time it starts.
+- **Overwriting.** Say what will be replaced before it happens, as the importer does.
+
+## Guiding principles
+
+1. **Copy, don't merge.** Each item comes entirely from one side.
+2. **Compare before copying.** Nothing is changed until the user has seen the
+   differences and chosen.
+3. **Public API only.** Sync is a client of the other instance, like any other.
+4. **Works offline.** The laptop never needs the internet, only the other instance.
+
+Each milestone below has success criteria. Don't start the next until they're met.
+
+---
+
+## Milestone 1 — Compare
+
+**Goal:** See how two instances differ, without changing either.
+
+### Tasks
+1. Check the table above against the code: every kind of data, how it's identified, and
+   which endpoints read and write it. Note anything missing.
+2. Add a way for list endpoints to report a content hash for each item.
+3. Add the server's HTTP client, and an endpoint that compares this instance with
+   another.
+4. Add the Sync page, with an address box and the list of differences. Remember
+   addresses that have been used.
+
+### Success criteria
+- Two copies of the same instance show everything as "Same".
+- Changing a model on one side shows the layout as "Different" on the other.
+- Neither instance changes.
+
+---
+
+## Milestone 2 — Layout, house and cameras
+
+**Goal:** Push a layout to the Pi, fix it there, and pull it back.
+
+### Tasks
+1. Add the permission setting on the receiving side.
+2. Copy the layout in either direction, with the version check.
+3. Copy meshes and scenes.
+
+### Success criteria
+- After pushing and pulling, both sides show the layout as "Same".
+- Projects on both sides still target the right models.
+- Pushing to an instance that doesn't allow it is refused, and says why.
+
+---
+
+## Milestone 3 — Sequences, projects and audio
+
+**Goal:** Build sequences on the laptop and play them on the Pi.
+
+### Tasks
+1. Copy audio, sequences with their channel maps and audio links, and projects.
+2. Offer to copy what each one depends on.
+3. Refuse to replace a sequence while it's playing.
+
+### Success criteria
+- A sequence baked on the laptop plays the same on the Pi.
+- A project pulled from the Pi opens and bakes the same on the laptop.
+
+---
+
+## Milestone 4 — Playlists, schedules and buttons
+
+**Goal:** The whole show can be moved.
+
+### Tasks
+1. Copy playlists, schedules and buttons, matched by name.
+2. Offer to copy what each one depends on.
+
+### Success criteria
+- Pushing a schedule from the laptop to an empty Pi gives a Pi that runs the show.
+
+---
+
+## Questions to answer first
+
+- Should the Pi be able to pull from the laptop, or only be pushed to? Pulling needs
+  the laptop to allow it too.
+- Is a setting enough protection, or should the instances pair with a code shown on the
+  receiving side?
+- Should sync be possible between different LEDPlayr versions at all, or only between
+  identical ones?
+
+## Not in this plan
+
+- Merging two changed layouts
+- Syncing automatically, or in the background
+- More than two instances at once
