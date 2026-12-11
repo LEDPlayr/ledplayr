@@ -373,6 +373,7 @@ test("only effects where it means more have a speed setting", () => {
   );
   expect(withSpeed.sort()).toEqual([
     "fireworks 2d",
+    "fireworks 3d",
     "meteors 1d",
     "meteors 2d",
     "meteors 3d",

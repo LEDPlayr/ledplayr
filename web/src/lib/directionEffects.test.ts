@@ -6,6 +6,8 @@ import { expect, test, vi } from "vitest";
 import {
   acrossBox,
   drips,
+  explosion3d,
+  fireworks3d,
   levelMeter1d,
   meteors1d,
   onStrands,
@@ -197,4 +199,63 @@ test("a level meter fills along the wire, or up each strand", () => {
     "..###..######..",
   );
   expect(lit(levelMeter1d(icicles, { ...energy, bass: 0 }, p))).toBe("...............");
+});
+
+// A 1 m cube of lights, 11 on a side
+const cube: DisplayNode[] = [];
+for (let x = 0; x <= 10; x++)
+  for (let y = 0; y <= 10; y++)
+    for (let z = 0; z <= 10; z++)
+      cube.push({ x: x / 10, y: y / 10, z: z / 10, node: cube.length, strand: 0 });
+
+test("an explosion's shell grows out from the middle of the lights", () => {
+  const p = { color: RED, background: null, width: 0.05 };
+  const lit = (t: number) =>
+    cube
+      .filter((_, i) => (explosion3d(cube, t, p)[i].a ?? 1) > 0.5)
+      .map((n) => Math.hypot(n.x - 0.5, n.y - 0.5, n.z - 0.5));
+  for (const t of [0.2, 0.4]) {
+    const radii = lit(t);
+    expect(radii.length).toBeGreaterThan(0);
+    for (const r of radii) expect(Math.abs(r - t)).toBeLessThan(0.05);
+  }
+  // It fades as it goes
+  const brightest = (t: number) => Math.max(...explosion3d(cube, t, p).map((l) => l.a ?? 1));
+  expect(brightest(2)).toBeLessThan(brightest(0.4));
+});
+
+test("fireworks burst high in the lights, in one colour each, and fall", () => {
+  const palette = [{ color: RED }, { color: BLUE }];
+  const p = {
+    palette,
+    background: null,
+    spawnInterval: 2,
+    particleCount: 30,
+    speed: 0.4,
+    gravity: 0.3,
+    trailDuration: 0.4,
+    width: 0.06,
+  };
+  const litAt = (t: number, gravity = p.gravity) => {
+    const lights = fireworks3d(cube, 5, t, { ...p, gravity });
+    return cube.map((n, i) => ({ n, c: lights[i] })).filter(({ c }) => (c.a ?? 1) > 0.2);
+  };
+  const early = litAt(0.3);
+  const late = litAt(0.7);
+  expect(early.length).toBeGreaterThan(5);
+  expect(late.length).toBeGreaterThan(5);
+  // One burst at a time is one colour
+  expect(new Set(early.map(({ c }) => `${c.r},${c.g},${c.b}`)).size).toBe(1);
+  // Bursts are in the top half, and the sparks fall
+  const height = (lit: typeof early) => lit.reduce((a, { n }) => a + n.y, 0) / lit.length;
+  expect(height(early)).toBeGreaterThan(0.5);
+  expect(height(late)).toBeLessThan(height(litAt(0.7, 0)));
+  // Spread out every way
+  const spread = (lit: typeof early, axis: "x" | "z") =>
+    Math.max(...lit.map(({ n }) => n[axis])) - Math.min(...lit.map(({ n }) => n[axis]));
+  expect(spread(late, "x")).toBeGreaterThan(0.3);
+  expect(spread(late, "z")).toBeGreaterThan(0.3);
+  // Gone before the next, and the same every time
+  expect(litAt(1.6)).toEqual([]);
+  expect(fireworks3d(cube, 5, 0.7, p)).toEqual(fireworks3d(cube, 5, 0.7, p));
 });

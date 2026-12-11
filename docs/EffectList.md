@@ -338,6 +338,24 @@ song (1.6% in xLights), and 89% of sparkles last one frame (85%).
 
 ---
 
+## Afterwards — Explosion and Fireworks in 3D
+
+The table above lists both in 3D, but no milestone covered them.
+
+- Explosion in 3D is a shell that grows from the middle of the lights, a size of them a
+  second, and fades, like the ring in 2D. 3D Ripples is the old Shockwave, which is
+  measured in metres from a point you set. That point is the origin of the layout by
+  default, rather than the middle of the lights.
+- Fireworks in 3D burst on one of the higher lights, one shell at a time, each in a
+  colour from the palette. Their sparks fly out every way and fall, trailing.
+- Most of the space around a house's lights is empty, so a burst at a random point in it
+  shows on few lights. That's why bursts start on a light, and why the sparks are wider
+  by default than in 2D. On the local house, with 50 sparks, they light patches of the
+  matrix, pipe, shrub and trees in each burst. Baking 10 s of them over every light
+  takes about 25 s.
+
+---
+
 ## Not in this plan
 
 - **Pictures and text**, as on the local Matrix. They need images to be uploaded and fonts

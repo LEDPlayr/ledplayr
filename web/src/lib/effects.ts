@@ -8,6 +8,8 @@ import type { Color, Pattern, Scene } from "#lib/client/index.js";
 import type {
   Axis,
   DripParams,
+  Explosion3DParams,
+  Fireworks3DParams,
   LevelMeter1DParams,
   Meteors1DParams,
   Meteors3DParams,
@@ -31,6 +33,8 @@ import { secondsSinceLastBeat } from "#lib/audioEnvelope.js";
 import {
   acrossBox,
   drips,
+  explosion3d,
+  fireworks3d,
   levelMeter1d,
   meteors1d,
   meteors3d,
@@ -278,6 +282,12 @@ const speedSetting = (label: string): Setting => ({
 });
 const palette: Setting = { kind: "palette", key: "palette" };
 
+const FIREWORKS: Palette = [
+  { color: { r: 255, g: 60, b: 60 } },
+  { color: { r: 255, g: 220, b: 80 } },
+  { color: { r: 120, g: 180, b: 255 } },
+];
+
 const spectrumWashDefaults = () => ({
   palette: [
     { color: { r: 40, g: 60, b: 255 } },
@@ -305,6 +315,15 @@ const spawnInterval = (min: number, step: number): Setting => ({
   min,
   step,
 });
+const fireworksSettings: Setting[] = [
+  spawnInterval(0.1, 0.1),
+  { kind: "number", key: "particleCount", label: "Particles per Burst", min: 1, step: 1 },
+  { kind: "number", key: "gravity", label: "Gravity", min: 0, step: 0.05 },
+  { kind: "number", key: "trailDuration", label: "Trail Duration (s)", min: 0.05, step: 0.05 },
+  width("Trail Width"),
+  speedSetting("Travel Speed"),
+  palette,
+];
 const axis = (label: string): Setting => ({
   kind: "choice",
   key: "axis",
@@ -1295,6 +1314,11 @@ export const EFFECTS: EffectDefinition[] = [
               explosion(u, v, t, p),
         ),
       }),
+      "3d": variant<Explosion3DParams>({
+        defaults: () => ({ color: RED, background: null, width: 0.05 }),
+        settings: [color(), clearBackground, width("Shell Width")],
+        draw: (p, nodes, { t }) => explosion3d(nodes, t, p),
+      }),
     },
   },
   {
@@ -1304,11 +1328,7 @@ export const EFFECTS: EffectDefinition[] = [
     variants: {
       "2d": variant({
         defaults: () => ({
-          palette: [
-            { color: { r: 255, g: 60, b: 60 } },
-            { color: { r: 255, g: 220, b: 80 } },
-            { color: { r: 120, g: 180, b: 255 } },
-          ] as Palette,
+          palette: FIREWORKS,
           background: OFF,
           spawnInterval: 1.2,
           particleCount: 40,
@@ -1318,33 +1338,26 @@ export const EFFECTS: EffectDefinition[] = [
           width: 0.1,
           seed: 1,
         }),
-        settings: [
-          background,
-          spawnInterval(0.1, 0.1),
-          {
-            kind: "number",
-            key: "particleCount",
-            label: "Particles per Burst",
-            min: 1,
-            step: 1,
-          },
-          { kind: "number", key: "gravity", label: "Gravity", min: 0, step: 0.05 },
-          {
-            kind: "number",
-            key: "trailDuration",
-            label: "Trail Duration (s)",
-            min: 0.05,
-            step: 0.05,
-          },
-          width("Trail Width"),
-          speedSetting("Travel Speed"),
-          palette,
-        ],
+        settings: [background, ...fireworksSettings],
         draw: across(
           (p, { t }) =>
             (u, v) =>
               fireworks(u, v, t, p),
         ),
+      }),
+      "3d": variant<Fireworks3DParams>({
+        defaults: () => ({
+          palette: FIREWORKS,
+          background: null,
+          spawnInterval: 1.2,
+          particleCount: 50,
+          speed: 0.4,
+          gravity: 0.3,
+          trailDuration: 0.5,
+          width: 0.07,
+        }),
+        settings: [clearBackground, ...fireworksSettings],
+        draw: (p, nodes, { seed, t }) => fireworks3d(nodes, seed, t, p),
       }),
     },
   },

@@ -226,7 +226,6 @@ export interface Meteors3DParams {
 export function meteors3d(nodes: DisplayNode[], t: number, p: Meteors3DParams): number[] {
   const brightness = Array<number>(nodes.length).fill(0);
   if (p.spawnInterval <= 0 || p.speed <= 0) return brightness;
-  const { centre, size } = bounds(nodes);
   const length = Math.hypot(p.direction.x, p.direction.y, p.direction.z) || 1;
   const d = { x: p.direction.x / length, y: p.direction.y / length, z: p.direction.z / length };
   // Two directions square to it, to spread the meteors out sideways
@@ -240,12 +239,7 @@ export function meteors3d(nodes: DisplayNode[], t: number, p: Meteors3DParams): 
   const s1 = Math.hypot(side1.x, side1.y, side1.z);
   const e1 = { x: side1.x / s1, y: side1.y / s1, z: side1.z / s1 };
   const e2 = cross(d, e1);
-  // In sizes of the lights, from their middle
-  const points = nodes.map((n) => ({
-    x: (n.x - centre.x) / size,
-    y: (n.y - centre.y) / size,
-    z: (n.z - centre.z) / size,
-  }));
+  const points = fromMiddle(nodes);
 
   const life = (1.8 + 2 * p.width) / p.speed + p.trailDuration;
   const first = Math.max(0, Math.floor((t - life) / p.spawnInterval));
@@ -299,5 +293,126 @@ export function levelMeter1d(
     : nodes.map((_, i) => (nodes.length > 1 ? i / (nodes.length - 1) : 0));
   return positions.map((at) =>
     level > 0 && at <= level ? paletteLookup(p.palette, at) : over(p.background),
+  );
+}
+
+/** Each light's place from the middle of the lights, in sizes of the lights */
+function fromMiddle(nodes: DisplayNode[]) {
+  const { centre, size } = bounds(nodes);
+  return nodes.map((n) => ({
+    x: (n.x - centre.x) / size,
+    y: (n.y - centre.y) / size,
+    z: (n.z - centre.z) / size,
+  }));
+}
+
+export interface Explosion3DParams {
+  color: Color;
+  background: Color | null;
+  /** Of the widest side, from 0 to 1 */
+  width: number;
+}
+
+/** A shell that grows out from the middle of the lights, a size of them a second, and
+ * fades */
+export function explosion3d(nodes: DisplayNode[], t: number, p: Explosion3DParams): Light[] {
+  const points = fromMiddle(nodes);
+  const fadeOut = Math.max(0, 1 - t * 0.3);
+  return points.map((q) => {
+    const off = Math.abs(Math.hypot(q.x, q.y, q.z) - t);
+    const k = Math.max(0, 1 - off / Math.max(p.width, 1e-3)) * fadeOut;
+    return fade(over(p.background), p.color, k);
+  });
+}
+
+export interface Fireworks3DParams {
+  palette: Palette;
+  background: Color | null;
+  spawnInterval: number;
+  /** Sparks in each burst */
+  particleCount: number;
+  /** Sizes of the lights per second */
+  speed: number;
+  /** Sizes of the lights per second, each second */
+  gravity: number;
+  /** Seconds each spark's trail lasts */
+  trailDuration: number;
+  /** Of the widest side, from 0 to 1 */
+  width: number;
+}
+
+// Seconds the sparks fly for, fading toward the end
+const SPARK_FLIGHT = 1;
+const TRAIL_SAMPLES = 8;
+
+/** Shells burst on the higher lights, one after another, each in a colour from the
+ * palette. Their sparks fly out every way, and fall. */
+export function fireworks3d(
+  nodes: DisplayNode[],
+  seed: number,
+  t: number,
+  p: Fireworks3DParams,
+): Light[] {
+  const points = fromMiddle(nodes);
+  const brightness = Array<number>(nodes.length).fill(0);
+  const colorOf = Array<Color>(nodes.length).fill(CLEAR);
+  if (p.spawnInterval <= 0 || p.particleCount < 1) return points.map(() => over(p.background));
+  const trailLength = Math.max(p.trailDuration, 1e-3);
+  const width = Math.max(p.width, 1e-3);
+  const life = SPARK_FLIGHT + trailLength;
+  const first = Math.max(0, Math.floor((t - life) / p.spawnInterval));
+  const colors = colorsOf(p.palette);
+  const high = points.filter((q) => q.y >= 0);
+
+  for (let k = first; k <= Math.floor(t / p.spawnInterval); k++) {
+    const age = t - k * p.spawnInterval;
+    if (age < 0 || age > life) continue;
+    // On one of the higher lights, so the sparks spread over lights rather than the
+    // space between them
+    const centre = high[Math.floor(chance(seed, 0, k, 1) * high.length)];
+    const color = colors[Math.floor(chance(seed, 0, k, 4) * colors.length)] ?? CLEAR;
+    const at = (d: { x: number; y: number; z: number }, s: number) => ({
+      x: centre.x + d.x * s,
+      y: centre.y + d.y * s - 0.5 * p.gravity * s * s,
+      z: centre.z + d.z * s,
+    });
+    // Nothing further than the fastest spark could reach
+    const reach = p.speed * SPARK_FLIGHT + 0.5 * p.gravity * SPARK_FLIGHT ** 2 + width;
+
+    const sparks = Array.from({ length: Math.round(p.particleCount) }, (_, j) => {
+      const up = 2 * chance(seed, j + 1, k, 1) - 1;
+      const round = 2 * Math.PI * chance(seed, j + 1, k, 2);
+      const across = Math.sqrt(1 - up * up);
+      const speed = p.speed * (0.6 + 0.4 * chance(seed, j + 1, k, 3));
+      return {
+        x: across * Math.cos(round) * speed,
+        y: up * speed,
+        z: across * Math.sin(round) * speed,
+      };
+    });
+
+    points.forEach((q, i) => {
+      if (Math.hypot(q.x - centre.x, q.y - centre.y, q.z - centre.z) > reach) return;
+      for (const d of sparks) {
+        for (let n = 0; n <= TRAIL_SAMPLES; n++) {
+          const s = age - (trailLength * n) / TRAIL_SAMPLES;
+          if (s < 0) break;
+          if (s > SPARK_FLIGHT) continue;
+          const pos = at(d, s);
+          const off = Math.hypot(q.x - pos.x, q.y - pos.y, q.z - pos.z);
+          const b =
+            Math.max(0, 1 - off / width) *
+            (1 - (age - s) / trailLength) *
+            (1 - (s / SPARK_FLIGHT) ** 2);
+          if (b > brightness[i]) {
+            brightness[i] = b;
+            colorOf[i] = color;
+          }
+        }
+      }
+    });
+  }
+  return brightness.map((b, i) =>
+    b > 0 ? fade(over(p.background), colorOf[i], b) : over(p.background),
   );
 }
