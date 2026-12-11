@@ -1,122 +1,24 @@
-import type { Sequence } from "#lib/client/index.js";
-import type {
-  BarsParams,
-  BeatStrobeParams,
-  ExplosionParams,
-  FireParams,
-  FireworksParams,
-  LightningParams,
-  MeteorsParams,
-  PlasmaParams,
-  PuddlesParams,
-  RainParams,
-  RipplesParams,
-  SpectrumWashParams,
-  SpiralParams,
-  TwinkleParams,
-  VuBarsParams,
-} from "#lib/effects2d.js";
-import type {
-  Orbit3DParams,
-  Rain3DParams,
-  Shockwave3DParams,
-  VolumetricNoiseParams,
-} from "#lib/effects3d.js";
+import type { Color, Pattern } from "#lib/client/index.js";
+import type { Dimension } from "#lib/effects.js";
 
+import { DIMENSION_LABELS, dimensionsOf, findEffect } from "#lib/effects.js";
 import { newId } from "#lib/utils.js";
 
 export type BlendMode = "normal" | "screen" | "darken" | "lighten" | "multiply" | "add";
 
-/** A 2D-effect clip's configuration - a discriminated union keyed on `effect`. */
-export type Effect2DClipEffect =
-  | { kind: "effect2d"; effect: "rain"; projection_scene: string | null; params: RainParams }
-  | {
-      kind: "effect2d";
-      effect: "puddles";
-      projection_scene: string | null;
-      params: PuddlesParams;
-    }
-  | { kind: "effect2d"; effect: "fire"; projection_scene: string | null; params: FireParams }
-  | {
-      kind: "effect2d";
-      effect: "explosion";
-      projection_scene: string | null;
-      params: ExplosionParams;
-    }
-  | {
-      kind: "effect2d";
-      effect: "plasma";
-      projection_scene: string | null;
-      params: PlasmaParams;
-    }
-  | {
-      kind: "effect2d";
-      effect: "ripples";
-      projection_scene: string | null;
-      params: RipplesParams;
-    }
-  | {
-      kind: "effect2d";
-      effect: "twinkle";
-      projection_scene: string | null;
-      params: TwinkleParams;
-    }
-  | {
-      kind: "effect2d";
-      effect: "spiral";
-      projection_scene: string | null;
-      params: SpiralParams;
-    }
-  | { kind: "effect2d"; effect: "bars"; projection_scene: string | null; params: BarsParams }
-  | {
-      kind: "effect2d";
-      effect: "meteors";
-      projection_scene: string | null;
-      params: MeteorsParams;
-    }
-  | {
-      kind: "effect2d";
-      effect: "vu_bars";
-      projection_scene: string | null;
-      params: VuBarsParams;
-    }
-  | {
-      kind: "effect2d";
-      effect: "beat_strobe";
-      projection_scene: string | null;
-      params: BeatStrobeParams;
-    }
-  | {
-      kind: "effect2d";
-      effect: "spectrum_wash";
-      projection_scene: string | null;
-      params: SpectrumWashParams;
-    }
-  | {
-      kind: "effect2d";
-      effect: "fireworks";
-      projection_scene: string | null;
-      params: FireworksParams;
-    }
-  | {
-      kind: "effect2d";
-      effect: "lightning";
-      projection_scene: string | null;
-      params: LightningParams;
-    };
+/** The version of the project format that's saved */
+export const PROJECT_VERSION = 2;
 
-/**
- * A 3D-effect clip's configuration - like {@link Effect2DClipEffect} but
- * sampling a node's real `(x,y,z)` world position directly (see
- * `#lib/effects3d.ts`) instead of a camera-projected `u,v`, so there's no
- * `projection_scene` to choose - these effects look the same from every
- * camera angle by construction.
- */
-export type Effect3DClipEffect =
-  | { kind: "effect3d"; effect: "rain3d"; params: Rain3DParams }
-  | { kind: "effect3d"; effect: "shockwave3d"; params: Shockwave3DParams }
-  | { kind: "effect3d"; effect: "orbit3d"; params: Orbit3DParams }
-  | { kind: "effect3d"; effect: "volumetric_noise"; params: VolumetricNoiseParams };
+/** An effect from `#lib/effects.ts`, run in one of its dimensions */
+export interface EffectClipEffect {
+  kind: "effect";
+  /** The effect's `id` */
+  effect: string;
+  dimension: Dimension;
+  params: Record<string, unknown>;
+  /** The camera a 2D effect is seen through, or `null` for top-down */
+  projection_scene: string | null;
+}
 
 /** Frames of another sequence, such as one imported from xLights. Each light shows
  * what it did in that sequence. */
@@ -127,58 +29,76 @@ export interface ImportedClipEffect {
   offset_ms: number;
 }
 
-/** Either the existing 1D `Sequence` effect vocabulary, a 2D effect, a 3D effect, or
- * frames from another sequence. */
-export type ClipEffect =
-  Sequence | Effect2DClipEffect | Effect3DClipEffect | ImportedClipEffect;
-
-/** What each effect is called in the UI */
-export const EFFECT_2D_NAMES: Record<Effect2DClipEffect["effect"], string> = {
-  rain: "Rain",
-  puddles: "Puddles",
-  fire: "Fire",
-  explosion: "Explosion",
-  plasma: "Plasma",
-  ripples: "Ripples",
-  twinkle: "Twinkle",
-  spiral: "Spiral",
-  bars: "Bars / Curtain Wipe",
-  meteors: "Meteors",
-  vu_bars: "VU / Spectrum Bars",
-  beat_strobe: "Beat Strobe",
-  spectrum_wash: "Spectrum Wash",
-  fireworks: "Fireworks",
-  lightning: "Lightning",
-};
-
-export const EFFECT_3D_NAMES: Record<Effect3DClipEffect["effect"], string> = {
-  rain3d: "Rain / Snow (3D)",
-  shockwave3d: "Shockwave (3D)",
-  orbit3d: "Orbit",
-  volumetric_noise: "Volumetric Noise",
-};
+export type ClipEffect = EffectClipEffect | ImportedClipEffect;
 
 export function effectName(effect: ClipEffect): string {
   if (isImported(effect)) return effect.sequence;
-  if (isEffect2D(effect)) return EFFECT_2D_NAMES[effect.effect];
-  if (isEffect3D(effect)) return EFFECT_3D_NAMES[effect.effect];
-  if ("solid" in effect) return "Solid";
-  if ("chase" in effect) return "Chase";
-  if ("pattern" in effect) return `Pattern: ${effect.pattern}`;
-  if ("moving_pattern" in effect) return `Moving: ${effect.moving_pattern}`;
-  return "custom_pattern" in effect ? "Custom Pattern" : "Custom Moving Pattern";
-}
-
-export function isEffect2D(effect: ClipEffect): effect is Effect2DClipEffect {
-  return "kind" in effect && effect.kind === "effect2d";
-}
-
-export function isEffect3D(effect: ClipEffect): effect is Effect3DClipEffect {
-  return "kind" in effect && effect.kind === "effect3d";
+  const definition = findEffect(effect.effect);
+  if (!definition) return effect.effect;
+  if (definition.id === "pattern") {
+    const { pattern, moving, custom } = effect.params as {
+      pattern?: Pattern;
+      moving?: boolean;
+      custom?: Color[];
+    };
+    return `${moving ? "Moving pattern" : "Pattern"}: ${custom ? "custom" : pattern}`;
+  }
+  return dimensionsOf(definition).length > 1
+    ? `${definition.name} (${DIMENSION_LABELS[effect.dimension]})`
+    : definition.name;
 }
 
 export function isImported(effect: ClipEffect): effect is ImportedClipEffect {
-  return "kind" in effect && effect.kind === "imported";
+  return effect.kind === "imported";
+}
+
+/** The new names of effects in projects saved before there was one list of them */
+const RENAMED: Record<string, string> = {
+  vu_bars: "level_meter",
+  rain3d: "rain",
+  shockwave3d: "shockwave",
+  orbit3d: "orbit",
+};
+
+/**
+ * A clip's effect in the current format. Before version 2, 1D effects were saved as the
+ * server's test patterns, and 2D and 3D effects separately.
+ */
+export function convertEffect(raw: unknown): ClipEffect {
+  const old = raw as Record<string, unknown>;
+  const effect = (
+    id: string,
+    dimension: Dimension,
+    params: Record<string, unknown>,
+    projection_scene: string | null = null,
+  ): EffectClipEffect => ({ kind: "effect", effect: id, dimension, params, projection_scene });
+
+  switch (old.kind) {
+    case "effect":
+    case "imported":
+      return old as unknown as ClipEffect;
+    case "effect2d":
+    case "effect3d": {
+      const name = old.effect as string;
+      return effect(
+        RENAMED[name] ?? name,
+        old.kind === "effect2d" ? "2d" : "3d",
+        old.params as Record<string, unknown>,
+        old.kind === "effect2d" ? ((old.projection_scene as string | null) ?? null) : null,
+      );
+    }
+  }
+  if ("solid" in old) return effect("solid", "any", { color: old.solid });
+  if ("chase" in old) return effect("chase", "1d", { ...(old.chase as object) });
+  if ("pattern" in old) return effect("pattern", "1d", { pattern: old.pattern, moving: false });
+  if ("moving_pattern" in old)
+    return effect("pattern", "1d", { pattern: old.moving_pattern, moving: true });
+  const custom = old.custom_pattern ?? old.custom_moving_pattern;
+  return effect("pattern", "1d", {
+    pattern: "spectral",
+    moving: "custom_moving_pattern" in old,
+    custom,
+  });
 }
 
 export interface Clip {
@@ -280,9 +200,8 @@ export function totalFrames(project: SequenceProject): number {
  * Normalizes a freshly-loaded project document into the current shape - in
  * particular, best-effort-converts a legacy single `audio_track: string`
  * field (no `audio_clips`) into one clip spanning the whole file from frame
- * 0. This is load-time tolerance for old files, not a migration: nothing
- * writes the old shape back out, and nothing here needs to keep working
- * once every saved project has been re-saved through the new shape.
+ * 0, and converts clips' effects with `convertEffect`. Nothing writes the old shapes
+ * back out.
  */
 export function normalizeProject(raw: unknown): SequenceProject {
   const value = raw as Record<string, unknown>;
@@ -305,6 +224,11 @@ export function normalizeProject(raw: unknown): SequenceProject {
         ]
       : [];
   }
+
+  for (const layer of project.layers ?? []) {
+    for (const clip of layer.clips) clip.effect = convertEffect(clip.effect);
+  }
+  project.version = PROJECT_VERSION;
 
   return project;
 }

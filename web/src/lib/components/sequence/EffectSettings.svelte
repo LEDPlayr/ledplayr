@@ -1,0 +1,93 @@
+<script lang="ts">
+  import type { Color, Pattern } from "#lib/client/index.js";
+  import type { Setting } from "#lib/effects.js";
+  import type { Palette } from "#lib/effects2d.js";
+
+  import PaletteEditor from "#lib/components/sequence/PaletteEditor.svelte";
+  import PatternPicker from "#lib/components/test/PatternPicker.svelte";
+  import { getSetting, setSetting } from "#lib/effects.js";
+  import { hexToRGB8, rgb8ToHex } from "#lib/utils.js";
+
+  /** The settings of one effect, changed in place */
+  interface Props {
+    settings: Setting[];
+    params: Record<string, unknown>;
+  }
+  let { settings, params = $bindable() }: Props = $props();
+
+  const get = (key: string) => getSetting(params, key);
+  const set = (key: string, value: unknown) => setSetting(params, key, value);
+
+  // Settings of one point, like `origin.x`, `origin.y` and `origin.z`, go on one row
+  const rows = $derived(
+    settings.reduce<Setting[][]>((rows, setting) => {
+      const prefix = (s: Setting) => (s.key.includes(".") ? s.key.split(".")[0] : undefined);
+      const last = rows.at(-1);
+      if (last && prefix(setting) && prefix(last[0]) === prefix(setting)) last.push(setting);
+      else rows.push([setting]);
+      return rows;
+    }, []),
+  );
+</script>
+
+{#each rows as row (row[0].key)}
+  <div
+    class={row.length === 1
+      ? "contents"
+      : row.length === 2
+        ? "grid grid-cols-2 gap-2"
+        : "grid grid-cols-3 gap-2"}>
+    {#each row as setting (setting.key)}
+      {#if setting.kind === "color"}
+        <label class="input input-sm cursor-pointer">
+          <span class="label">{setting.label}</span>
+          <input
+            type="color"
+            value={rgb8ToHex(get(setting.key) as Color)}
+            oninput={(e) => set(setting.key, hexToRGB8(e.currentTarget.value))} />
+        </label>
+      {:else if setting.kind === "number"}
+        <label class="input input-sm">
+          <span class="label">{setting.label}</span>
+          <input
+            type="number"
+            min={setting.min}
+            max={setting.max}
+            step={setting.step}
+            value={get(setting.key) as number}
+            oninput={(e) => {
+              const value = e.currentTarget.valueAsNumber;
+              if (!Number.isNaN(value)) set(setting.key, value);
+            }} />
+        </label>
+      {:else if setting.kind === "choice"}
+        {@const options = setting.options}
+        <label class="select select-sm">
+          <span class="label">{setting.label}</span>
+          <select
+            value={String(options.findIndex((o) => o.value === get(setting.key)))}
+            onchange={(e) => set(setting.key, options[Number(e.currentTarget.value)].value)}>
+            {#each options as option, i (option.value)}
+              <option value={String(i)}>{option.label}</option>
+            {/each}
+          </select>
+        </label>
+      {:else if setting.kind === "toggle"}
+        <label class="label cursor-pointer gap-2 text-sm">
+          <input
+            type="checkbox"
+            class="toggle toggle-sm"
+            checked={get(setting.key) === true}
+            onchange={(e) => set(setting.key, e.currentTarget.checked)} />
+          {setting.label}
+        </label>
+      {:else if setting.kind === "palette"}
+        <PaletteEditor
+          bind:palette={() => get(setting.key) as Palette, (v) => set(setting.key, v)} />
+      {:else if setting.kind === "pattern"}
+        <PatternPicker
+          bind:pattern={() => get(setting.key) as Pattern, (v) => set(setting.key, v)} />
+      {/if}
+    {/each}
+  </div>
+{/each}

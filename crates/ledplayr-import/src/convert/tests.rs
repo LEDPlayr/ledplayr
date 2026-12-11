@@ -165,7 +165,12 @@ fn converts_projects() {
         { "target": { "type": "model", "name": "First" }, "clips": [{ "effect": shockwave }] },
         { "target": { "type": "submodel", "model": "Second_One", "submodel": "End" },
           "clips": [{ "effect": rain }] },
-        { "target": { "type": "group", "name": "All", "projection_mode": "group" }, "clips": [] },
+        { "target": { "type": "group", "name": "All", "projection_mode": "group" }, "clips": [
+            { "effect": { "kind": "effect", "effect": "orbit", "dimension": "3d",
+                          "params": { "center": { "x": 4, "y": 2, "z": 0 } } } },
+            { "effect": { "kind": "effect", "effect": "rain", "dimension": "2d",
+                          "params": { "speed": 4 } } },
+        ] },
         { "target": { "type": "model", "name": "Gone" }, "clips": [] },
     ]});
     converted.convert_project("Test", &mut project, 0.5);
@@ -188,4 +193,8 @@ fn converts_projects() {
     let params = &layers[1]["clips"][0]["effect"]["params"];
     assert_eq!(params["scale"], 4.0);
     assert_eq!(params["speed"], 4);
+    let clips = &layers[2]["clips"];
+    assert_eq!(clips[0]["effect"]["params"]["center"]["x"], 2.0);
+    // Only 3D effects are measured in metres
+    assert_eq!(clips[1]["effect"]["params"]["speed"], 4);
 }

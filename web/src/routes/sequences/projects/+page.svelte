@@ -11,6 +11,7 @@
 
   import { delProject, listProjects, saveProject } from "#lib/client/index.js";
   import Delete from "#lib/components/Delete.svelte";
+  import { PROJECT_VERSION } from "#lib/sequenceProject.js";
   import { notify } from "#lib/utils.js";
   import { resolve } from "$app/paths";
 
@@ -50,7 +51,7 @@
     const { error } = await saveProject({
       path: { name },
       body: {
-        version: 1,
+        version: PROJECT_VERSION,
         name,
         step_time_ms: 25,
         duration_frames: 0,

@@ -1,0 +1,862 @@
+/**
+ * Every effect, described once: its name, group, the dimensions it runs in, and for each
+ * of those its settings and how it's drawn. The picker, the clip form and the compositor
+ * all work from this list. See docs/EffectList.md.
+ */
+import type { AudioEnvelope } from "#lib/audioEnvelope.js";
+import type { Color, Pattern, Scene } from "#lib/client/index.js";
+import type { BandEnergy, Palette } from "#lib/effects2d.js";
+import type { DisplayNode } from "#lib/layout.js";
+
+import { secondsSinceLastBeat } from "#lib/audioEnvelope.js";
+import {
+  bars,
+  beatStrobe,
+  DEFAULT_FIRE_PALETTE,
+  explosion,
+  fire,
+  fireworks,
+  lightning,
+  meteors,
+  plasma,
+  puddles,
+  rain,
+  ripples,
+  spectrumWash,
+  spiral,
+  twinkle,
+  vuBars,
+} from "#lib/effects2d.js";
+import { orbit3d, rain3d, shockwave3d, volumetricNoise } from "#lib/effects3d.js";
+import { projectNodes } from "#lib/projection.js";
+import { rotate } from "#lib/utils.js";
+
+/**
+ * Where an effect runs: on each light by itself, along the wire, across what a camera
+ * sees, or through the space the lights are in.
+ */
+export type Dimension = "any" | "1d" | "2d" | "3d";
+
+export const DIMENSIONS: Dimension[] = ["any", "1d", "2d", "3d"];
+
+/** Shown where a dimension is chosen */
+export const DIMENSION_NAMES: Record<Dimension, string> = {
+  any: "Each light",
+  "1d": "Along the wire",
+  "2d": "Across the view",
+  "3d": "Through the space",
+};
+
+/** Shown in the list of effects */
+export const DIMENSION_LABELS: Record<Dimension, string> = {
+  any: "any",
+  "1d": "1D",
+  "2d": "2D",
+  "3d": "3D",
+};
+
+const GROUPS = ["Basic", "Movement", "Nature", "Music", "Celebration"] as const;
+export type EffectGroup = (typeof GROUPS)[number];
+
+/** One thing the user can change. `key` is a path into the params, like `origin.x`. */
+export type Setting =
+  | { kind: "color"; key: string; label: string }
+  | { kind: "number"; key: string; label: string; min?: number; max?: number; step?: number }
+  | {
+      kind: "choice";
+      key: string;
+      label: string;
+      options: { value: string | number; label: string }[];
+    }
+  | { kind: "toggle"; key: string; label: string }
+  | { kind: "palette"; key: string }
+  | { kind: "pattern"; key: string };
+
+/** What an effect is drawn from, besides its settings */
+interface DrawContext {
+  /** Seconds since the clip started, at the clip's speed */
+  t: number;
+  /** Frames since the clip started, at the clip's speed */
+  step: number;
+  frame: number;
+  stepTimeMs: number;
+  /** The camera a 2D effect is seen through, or `null` for top-down */
+  scene: Scene | null;
+  audio: AudioEnvelope;
+  /** Gradients from the server, keyed by `${pattern}@${count}` */
+  patterns: Record<string, Color[]>;
+}
+
+/** How an effect runs in one dimension */
+interface Variant<P = Params> {
+  defaults: () => P;
+  settings: Setting[];
+  /** A colour for each of `nodes` */
+  draw: (params: P, nodes: DisplayNode[], context: DrawContext) => Color[];
+}
+
+// Effects' settings are checked by their own types where they're defined, and stored
+// loosely in clips
+type Params = Record<string, unknown>;
+
+export interface EffectDefinition {
+  id: string;
+  name: string;
+  group: EffectGroup;
+  /** In the order they're offered */
+  variants: Partial<Record<Dimension, Variant>>;
+}
+
+export function dimensionsOf(effect: EffectDefinition): Dimension[] {
+  return DIMENSIONS.filter((d) => effect.variants[d]);
+}
+
+const OFF: Color = { r: 0, g: 0, b: 0 };
+const RED: Color = { r: 255, g: 0, b: 0 };
+
+/** Draws each light from where a camera sees it */
+function across<P>(
+  prepare: (params: P, context: DrawContext) => (u: number, v: number) => Color,
+): Variant<P>["draw"] {
+  return (params, nodes, context) => {
+    const at = prepare(params, context);
+    return projectNodes(context.scene, nodes).map(({ u, v }) => at(u, v));
+  };
+}
+
+/** Draws each light from where it really is */
+function through<P>(
+  at: (x: number, y: number, z: number, t: number, params: P) => Color,
+): Variant<P>["draw"] {
+  return (params, nodes, { t }) => nodes.map((n) => at(n.x, n.y, n.z, t, params));
+}
+
+function energyAt({ audio, frame }: DrawContext): BandEnergy {
+  const f = Math.max(0, Math.min(audio.frameCount - 1, frame));
+  return { bass: audio.bass[f] ?? 0, mid: audio.mid[f] ?? 0, treble: audio.treble[f] ?? 0 };
+}
+
+const color = (key = "color", label = "Color"): Setting => ({ kind: "color", key, label });
+const background = color("background", "Background");
+const speed: Setting = { kind: "number", key: "speed", label: "Speed", min: 0, step: 0.1 };
+const palette: Setting = { kind: "palette", key: "palette" };
+const width = (label: string): Setting => ({
+  kind: "number",
+  key: "width",
+  label,
+  min: 0.01,
+  max: 1,
+  step: 0.01,
+});
+const spawnInterval = (min: number, step: number): Setting => ({
+  kind: "number",
+  key: "spawnInterval",
+  label: "Spawn Interval (s)",
+  min,
+  step,
+});
+const axis = (label: string): Setting => ({
+  kind: "choice",
+  key: "axis",
+  label,
+  options: [
+    { value: "x", label: "X" },
+    { value: "y", label: "Y" },
+    { value: "z", label: "Z" },
+  ],
+});
+const point = (key: string, label: string): Setting[] =>
+  (["x", "y", "z"] as const).map((c) => ({
+    kind: "number",
+    key: `${key}.${c}`,
+    label: `${label} ${c.toUpperCase()} (m)`,
+    step: 0.1,
+  }));
+
+function variant<P>(v: Variant<P>): Variant {
+  return v as unknown as Variant;
+}
+
+export interface PatternParams {
+  pattern: Pattern;
+  /** Moves along the wire, rather than staying still */
+  moving: boolean;
+  /** Colours to use instead of `pattern`, from projects that had them */
+  custom?: Color[];
+}
+
+export const EFFECTS: EffectDefinition[] = [
+  {
+    id: "solid",
+    name: "Solid",
+    group: "Basic",
+    variants: {
+      any: variant<{ color: Color }>({
+        defaults: () => ({ color: RED }),
+        settings: [color()],
+        draw: (p, nodes) => nodes.map(() => p.color),
+      }),
+    },
+  },
+  {
+    id: "twinkle",
+    name: "Twinkle",
+    group: "Basic",
+    variants: {
+      "2d": variant({
+        defaults: () => ({ color: RED, background: OFF, density: 0.3, rate: 4 }),
+        settings: [
+          color(),
+          background,
+          { kind: "number", key: "density", label: "Density", min: 0, max: 1, step: 0.05 },
+          { kind: "number", key: "rate", label: "Flicker Rate (Hz)", min: 0.1, step: 0.1 },
+        ],
+        draw: across(
+          (p, { t }) =>
+            (u, v) =>
+              twinkle(u, v, t, p),
+        ),
+      }),
+    },
+  },
+  {
+    id: "chase",
+    name: "Chase",
+    group: "Movement",
+    variants: {
+      "1d": variant<{ color: Color; width: number }>({
+        defaults: () => ({ color: RED, width: 1 }),
+        settings: [color(), { kind: "number", key: "width", label: "Width", min: 1 }],
+        draw: (p, nodes, { step }) => {
+          const data: Color[] = Array(nodes.length).fill(OFF);
+          const lit = Math.min(p.width, nodes.length);
+          for (let i = 0; i < lit; i++) data[i] = p.color;
+          return rotate(data, step);
+        },
+      }),
+    },
+  },
+  {
+    id: "pattern",
+    name: "Pattern",
+    group: "Movement",
+    variants: {
+      "1d": variant<PatternParams>({
+        defaults: () => ({ pattern: "spectral", moving: false }),
+        settings: [
+          { kind: "pattern", key: "pattern" },
+          { kind: "toggle", key: "moving", label: "Move along the wire" },
+        ],
+        draw: (p, nodes, { step, patterns }) => {
+          const colors = p.custom ?? patterns[`${p.pattern}@${nodes.length}`];
+          if (!colors || colors.length !== nodes.length) return nodes.map(() => OFF);
+          return p.moving ? rotate(colors, step) : colors;
+        },
+      }),
+    },
+  },
+  {
+    id: "bars",
+    name: "Bars",
+    group: "Movement",
+    variants: {
+      "2d": variant({
+        defaults: () => ({
+          color: RED,
+          background: OFF,
+          axis: "u" as const,
+          count: 4,
+          softness: 0.05,
+          speed: 1,
+          direction: 1 as const,
+        }),
+        settings: [
+          color(),
+          background,
+          {
+            kind: "choice",
+            key: "axis",
+            label: "Axis",
+            options: [
+              { value: "u", label: "Horizontal" },
+              { value: "v", label: "Vertical" },
+            ],
+          },
+          { kind: "number", key: "count", label: "Bar Count", min: 1, step: 1 },
+          {
+            kind: "number",
+            key: "softness",
+            label: "Edge Softness",
+            min: 0,
+            max: 0.5,
+            step: 0.01,
+          },
+          {
+            kind: "choice",
+            key: "direction",
+            label: "Direction",
+            options: [
+              { value: 1, label: "Forward" },
+              { value: -1, label: "Reverse" },
+            ],
+          },
+          speed,
+        ],
+        draw: across(
+          (p, { t }) =>
+            (u, v) =>
+              bars(u, v, t, p),
+        ),
+      }),
+    },
+  },
+  {
+    id: "meteors",
+    name: "Meteors",
+    group: "Movement",
+    variants: {
+      "2d": variant({
+        defaults: () => ({
+          color: RED,
+          background: OFF,
+          spawnInterval: 0.6,
+          direction: { u: 0, v: 1 },
+          speed: 1,
+          trailDuration: 0.4,
+          width: 0.1,
+          seed: 1,
+        }),
+        settings: [
+          color(),
+          background,
+          spawnInterval(0.05, 0.05),
+          { kind: "number", key: "direction.u", label: "Direction U", step: 0.1 },
+          { kind: "number", key: "direction.v", label: "Direction V", step: 0.1 },
+          {
+            kind: "number",
+            key: "trailDuration",
+            label: "Trail Duration (s)",
+            min: 0.05,
+            step: 0.05,
+          },
+          width("Trail Width"),
+          speed,
+        ],
+        draw: across(
+          (p, { t }) =>
+            (u, v) =>
+              meteors(u, v, t, p),
+        ),
+      }),
+    },
+  },
+  {
+    id: "spiral",
+    name: "Spiral",
+    group: "Movement",
+    variants: {
+      "2d": variant({
+        defaults: () => ({
+          palette: [
+            { color: { r: 0, g: 0, b: 0 } },
+            { color: { r: 255, g: 120, b: 0 } },
+            { color: { r: 255, g: 255, b: 200 } },
+          ] as Palette,
+          armCount: 6,
+          speed: 1,
+          radialFalloff: 0.3,
+        }),
+        settings: [
+          { kind: "number", key: "armCount", label: "Arm Count", min: 1, step: 1 },
+          {
+            kind: "number",
+            key: "radialFalloff",
+            label: "Radial Falloff",
+            min: 0,
+            max: 1,
+            step: 0.05,
+          },
+          speed,
+          palette,
+        ],
+        draw: across(
+          (p, { t }) =>
+            (u, v) =>
+              spiral(u, v, t, p),
+        ),
+      }),
+    },
+  },
+  {
+    id: "orbit",
+    name: "Orbit",
+    group: "Movement",
+    variants: {
+      "3d": variant({
+        defaults: () => ({
+          palette: [
+            { color: { r: 0, g: 0, b: 0 } },
+            { color: { r: 0, g: 180, b: 255 } },
+            { color: { r: 220, g: 255, b: 255 } },
+          ] as Palette,
+          axis: "z" as const,
+          center: { x: 0, y: 0, z: 0 },
+          armCount: 4,
+          speed: 1,
+        }),
+        settings: [
+          axis("Rotation Axis"),
+          ...point("center", "Center"),
+          { kind: "number", key: "armCount", label: "Arm Count", min: 1, step: 1 },
+          speed,
+          palette,
+        ],
+        draw: through(orbit3d),
+      }),
+    },
+  },
+  {
+    id: "rain",
+    name: "Rain",
+    group: "Nature",
+    variants: {
+      "2d": variant({
+        defaults: () => ({ color: RED, background: OFF, density: 0.3, speed: 1 }),
+        settings: [
+          color(),
+          background,
+          { kind: "number", key: "density", label: "Density", min: 0, max: 1, step: 0.05 },
+          speed,
+        ],
+        draw: across(
+          (p, { t }) =>
+            (u, v) =>
+              rain(u, v, t, p),
+        ),
+      }),
+      "3d": variant({
+        defaults: () => ({
+          color: RED,
+          background: OFF,
+          axis: "z" as const,
+          density: 0.3,
+          speed: 1,
+          scale: 3,
+        }),
+        settings: [
+          color(),
+          background,
+          axis("Falls Along Axis"),
+          { kind: "number", key: "density", label: "Density", min: 0, max: 1, step: 0.05 },
+          { kind: "number", key: "scale", label: "Scale", min: 0.01, step: 0.1 },
+          speed,
+        ],
+        draw: through(rain3d),
+      }),
+    },
+  },
+  {
+    id: "puddles",
+    name: "Puddles",
+    group: "Nature",
+    variants: {
+      "2d": variant({
+        defaults: () => ({ color: RED, background: OFF, speed: 1, ripple: 0.05 }),
+        settings: [
+          color(),
+          background,
+          { kind: "number", key: "ripple", label: "Ripple", min: 0, max: 1, step: 0.01 },
+          speed,
+        ],
+        draw: across(
+          (p, { t }) =>
+            (u, v) =>
+              puddles(u, v, t, p),
+        ),
+      }),
+    },
+  },
+  {
+    id: "fire",
+    name: "Fire",
+    group: "Nature",
+    variants: {
+      "2d": variant({
+        defaults: () => ({ intensity: 1, speed: 1, palette: DEFAULT_FIRE_PALETTE }),
+        settings: [
+          { kind: "number", key: "intensity", label: "Intensity", min: 0, max: 1, step: 0.05 },
+          speed,
+          palette,
+        ],
+        draw: across(
+          (p, { t }) =>
+            (u, v) =>
+              fire(u, v, t, p),
+        ),
+      }),
+    },
+  },
+  {
+    id: "ripples",
+    name: "Ripples",
+    group: "Nature",
+    variants: {
+      "2d": variant({
+        defaults: () => ({
+          color: RED,
+          background: OFF,
+          spawnInterval: 1.5,
+          speed: 1,
+          width: 0.1,
+          originMode: "fixed" as const,
+          origin: { u: 0.5, v: 0.5 },
+          seed: 1,
+        }),
+        settings: [
+          color(),
+          background,
+          width("Ring Width"),
+          spawnInterval(0.05, 0.05),
+          {
+            kind: "choice",
+            key: "originMode",
+            label: "Origin",
+            options: [
+              { value: "fixed", label: "Fixed (center)" },
+              { value: "random", label: "Random" },
+            ],
+          },
+          speed,
+        ],
+        draw: across(
+          (p, { t }) =>
+            (u, v) =>
+              ripples(u, v, t, p),
+        ),
+      }),
+    },
+  },
+  {
+    id: "shockwave",
+    name: "Shockwave",
+    group: "Nature",
+    variants: {
+      "3d": variant({
+        defaults: () => ({
+          origin: { x: 0, y: 0, z: 0 },
+          color: RED,
+          background: OFF,
+          speed: 1,
+          width: 0.5,
+        }),
+        settings: [
+          color(),
+          background,
+          ...point("origin", "Origin"),
+          { kind: "number", key: "width", label: "Shell Width (m)", min: 0.01, step: 0.1 },
+          speed,
+        ],
+        draw: through(shockwave3d),
+      }),
+    },
+  },
+  {
+    id: "plasma",
+    name: "Plasma",
+    group: "Nature",
+    variants: {
+      "2d": variant({
+        defaults: () => ({
+          palette: [
+            { color: { r: 10, g: 0, b: 40 } },
+            { color: { r: 120, g: 0, b: 180 } },
+            { color: { r: 255, g: 80, b: 180 } },
+            { color: { r: 255, g: 220, b: 240 } },
+          ] as Palette,
+          scale: 3,
+          speed: 1,
+        }),
+        settings: [
+          { kind: "number", key: "scale", label: "Scale", min: 0.1, step: 0.1 },
+          speed,
+          palette,
+        ],
+        draw: across(
+          (p, { t }) =>
+            (u, v) =>
+              plasma(u, v, t, p),
+        ),
+      }),
+    },
+  },
+  {
+    id: "volumetric_noise",
+    name: "Volumetric Noise",
+    group: "Nature",
+    variants: {
+      "3d": variant({
+        defaults: () => ({
+          palette: [
+            { color: { r: 10, g: 10, b: 30 } },
+            { color: { r: 100, g: 40, b: 160 } },
+            { color: { r: 255, g: 200, b: 120 } },
+          ] as Palette,
+          scale: 3,
+          speed: 1,
+        }),
+        settings: [
+          { kind: "number", key: "scale", label: "Scale", min: 0.01, step: 0.1 },
+          speed,
+          palette,
+        ],
+        draw: through(volumetricNoise),
+      }),
+    },
+  },
+  {
+    id: "lightning",
+    name: "Lightning",
+    group: "Nature",
+    variants: {
+      "2d": variant({
+        defaults: () => ({
+          color: RED,
+          background: OFF,
+          spawnInterval: 2,
+          flashDuration: 0.15,
+          width: 0.1,
+          segments: 8,
+          branchCount: 2,
+          seed: 1,
+        }),
+        settings: [
+          color(),
+          background,
+          spawnInterval(0.1, 0.1),
+          {
+            kind: "number",
+            key: "flashDuration",
+            label: "Flash Duration (s)",
+            min: 0.01,
+            step: 0.01,
+          },
+          { kind: "number", key: "segments", label: "Segments", min: 2, step: 1 },
+          { kind: "number", key: "branchCount", label: "Branch Count", min: 0, step: 1 },
+          width("Bolt Width"),
+        ],
+        draw: across(
+          (p, { t }) =>
+            (u, v) =>
+              lightning(u, v, t, p),
+        ),
+      }),
+    },
+  },
+  {
+    id: "level_meter",
+    name: "Level Meter",
+    group: "Music",
+    variants: {
+      "2d": variant({
+        defaults: () => ({
+          bassColor: RED,
+          midColor: { r: 0, g: 255, b: 0 },
+          trebleColor: { r: 0, g: 128, b: 255 },
+          background: OFF,
+        }),
+        settings: [
+          color("bassColor", "Bass Color"),
+          color("midColor", "Mid Color"),
+          color("trebleColor", "Treble Color"),
+          background,
+        ],
+        draw: across((p, context) => {
+          const energy = energyAt(context);
+          return (u, v) => vuBars(u, v, energy, p);
+        }),
+      }),
+    },
+  },
+  {
+    id: "spectrum_wash",
+    name: "Spectrum Wash",
+    group: "Music",
+    variants: {
+      "2d": variant({
+        defaults: () => ({
+          palette: [
+            { color: { r: 40, g: 60, b: 255 } },
+            { color: { r: 200, g: 0, b: 200 } },
+            { color: { r: 255, g: 60, b: 40 } },
+          ] as Palette,
+          sensitivity: 1,
+        }),
+        settings: [
+          {
+            kind: "number",
+            key: "sensitivity",
+            label: "Sensitivity",
+            min: 0,
+            max: 2,
+            step: 0.05,
+          },
+          palette,
+        ],
+        draw: across((p, context) => {
+          const energy = energyAt(context);
+          return (u, v) => spectrumWash(u, v, energy, p);
+        }),
+      }),
+    },
+  },
+  {
+    id: "beat_strobe",
+    name: "Beat Strobe",
+    group: "Music",
+    variants: {
+      "2d": variant({
+        defaults: () => ({ color: RED, background: OFF, decay: 0.3 }),
+        settings: [
+          color(),
+          background,
+          { kind: "number", key: "decay", label: "Decay (s)", min: 0.01, step: 0.05 },
+        ],
+        draw: across((p, { audio, frame, stepTimeMs }) => {
+          const f = Math.max(0, Math.min(audio.frameCount - 1, frame));
+          const lookback = Math.ceil((p.decay * 1000) / stepTimeMs);
+          const since = secondsSinceLastBeat(audio, f, stepTimeMs, lookback);
+          return (u, v) => beatStrobe(u, v, since, p);
+        }),
+      }),
+    },
+  },
+  {
+    id: "explosion",
+    name: "Explosion",
+    group: "Celebration",
+    variants: {
+      "2d": variant({
+        defaults: () => ({
+          origin: { u: 0.5, v: 0.5 },
+          color: RED,
+          background: OFF,
+          speed: 1,
+          width: 0.1,
+        }),
+        settings: [color(), background, width("Ring Width"), speed],
+        draw: across(
+          (p, { t }) =>
+            (u, v) =>
+              explosion(u, v, t, p),
+        ),
+      }),
+    },
+  },
+  {
+    id: "fireworks",
+    name: "Fireworks",
+    group: "Celebration",
+    variants: {
+      "2d": variant({
+        defaults: () => ({
+          palette: [
+            { color: { r: 255, g: 60, b: 60 } },
+            { color: { r: 255, g: 220, b: 80 } },
+            { color: { r: 120, g: 180, b: 255 } },
+          ] as Palette,
+          background: OFF,
+          spawnInterval: 1.2,
+          particleCount: 40,
+          speed: 1,
+          gravity: 0.6,
+          trailDuration: 0.6,
+          width: 0.1,
+          seed: 1,
+        }),
+        settings: [
+          background,
+          spawnInterval(0.1, 0.1),
+          {
+            kind: "number",
+            key: "particleCount",
+            label: "Particles per Burst",
+            min: 1,
+            step: 1,
+          },
+          { kind: "number", key: "gravity", label: "Gravity", min: 0, step: 0.05 },
+          {
+            kind: "number",
+            key: "trailDuration",
+            label: "Trail Duration (s)",
+            min: 0.05,
+            step: 0.05,
+          },
+          width("Trail Width"),
+          speed,
+          palette,
+        ],
+        draw: across(
+          (p, { t }) =>
+            (u, v) =>
+              fireworks(u, v, t, p),
+        ),
+      }),
+    },
+  },
+];
+
+const BY_ID: Record<string, EffectDefinition> = Object.fromEntries(
+  EFFECTS.map((e) => [e.id, e]),
+);
+
+export function findEffect(id: string): EffectDefinition | undefined {
+  return BY_ID[id];
+}
+
+/** A value in some params, by a path like `origin.x` */
+export function getSetting(params: Params, key: string): unknown {
+  return key.split(".").reduce<unknown>((at, k) => (at as Params | undefined)?.[k], params);
+}
+
+/** Change a value in some params, by a path like `origin.x` */
+export function setSetting(params: Params, key: string, value: unknown) {
+  const path = key.split(".");
+  const last = path.pop() as string;
+  let at = params;
+  for (const k of path) {
+    if (typeof at[k] !== "object" || at[k] === null) at[k] = {};
+    at = at[k] as Params;
+  }
+  at[last] = value;
+}
+
+/**
+ * Settings for an effect in another dimension, keeping those that mean the same in both,
+ * such as colours and speed.
+ */
+export function carryOver(from: Params, to: Params): Params {
+  const kept = Object.entries(from).filter(
+    ([key, value]) =>
+      key in to &&
+      typeof value === typeof to[key] &&
+      Array.isArray(value) === Array.isArray(to[key]),
+  );
+  return { ...to, ...structuredClone(Object.fromEntries(kept)) };
+}
+
+/** Lower-case words a search for an effect can match */
+function matches(effect: EffectDefinition, search: string): boolean {
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+  const name = effect.name.toLowerCase();
+  return words.every((w) => name.includes(w));
+}
+
+/** The effects that match a search, in their groups */
+export function searchEffects(
+  search: string,
+): { group: EffectGroup; effects: EffectDefinition[] }[] {
+  return GROUPS.map((group) => ({
+    group,
+    effects: EFFECTS.filter((e) => e.group === group && matches(e, search)),
+  })).filter((g) => g.effects.length > 0);
+}

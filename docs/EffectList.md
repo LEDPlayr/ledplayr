@@ -178,6 +178,19 @@ again, using each blend mode. The Bluey audio runs underneath for the music effe
 
 **Goal:** Every existing effect in one list, with the new clip format.
 
+**Status:** Done. The effects are described in `web/src/lib/effects.ts`. Projects are now
+saved as version 2, and old ones are converted by `normalizeProject`. Every local project,
+in its old format, bakes to the same frames as in Milestone 0.
+
+- Rain is one effect, in 2D and 3D. Shockwave, Orbit and Volumetric Noise keep their own
+  names until Milestone 2.
+- VU Bars is now Level Meter, and Bars / Curtain Wipe is Bars. Moving Pattern is an option
+  of Pattern.
+- Twinkle, Beat Strobe and Spectrum Wash are still 2D only, until they're reworked.
+- **Test Display** keeps using the server's test patterns. Its tests are played by the
+  server on the real lights, and effects are drawn in the browser. Revisit this if the
+  page should be able to show any effect.
+
 ### Tasks
 1. Describe each existing effect once: name, group, dimensions and settings.
 2. Add the new clip format, and convert old clips when a project is loaded.

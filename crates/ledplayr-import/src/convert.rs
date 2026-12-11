@@ -407,21 +407,29 @@ impl Converted {
 
 /// Keep 3D effects looking the same at the new scale
 fn scale_effect(effect: &mut Value, scale: f32) {
-    if effect.get("kind").and_then(Value::as_str) != Some("effect3d") {
-        return;
-    }
+    let text = |key: &str| effect.get(key).and_then(Value::as_str);
+    // Projects saved before there was one list of effects named them differently
+    let name = match (text("kind"), text("dimension")) {
+        (Some("effect3d"), _) => text("effect"),
+        (Some("effect"), Some("3d")) => match text("effect") {
+            Some("shockwave") => Some("shockwave3d"),
+            Some("orbit") => Some("orbit3d"),
+            Some("rain") => Some("rain3d"),
+            other => other,
+        },
+        _ => None,
+    };
     // `distances` get smaller with the layout. `frequencies` are per unit of
     // distance, so they get larger. Other settings don't involve distance.
-    let (distances, frequencies): (&[&str], &[&str]) =
-        match effect.get("effect").and_then(Value::as_str) {
-            Some("shockwave3d") => (
-                &["/origin/x", "/origin/y", "/origin/z", "/speed", "/width"],
-                &[],
-            ),
-            Some("orbit3d") => (&["/center/x", "/center/y", "/center/z"], &[]),
-            Some("rain3d" | "volumetric_noise") => (&[], &["/scale"]),
-            _ => return,
-        };
+    let (distances, frequencies): (&[&str], &[&str]) = match name {
+        Some("shockwave3d") => (
+            &["/origin/x", "/origin/y", "/origin/z", "/speed", "/width"],
+            &[],
+        ),
+        Some("orbit3d") => (&["/center/x", "/center/y", "/center/z"], &[]),
+        Some("rain3d" | "volumetric_noise") => (&[], &["/scale"]),
+        _ => return,
+    };
 
     let scale = f64::from(scale);
     let all = distances

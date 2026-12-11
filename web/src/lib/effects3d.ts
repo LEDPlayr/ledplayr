@@ -21,7 +21,7 @@ import { mulberry32 } from "#lib/rng.js";
  * output with no replay of prior frames.
  */
 
-export type Axis3D = "x" | "y" | "z";
+type Axis3D = "x" | "y" | "z";
 
 // A different seed than effects2d.ts's noise3D so 2D and 3D effects don't
 // coincidentally look correlated when used in the same project.

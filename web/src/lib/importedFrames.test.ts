@@ -63,7 +63,16 @@ test("an imported clip shows the sequence's frames", () => {
 });
 
 test("layers above replace some of it", () => {
-  const solid = layer({ type: "model", model_id: "b" }, { solid: { r: 200, g: 0, b: 0 } });
+  const solid = layer(
+    { type: "model", model_id: "b" },
+    {
+      kind: "effect",
+      effect: "solid",
+      dimension: "any",
+      params: { color: { r: 200, g: 0, b: 0 } },
+      projection_scene: null,
+    },
+  );
   expect(shown(project([imported, solid]), 1)).toEqual([2, 2, 200, 2]);
 });
 

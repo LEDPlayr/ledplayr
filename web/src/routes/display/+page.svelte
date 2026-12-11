@@ -152,7 +152,13 @@
     tests = sequence ? [...rest, ...targets.map((target) => ({ target, sequence }))] : rest;
     for (const target of targets) {
       const length = lightsOf(target).length;
-      if (sequence && length) loadPattern(sequence, length);
+      const pattern =
+        sequence && "pattern" in sequence
+          ? sequence.pattern
+          : sequence && "moving_pattern" in sequence
+            ? sequence.moving_pattern
+            : undefined;
+      if (pattern && length) loadPattern(pattern, length);
     }
     updateRunningTest();
   }
