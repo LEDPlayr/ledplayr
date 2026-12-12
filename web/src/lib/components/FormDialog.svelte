@@ -5,7 +5,7 @@
   list of things uses it, as the sequence editor's clips do.
 -->
 <script lang="ts">
-  import type { Snippet } from "svelte";
+  import type { Component, Snippet } from "svelte";
 
   import PhFloppyDiskDuotone from "~icons/ph/floppy-disk-duotone";
 
@@ -17,6 +17,8 @@
     /** Whether the form's filled in enough to save */
     canSave?: boolean;
     saveLabel?: string;
+    /** The save button's icon, when it isn't saving, such as uploading */
+    saveIcon?: Component;
     /** Returns whether it saved, so the dialog only closes if it did */
     onSave: () => Promise<boolean> | boolean;
     /** Only when editing something that's already there */
@@ -31,6 +33,7 @@
     title,
     canSave = true,
     saveLabel = "Save",
+    saveIcon: SaveIcon = PhFloppyDiskDuotone,
     onSave,
     onDelete,
     wide = false,
@@ -88,7 +91,7 @@
         Cancel
       </button>
       <button type="submit" class="btn btn-sm btn-primary" disabled={!canSave || saving}>
-        <PhFloppyDiskDuotone />
+        <SaveIcon />
         {saveLabel}
       </button>
     </div>

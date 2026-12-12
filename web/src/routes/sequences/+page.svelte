@@ -6,6 +6,7 @@
   import PhCheckFatDuotone from "~icons/ph/check-fat-duotone";
   import PhClockCountdownDuotone from "~icons/ph/clock-countdown-duotone";
   import PhFireDuotone from "~icons/ph/fire-duotone";
+  import PhNotePencilDuotone from "~icons/ph/note-pencil-duotone";
   import PhPlayDuotone from "~icons/ph/play-duotone";
   import PhUploadSimple from "~icons/ph/upload-simple";
   import PhWarningDuotone from "~icons/ph/warning-duotone";
@@ -24,41 +25,57 @@
     updateSequence,
   } from "#lib/client/index.js";
   import Delete from "#lib/components/Delete.svelte";
+  import FormDialog from "#lib/components/FormDialog.svelte";
   import Panel from "#lib/components/Panel.svelte";
-  import { outOfDateSequences, rebake } from "#lib/rebake.js";
+  import { formatDuration, sequenceName } from "#lib/nowPlaying.js";
+  import { rebake } from "#lib/rebake.js";
   import { notify, updateStatus } from "#lib/utils.js";
+  import { resolve } from "$app/paths";
 
   interface Upload {
     icon: Component;
     file: File;
     status: string;
+    done: boolean;
   }
 
-  let sequences: string[] = $state([]);
-  let uploads: Upload[] = $state([]);
-  let selectedSequenceName: string | undefined = $state();
-  let selectedSequence: SequenceMeta | undefined = $state();
+  let sequences: SequenceMeta[] = $state([]);
   let mediaFiles: string[] = $state([]);
-  let selectedAudio: string | undefined = $state();
-
-  let outOfDate: SequenceMeta[] = $state([]);
+  const outOfDate = $derived(sequences.filter((s) => s.out_of_date));
   /** What's being baked, and how far through it is */
   let baking: { name: string; fraction: number } | undefined = $state();
 
+  /** The sequence in the dialog, and the audio chosen for it */
+  let editing: SequenceMeta | undefined = $state();
+  let editingAudio = $state("");
+  let editOpen = $state(false);
+
+  let uploads: Upload[] = $state([]);
+  let uploadOpen = $state(false);
+
   onMount(async () => {
-    await loadSequences();
-    await loadMedia();
+    await Promise.all([loadSequences(), loadMedia()]);
   });
 
   const loadSequences = async () => {
-    const { data } = await listSequences();
-    if (data) {
-      sequences = data;
-    } else {
-      sequences = [];
-    }
-    outOfDate = await outOfDateSequences();
+    const { data, error } = await listSequences();
+    if (error) notify(`${error.error}`, "error");
+    const metas = await Promise.all(
+      (data ?? []).map(
+        async (filename) => (await getSequenceMeta({ path: { filename } })).data,
+      ),
+    );
+    sequences = metas.filter((m) => m !== undefined);
   };
+
+  const loadMedia = async () => {
+    const { data, error } = await listMedia();
+    mediaFiles = data ?? [];
+    if (error) notify(`${error.error}`, "error");
+  };
+
+  const lengthOf = (s: SequenceMeta) => formatDuration(s.frame_count * s.step_time_ms);
+  const fpsOf = (s: SequenceMeta) => `${Math.round(1000 / s.step_time_ms)} fps`;
 
   const rebakeAll = async () => {
     const failed: string[] = [];
@@ -75,117 +92,83 @@
     else notify("Everything is up to date", "success");
 
     await loadSequences();
-    if (selectedSequenceName) {
-      const { data } = await getSequenceMeta({ path: { filename: selectedSequenceName } });
-      selectedSequence = data;
-    }
   };
 
-  const loadMedia = async () => {
-    const { data, error } = await listMedia();
-    if (data) {
-      mediaFiles = data;
-    } else {
-      mediaFiles = [];
-    }
+  const editSequence = (s: SequenceMeta) => {
+    editing = s;
+    editingAudio = s.audio_track ?? "";
+    editOpen = true;
+  };
+
+  const saveSequence = async () => {
+    if (!editing) return false;
+    const { error } = await updateSequence({
+      path: { filename: editing.name },
+      body: { audio_track: editingAudio || null },
+    });
     if (error) {
       notify(`${error.error}`, "error");
+      return false;
     }
-  };
-
-  const uploadsChanged = (event: Event & { currentTarget: EventTarget & HTMLInputElement }) => {
-    const fileInput = event.currentTarget;
-
-    if (!fileInput.files) return;
-
-    uploads = [];
-    for (const f of fileInput.files) {
-      uploads.push({ icon: PhClockCountdownDuotone, file: f, status: "Awaiting upload..." });
-    }
-  };
-
-  const uploadFiles = async (event: Event) => {
-    event.preventDefault();
-
-    for (let u of uploads) {
-      u.icon = PhUploadSimple;
-      u.status = "Uploading...";
-      const { data, error } = await fileUpload({
-        body: {
-          file: u.file,
-        },
-      });
-      if (data) {
-        u.icon = PhCheckFatDuotone;
-        u.status = "Successful";
-      }
-      if (error) {
-        u.icon = PhWarningDuotone;
-        u.status = error.error || "Unknown error";
-      }
-    }
-
+    notify(`Saved ${sequenceName(editing.name)}`, "success");
     await loadSequences();
-  };
-
-  const selectSequence = async (
-    el: Event & { currentTarget: EventTarget & HTMLSelectElement },
-  ) => {
-    const filename = el.currentTarget.value;
-    const { data } = await getSequenceMeta({ path: { filename } });
-    if (data) {
-      selectedSequence = data;
-      selectedAudio = data.audio_track || "";
-    }
+    return true;
   };
 
   const deleteSequence = async () => {
-    if (!selectedSequenceName) return;
-    const { data } = await delSequence({ path: { filename: selectedSequenceName } });
-    if (data) {
-      selectedSequenceName = "";
-      selectedSequence = undefined;
-      selectedAudio = undefined;
-      await loadSequences();
-    }
+    if (!editing) return;
+    const { error } = await delSequence({ path: { filename: editing.name } });
+    if (error) notify(`${error.error}`, "error");
+    await loadSequences();
   };
 
-  const saveAudioTrack = async () => {
-    if (!selectedSequenceName) return;
-    const audioTrack = selectedAudio || null;
-    const { data } = await updateSequence({
-      path: { filename: selectedSequenceName },
-      body: { audio_track: audioTrack },
-    });
-    if (data) {
-      // Reload sequence meta to confirm
-      const { data: updated } = await getSequenceMeta({
-        path: { filename: selectedSequenceName },
-      });
-      if (updated) {
-        selectedSequence = updated;
-      }
-    }
-  };
-
-  const playSequence = async () => {
-    if (!selectedSequenceName) return;
-    const { error } = await runSequence({ path: { sequence: selectedSequenceName } });
-    if (error) {
-      notify(`${error.error}`, "error");
-    } else {
-      notify(`Playing ${selectedSequenceName.replace(/\.fseq$/i, "")}`, "success");
-    }
+  const playSequence = async (name: string) => {
+    const { error } = await runSequence({ path: { sequence: name } });
+    if (error) notify(`${error.error}`, "error");
+    else notify(`Playing ${sequenceName(name)}`, "success");
     await updateStatus();
   };
 
-  const deleteMedia = async (filename: string) => {
-    const { data, error } = await delMedia({ path: { filename } });
-    if (data) {
-      await loadMedia();
-    } else if (error) {
-      notify(`Failed to delete ${filename}: ${error.error}`, "error");
+  const openUpload = () => {
+    uploads = [];
+    uploadOpen = true;
+  };
+
+  const uploadsChanged = (event: Event & { currentTarget: EventTarget & HTMLInputElement }) => {
+    uploads = [...(event.currentTarget.files ?? [])].map((file) => ({
+      icon: PhClockCountdownDuotone,
+      file,
+      status: "Waiting",
+      done: false,
+    }));
+  };
+
+  /** Uploads whatever hasn't gone yet. Closes only if everything has. */
+  const uploadFiles = async () => {
+    for (const u of uploads.filter((u) => !u.done)) {
+      u.icon = PhUploadSimple;
+      u.status = "Uploading…";
+      const { error } = await fileUpload({ body: { file: u.file } });
+      if (error) {
+        u.icon = PhWarningDuotone;
+        u.status = error.error || "Unknown error";
+      } else {
+        u.icon = PhCheckFatDuotone;
+        u.status = "Uploaded";
+        u.done = true;
+      }
     }
+    await Promise.all([loadSequences(), loadMedia()]);
+    const failed = uploads.filter((u) => !u.done).length;
+    if (failed === 0)
+      notify(`Uploaded ${uploads.map((u) => u.file.name).join(", ")}`, "success");
+    return failed === 0;
+  };
+
+  const deleteMedia = async (filename: string) => {
+    const { error } = await delMedia({ path: { filename } });
+    if (error) notify(`Couldn't delete ${filename}: ${error.error}`, "error");
+    await loadMedia();
   };
 </script>
 
@@ -200,7 +183,7 @@
     <Panel title="Out of date">
       <p class="mb-3 text-sm">
         The layout may have changed since these were baked:
-        <b>{outOfDate.map((s) => s.name).join(", ")}</b>
+        <b>{outOfDate.map((s) => sequenceName(s.name)).join(", ")}</b>
       </p>
       {#if baking}
         <p class="text-sm">Baking {baking.name}</p>
@@ -217,144 +200,185 @@
     </Panel>
   {/if}
 
-  <Panel title="Upload Sequences or Audio Files" collapsible>
-    <form onsubmit={uploadFiles}>
-      <div class="grid-cols-2 gap-4 lg:grid">
-        <div class="fieldset w-full max-w-xl">
-          <input
-            onchange={uploadsChanged}
-            type="file"
-            accept=".fseq,.mp3,.wav,.flac"
-            multiple
-            class="file-input w-full" />
-        </div>
-
-        <div>
-          {#if uploads.length > 0}
-            <h3 class="mt-4 text-lg lg:mt-0">To Upload</h3>
-            <ul class="menu">
-              {#each uploads as upload (upload.file.name)}
-                <li>
-                  <span>
-                    <upload.icon />
-                    {upload.file.name} - {prettyBytes(upload.file.size)} - {upload.status}
-                  </span>
-                </li>
-              {/each}
-            </ul>
-
-            <label class="w-full max-w-xl py-4">
-              <button type="submit" class="btn btn-ghost">
-                Upload <PhUploadSimple />
-              </button>
-            </label>
-          {/if}
-        </div>
-      </div>
-    </form>
-  </Panel>
-
-  <Panel title="Manage Audio Files">
-    <div class="grid-cols-2 gap-4 lg:grid">
-      <div>
-        <h3 class="text-lg">Uploaded Audio Files</h3>
-        {#if mediaFiles.length > 0}
-          <ul class="menu">
-            {#each mediaFiles as file (file)}
-              <li>
-                <div class="flex items-center justify-between">
-                  <span>{file}</span>
-                  <Delete
-                    showText={false}
-                    callback={() => deleteMedia(file)}
-                    aria-label={`Delete ${file}`} />
-                </div>
-              </li>
-            {/each}
-          </ul>
-        {:else}
-          <p class="text-gray-500">No audio files uploaded yet.</p>
-        {/if}
-      </div>
-      <div>
-        <h3 class="text-lg">Audio File Info</h3>
-        <p class="text-sm text-gray-600">
-          Upload audio files above. Supported formats: MP3, WAV, FLAC. Audio files will play
-          automatically when sequences with associated tracks are played.
-        </p>
-      </div>
-    </div>
-  </Panel>
-
-  <Panel title="Edit Sequences">
-    <div class="grid-cols-2 gap-4 lg:grid">
-      <div class="join w-full max-w-xl">
-        <label class="select w-full">
-          <span class="label">Sequence</span>
-
-          <select
-            onchange={selectSequence}
-            bind:value={selectedSequenceName}
-            class="join-item grow">
-            {#each sequences as seq (seq)}
-              <option>{seq}</option>
-            {/each}
-          </select>
-        </label>
-
-        <button class="btn join-item" onclick={loadSequences}>
+  <Panel title="Sequences">
+    {#snippet headerRight()}
+      <div class="flex gap-2">
+        <button class="btn btn-sm" onclick={loadSequences} aria-label="Refresh">
           <PhArrowsClockwise />
         </button>
+        <button class="btn btn-primary btn-sm" onclick={openUpload}>
+          <PhUploadSimple /> Upload
+        </button>
       </div>
-      {#if selectedSequence}
-        <div>
-          <h3 class="mt-4 text-lg lg:mt-0">Sequence Info.</h3>
+    {/snippet}
 
-          {#if selectedSequence.out_of_date}
-            <div role="alert" class="alert alert-warning my-2">
-              <span>
-                The layout may have changed since this was baked from
-                <b>{selectedSequence.source_project}</b>.
-              </span>
-            </div>
-          {/if}
+    {#if sequences.length > 0}
+      <table class="table">
+        <thead class="hidden sm:table-header-group">
+          <tr>
+            <th>Name</th>
+            <th>Length</th>
+            <th>Audio</th>
+            <th>From</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody class="grid grid-cols-1 gap-2 sm:table-row-group">
+          {#each sequences as row (row.name)}
+            <tr
+              class="hover:bg-base-300 card mb-4 flex flex-col border sm:table-row sm:border-none"
+              data-testid="sequence-row">
+              <td class="flex flex-row sm:table-cell">
+                <span class="grow font-semibold sm:hidden">Name:</span>
+                {sequenceName(row.name)}
+              </td>
+              <td class="flex flex-row tabular-nums sm:table-cell">
+                <span class="grow font-semibold sm:hidden">Length:</span>
+                <span>{lengthOf(row)} <span class="opacity-60">at {fpsOf(row)}</span></span>
+              </td>
+              <td class="flex flex-row sm:table-cell">
+                <span class="grow font-semibold sm:hidden">Audio:</span>
+                {row.audio_track ?? "None"}
+              </td>
+              <td class="flex flex-row sm:table-cell">
+                <span class="grow font-semibold sm:hidden">From:</span>
+                <span>
+                  {row.source_project ? `Baked from ${row.source_project}` : "Imported"}
+                  {#if row.out_of_date}
+                    <span class="badge badge-warning badge-sm">Out of date</span>
+                  {/if}
+                </span>
+              </td>
+              <td class="grid grid-cols-2 gap-2 sm:table-cell sm:w-28 sm:whitespace-nowrap">
+                <button
+                  class="btn btn-sm"
+                  onclick={() => playSequence(row.name)}
+                  aria-label="Play {sequenceName(row.name)}">
+                  <PhPlayDuotone /> <span class="sm:hidden">Play</span>
+                </button>
+                <button
+                  class="btn btn-sm"
+                  onclick={() => editSequence(row)}
+                  aria-label="Edit {sequenceName(row.name)}">
+                  <PhNotePencilDuotone /> <span class="sm:hidden">Edit</span>
+                </button>
+              </td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    {:else}
+      <p class="italic">
+        No sequences yet. Upload one, or bake one in the <a
+          class="link"
+          href={resolve("/sequences/projects")}>
+          Sequence Editor
+        </a>.
+      </p>
+    {/if}
+  </Panel>
 
-          <table class="table">
-            <tbody>
-              <tr><th>Name</th><td>{selectedSequence.name}</td></tr>
-              <tr><th>Channel Count</th><td>{selectedSequence.channel_count}</td></tr>
-              <tr><th>Number of Frames</th><td>{selectedSequence.frame_count}</td></tr>
-              <tr><th>Step Time (ms)</th><td>{selectedSequence.step_time_ms}</td></tr>
-              <tr>
-                <th>Audio Track</th>
-                <td>
-                  <select bind:value={selectedAudio} class="select select-sm">
-                    <option value="">None</option>
-                    {#each mediaFiles as file (file)}
-                      <option value={file}>{file}</option>
-                    {/each}
-                  </select>
-                  <button onclick={saveAudioTrack} class="btn btn-sm btn-primary ml-2">
-                    Save
-                  </button>
-                </td>
-              </tr>
-              {#each Object.entries(selectedSequence.variables) as [k, v] (k)}
-                <tr><th>Variable {k}</th><td>{v}</td></tr>
-              {/each}
-            </tbody>
-          </table>
-
-          <div class="mt-4 grid grid-cols-2 gap-4">
-            <Delete callback={deleteSequence} />
-
-            <button class="btn btn-primary" onclick={playSequence}>
-              <PhPlayDuotone />
-              Play
-            </button>
-          </div>
-        </div>
-      {/if}
-    </div>
+  <Panel title="Audio Files">
+    {#snippet headerRight()}
+      <button class="btn btn-sm" onclick={openUpload}>
+        <PhUploadSimple /> Upload
+      </button>
+    {/snippet}
+    {#if mediaFiles.length > 0}
+      <ul class="flex flex-col">
+        {#each mediaFiles as file (file)}
+          <li class="border-base-300 flex items-center justify-between border-b py-1">
+            <span>{file}</span>
+            <Delete
+              showText={false}
+              class="btn-sm btn-ghost"
+              callback={() => deleteMedia(file)}
+              aria-label={`Delete ${file}`} />
+          </li>
+        {/each}
+      </ul>
+    {:else}
+      <p class="opacity-60">No audio files yet.</p>
+    {/if}
+    <p class="mt-2 text-sm opacity-60">
+      MP3, WAV or FLAC. A sequence's audio plays with it on the player.
+    </p>
   </Panel>
 </div>
+
+<FormDialog
+  bind:open={uploadOpen}
+  title="Upload Sequences or Audio"
+  saveLabel="Upload"
+  saveIcon={PhUploadSimple}
+  canSave={uploads.some((u) => !u.done)}
+  onSave={uploadFiles}>
+  <input
+    onchange={uploadsChanged}
+    type="file"
+    accept=".fseq,.mp3,.wav,.flac"
+    multiple
+    aria-label="Files to upload"
+    class="file-input w-full" />
+  <p class="text-sm opacity-60">
+    Sequences (.fseq) from xLights or elsewhere, or audio for them.
+  </p>
+  {#if uploads.length > 0}
+    <ul class="flex flex-col gap-1 text-sm" data-testid="uploads">
+      {#each uploads as upload (upload.file.name)}
+        <li class="flex items-center gap-2">
+          <upload.icon class="shrink-0" />
+          <span class="grow truncate">{upload.file.name}</span>
+          <span class="opacity-60">{prettyBytes(upload.file.size)}</span>
+          <span class:text-error={upload.icon === PhWarningDuotone}>{upload.status}</span>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+</FormDialog>
+
+<FormDialog
+  bind:open={editOpen}
+  title={editing ? `Edit ${sequenceName(editing.name)}` : ""}
+  onSave={saveSequence}
+  onDelete={deleteSequence}>
+  {#if editing}
+    {#if editing.out_of_date}
+      <div role="alert" class="alert alert-warning">
+        <span>
+          The layout may have changed since this was baked from <b>{editing.source_project}</b>.
+        </span>
+      </div>
+    {/if}
+
+    <label class="select w-full">
+      <span class="label">Audio</span>
+      <select bind:value={editingAudio}>
+        <option value="">None</option>
+        {#each mediaFiles as file (file)}
+          <option value={file}>{file}</option>
+        {/each}
+      </select>
+    </label>
+
+    <table class="table-sm table">
+      <tbody>
+        <tr><th>File</th><td>{editing.name}</td></tr>
+        <tr>
+          <th>Length</th>
+          <td>{lengthOf(editing)}, {editing.frame_count} frames at {fpsOf(editing)}</td>
+        </tr>
+        <tr><th>Channels</th><td>{editing.channel_count}</td></tr>
+        <tr>
+          <th>From</th>
+          <td>
+            {editing.source_project ? `Baked from ${editing.source_project}` : "Imported"}
+          </td>
+        </tr>
+        {#each Object.entries(editing.variables) as [k, v] (k)}
+          <tr><th>{k}</th><td>{v}</td></tr>
+        {/each}
+      </tbody>
+    </table>
+  {/if}
+</FormDialog>
