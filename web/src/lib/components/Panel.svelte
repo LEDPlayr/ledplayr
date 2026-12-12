@@ -11,7 +11,13 @@
     children: Snippet;
   }
 
-  const { title, collapsible = false, open = false, headerRight, children }: Props = $props();
+  let {
+    title,
+    collapsible = false,
+    open = $bindable(false),
+    headerRight,
+    children,
+  }: Props = $props();
 </script>
 
 {#snippet head()}
@@ -29,7 +35,7 @@
 
 <div class="border-base-300 bg-base-100 rounded-xl border">
   {#if collapsible}
-    <details class="group" {open}>
+    <details class="group" bind:open>
       <summary
         class="border-base-300 flex cursor-pointer list-none items-center justify-between gap-2 border-b px-4 py-3 marker:content-none">
         {@render head()}

@@ -35,6 +35,24 @@ UI uses them yet. They're for one-off shows, and for testing the lights. They co
 the Test Display page, beside the test patterns. The sequence editor could have **Bake and
 play**, to see a project on the real lights straight away.
 
+## Create and edit things the same way on every page
+
+Each page that keeps a list of things creates and edits them differently:
+
+- **Schedules:** a collapsible "Create / Update Schedule" form above the list. Editing a
+  row fills it in.
+- **Playlists:** a collapsible "Create a New Playlist" form, then a choice of playlist in
+  "Edit Playlists", which edits it in place below.
+- **Sequences:** edited in place in the list, each with its own Save.
+- **Controllers:** a list with **New controller**, and a "New Controller" or "Edit
+  Controller" panel after it.
+- **Buttons:** only listed; they're made when they're first pressed.
+- **Clips** in the sequence editor: a dialog.
+
+One way for all of them would be easier to learn: the list first, with a **New** button,
+and creating and editing both in a dialog like the clip editor's, which also suits a
+phone. The pages' forms would move into the dialogs mostly as they are.
+
 ## Lip sync
 
 A face whose mouth follows the words of a song by itself, as xLights' Faces effect does.

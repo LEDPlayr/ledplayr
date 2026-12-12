@@ -81,7 +81,16 @@
     return p ? p.name : "Unknown";
   };
 
+  /** Whether the form is showing, so editing a schedule can open it */
+  let formOpen = $state(false);
+  let formPanel: HTMLElement | undefined = $state();
+
   const editSchedule = (s: Schedule) => {
+    formOpen = true;
+    // After it's opened, so it's there to scroll to
+    requestAnimationFrame(() =>
+      formPanel?.scrollIntoView({ behavior: "smooth", block: "start" }),
+    );
     scheduleToAdd = { ...s };
   };
 
@@ -105,99 +114,101 @@
 <div class="flex flex-col gap-4 p-5">
   <h1 class="text-2xl">Manage Schedules</h1>
 
-  <Panel title="Create / Update Schedule" collapsible>
-    <fieldset class="fieldset max-w-xl gap-2">
-      <label class="input w-full max-w-xl">
-        <span class="label">Name:</span>
-        <input type="text" bind:value={scheduleToAdd.name} placeholder="Name" />
-      </label>
-
-      <label class="label">
-        Enabled?
-        <input type="checkbox" bind:checked={scheduleToAdd.enabled} class="toggle" />
-      </label>
-
-      <label class="input w-full max-w-xl">
-        <span class="label">Start Date</span>
-        <input type="date" bind:value={scheduleToAdd.start_date} />
-      </label>
-
-      <label class="input w-full max-w-xl">
-        <span class="label">End Date</span>
-        <input type="date" bind:value={scheduleToAdd.end_date} />
-      </label>
-
-      <label class="input w-full max-w-xl">
-        <span class="label">Start Time</span>
-        <input type="time" bind:value={scheduleToAdd.start_time} />
-      </label>
-
-      <label class="input w-full max-w-xl">
-        <span class="label">End Time</span>
-        <input type="time" bind:value={scheduleToAdd.end_time} />
-      </label>
-
-      <div class="join w-full max-w-xl">
-        <label class="select w-full">
-          <span class="label">Select a playlist</span>
-
-          <select bind:value={scheduleToAdd.playlist_id} class="join-item grow">
-            {#each playlists as p (p.id)}
-              <option value={p.id}>{p.name}</option>
-            {/each}
-          </select>
+  <div bind:this={formPanel} class="scroll-mt-4">
+    <Panel title="Create / Update Schedule" collapsible bind:open={formOpen}>
+      <fieldset class="fieldset max-w-xl gap-2">
+        <label class="input w-full max-w-xl">
+          <span class="label">Name:</span>
+          <input type="text" bind:value={scheduleToAdd.name} placeholder="Name" />
         </label>
 
-        <button class="btn join-item" onclick={loadPlaylists}>
-          <PhArrowsClockwise />
-        </button>
-      </div>
+        <label class="label">
+          Enabled?
+          <input type="checkbox" bind:checked={scheduleToAdd.enabled} class="toggle" />
+        </label>
 
-      <label class="label">
-        Monday
-        <input type="checkbox" bind:checked={scheduleToAdd.monday} class="toggle" />
-      </label>
+        <label class="input w-full max-w-xl">
+          <span class="label">Start Date</span>
+          <input type="date" bind:value={scheduleToAdd.start_date} />
+        </label>
 
-      <label class="label">
-        Tuesday
-        <input type="checkbox" bind:checked={scheduleToAdd.tuesday} class="toggle" />
-      </label>
+        <label class="input w-full max-w-xl">
+          <span class="label">End Date</span>
+          <input type="date" bind:value={scheduleToAdd.end_date} />
+        </label>
 
-      <label class="label">
-        Wednesday
-        <input type="checkbox" bind:checked={scheduleToAdd.wednesday} class="toggle" />
-      </label>
+        <label class="input w-full max-w-xl">
+          <span class="label">Start Time</span>
+          <input type="time" bind:value={scheduleToAdd.start_time} />
+        </label>
 
-      <label class="label">
-        Thursday
-        <input type="checkbox" bind:checked={scheduleToAdd.thursday} class="toggle" />
-      </label>
+        <label class="input w-full max-w-xl">
+          <span class="label">End Time</span>
+          <input type="time" bind:value={scheduleToAdd.end_time} />
+        </label>
 
-      <label class="label">
-        Friday
-        <input type="checkbox" bind:checked={scheduleToAdd.friday} class="toggle" />
-      </label>
+        <div class="join w-full max-w-xl">
+          <label class="select w-full">
+            <span class="label">Select a playlist</span>
 
-      <label class="label">
-        Saturday
-        <input type="checkbox" bind:checked={scheduleToAdd.saturday} class="toggle" />
-      </label>
+            <select bind:value={scheduleToAdd.playlist_id} class="join-item grow">
+              {#each playlists as p (p.id)}
+                <option value={p.id}>{p.name}</option>
+              {/each}
+            </select>
+          </label>
 
-      <label class="label">
-        Sunday
-        <input type="checkbox" bind:checked={scheduleToAdd.sunday} class="toggle" />
-      </label>
+          <button class="btn join-item" onclick={loadPlaylists}>
+            <PhArrowsClockwise />
+          </button>
+        </div>
 
-      <div class="my-3 grid w-full max-w-xl grid-cols-2 gap-4">
-        <button onclick={saveSchedule} class="btn btn-primary">
-          <PhFloppyDiskDuotone /> Save Schedule
-        </button>
-        <button onclick={clearSchedule} class="btn btn-neutral">
-          <PhBackspaceDuotone /> Clear Schedule
-        </button>
-      </div>
-    </fieldset>
-  </Panel>
+        <label class="label">
+          Monday
+          <input type="checkbox" bind:checked={scheduleToAdd.monday} class="toggle" />
+        </label>
+
+        <label class="label">
+          Tuesday
+          <input type="checkbox" bind:checked={scheduleToAdd.tuesday} class="toggle" />
+        </label>
+
+        <label class="label">
+          Wednesday
+          <input type="checkbox" bind:checked={scheduleToAdd.wednesday} class="toggle" />
+        </label>
+
+        <label class="label">
+          Thursday
+          <input type="checkbox" bind:checked={scheduleToAdd.thursday} class="toggle" />
+        </label>
+
+        <label class="label">
+          Friday
+          <input type="checkbox" bind:checked={scheduleToAdd.friday} class="toggle" />
+        </label>
+
+        <label class="label">
+          Saturday
+          <input type="checkbox" bind:checked={scheduleToAdd.saturday} class="toggle" />
+        </label>
+
+        <label class="label">
+          Sunday
+          <input type="checkbox" bind:checked={scheduleToAdd.sunday} class="toggle" />
+        </label>
+
+        <div class="my-3 grid w-full max-w-xl grid-cols-2 gap-4">
+          <button onclick={saveSchedule} class="btn btn-primary">
+            <PhFloppyDiskDuotone /> Save Schedule
+          </button>
+          <button onclick={clearSchedule} class="btn btn-neutral">
+            <PhBackspaceDuotone /> Clear Schedule
+          </button>
+        </div>
+      </fieldset>
+    </Panel>
+  </div>
 
   <Panel title="Edit Schedules">
     <button class="btn join-item mb-4" onclick={loadSchedules}>
