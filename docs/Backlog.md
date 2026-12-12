@@ -33,6 +33,30 @@ Imported clips fetch every frame they show, uncompressed: about 6 KB a frame for
 layout, or 40 MB for a three-minute song at 25 ms. That's fine on a home network, but slow
 from a Pi over Wi-Fi. LED frames compress very well, so sending them gzipped would help.
 
+## Sequence editor pop-out
+
+The pop-out preview is meant for a second monitor, but it has scroll bars, and the main
+window keeps showing its own preview. Opening the pop-out should hide the preview in the
+main window, and closing it should bring the preview back. Only one pop-out should open at a
+time.
+
+## Repeats every
+
+The clip form could say how long an effect takes to come back to where it started, in
+seconds and frames, so a clip can be made a length that loops perfectly. Each effect would
+work it out from its settings and the clip's speed: Stripes come round when every colour
+has passed, a Colour Wash when it's been through its palette. Effects that are random, like
+Twinkle and Sparkle, never repeat exactly, so they'd say so. When the time isn't a whole
+number of frames, it could suggest the shortest length that is, such as "4 times round is
+exactly 100 frames".
+
+## Frame rate
+
+Every project is made at 25 ms a step, 40 frames a second, and it can't be changed. It could
+be chosen when a project is made, and changed later. Changing it means converting each
+clip's start and length, which are counted in frames, to keep them at the same times.
+Imported clips start at a time in milliseconds, so they stay as they are.
+
 ## Lip sync
 
 A face whose mouth follows the words of a song by itself, as xLights' Faces effect does.
