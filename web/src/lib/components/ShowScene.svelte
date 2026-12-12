@@ -24,6 +24,7 @@
   } from "three";
 
   import { dracoLoader } from "#lib/draco.js";
+  import { deepenColours } from "#lib/houseColours.js";
   import { meshVersion } from "#lib/stores.js";
 
   /**
@@ -260,7 +261,8 @@
       scale={[m.scale_x, m.scale_y, m.scale_z]}
       position={[m.pos_x, m.pos_y, m.pos_z]}
       rotation={[m.rot_x, m.rot_y, m.rot_z]}
-      dracoLoader={dracoLoader()} />
+      dracoLoader={dracoLoader()}
+      onload={(gltf) => deepenColours(gltf.scene)} />
   {/each}
 </T.Group>
 
