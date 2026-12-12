@@ -93,7 +93,8 @@
           <span class="label">Name</span>
           <input type="text" bind:value={newProjectName} placeholder="New project name" />
         </label>
-        <label class="select select-sm join-item w-auto">
+        <!-- Squeezed any narrower, its arrow covers the rate -->
+        <label class="select select-sm join-item w-auto shrink-0">
           <span class="label">Frame rate</span>
           <select bind:value={newStepTimeMs}>
             {#each FRAME_RATES as rate (rate.stepTimeMs)}

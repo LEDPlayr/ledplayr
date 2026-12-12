@@ -641,7 +641,7 @@
           Frame {currentFrame} · {formatTime(currentFrame, project.step_time_ms)}
         </span>
 
-        <label class="select select-sm w-auto">
+        <label class="select select-sm w-auto shrink-0">
           <span class="label">Frame rate</span>
           <select
             value={project.step_time_ms}
