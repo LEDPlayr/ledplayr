@@ -57,6 +57,15 @@ be chosen when a project is made, and changed later. Changing it means convertin
 clip's start and length, which are counted in frames, to keep them at the same times.
 Imported clips start at a time in milliseconds, so they stay as they are.
 
+## Play a sequence or playlist from the UI
+
+The player can be stopped, following the schedule, playing a playlist, playing a sequence,
+or testing, and the server can already play a single sequence or playlist
+(`/api/player/sequence/{sequence}` and `/api/player/playlist/{playlist}`). Nothing in the
+UI uses them yet. They're for one-off shows, and for testing the lights. They could go on
+the Test Display page, beside the test patterns. The sequence editor could have **Bake and
+play**, to see a project on the real lights straight away.
+
 ## Lip sync
 
 A face whose mouth follows the words of a song by itself, as xLights' Faces effect does.
