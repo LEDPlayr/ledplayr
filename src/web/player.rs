@@ -25,6 +25,38 @@ pub async fn get_status(extract::State(state): extract::State<Arc<Mutex<State>>>
     Json(state.player_status.clone()).into_response()
 }
 
+/// What's playing
+///
+/// What the player is doing, and the sequence it's playing, with how far through it is
+#[utoipa::path(
+    get,
+    path = "/api/player/now",
+    responses(
+        (status = 200, description = "What's playing", body = NowPlaying),
+    ),
+    tag = "Player"
+)]
+pub async fn get_now_playing(extract::State(state): extract::State<Arc<Mutex<State>>>) -> Response {
+    let state = state.lock();
+    let playing = state.playing.as_ref();
+    let duration = playing.map(|p| p.step_time * p.frame_count);
+    Json(NowPlaying {
+        status: state.player_status.clone(),
+        playlist: playing.and_then(|p| p.playlist.clone()),
+        sequence: playing.map(|p| p.sequence.clone()),
+        elapsed_ms: playing
+            .zip(duration)
+            .map(|(p, d)| p.started.elapsed().min(d).as_millis() as u64),
+        duration_ms: duration.map(|d| d.as_millis() as u64),
+        loop_number: playing.map(|p| p.loop_number),
+        loop_count: playing.and_then(|p| p.loop_count),
+        until: playing
+            .and_then(|p| p.until)
+            .map(|t| t.format("%H:%M").to_string()),
+    })
+    .into_response()
+}
+
 /// Start the player scheduling
 #[utoipa::path(
     post,

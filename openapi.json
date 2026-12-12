@@ -1461,6 +1461,28 @@
         }
       }
     },
+    "/api/player/now": {
+      "get": {
+        "tags": [
+          "Player"
+        ],
+        "summary": "What's playing",
+        "description": "What the player is doing, and the sequence it's playing, with how far through it is",
+        "operationId": "get_now_playing",
+        "responses": {
+          "200": {
+            "description": "What's playing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NowPlaying"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/player/playlist/{playlist}": {
       "post": {
         "tags": [
@@ -3889,6 +3911,81 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          }
+        }
+      },
+      "NowPlaying": {
+        "type": "object",
+        "description": "What the player is doing, and what it's playing",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "duration_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How long the sequence is",
+            "example": 184000,
+            "minimum": 0
+          },
+          "elapsed_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How far into the sequence it was when this was sent",
+            "example": 61250,
+            "minimum": 0
+          },
+          "loop_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "How many times the playlist plays, or null if it goes on until it's stopped",
+            "example": 3,
+            "minimum": 0
+          },
+          "loop_number": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Which time round the playlist it is, from 1",
+            "example": 2,
+            "minimum": 0
+          },
+          "playlist": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The playlist it's playing from, if it's playing one",
+            "example": "Evening"
+          },
+          "sequence": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "Jingle Bells"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PlayerStatus"
+          },
+          "until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the schedule it's playing for ends, as a time of day on the player's clock",
+            "example": "22:00"
           }
         }
       },

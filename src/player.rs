@@ -21,7 +21,7 @@ use crate::{
     fseq::parser::FSeq,
     models::{PlayerState, PlayerStatus},
     patterns,
-    state::State,
+    state::{Playing, State},
     storage,
 };
 
@@ -178,11 +178,14 @@ async fn check_for_schedules(
         playlist.name,
         end_time
     );
+    let end_time = end_time.with_timezone(&chrono::Local);
     let show = Show {
+        playlist: Some(playlist.name),
         sequences,
         repeat: playlist.repeat,
         loop_count: playlist.loop_count,
         end: Some(Instant::now() + remaining),
+        until: Some(end_time),
     };
     show.play(state, cancel, player_state, outputs).await
 }
@@ -198,6 +201,7 @@ async fn run_playlist(
         .with_context(|| format!("There's no playlist called '{name}'"))?;
 
     let show = Show {
+        playlist: Some(playlist.name),
         sequences: sequences
             .into_iter()
             .filter(|s| s.enabled)
@@ -206,6 +210,7 @@ async fn run_playlist(
         repeat: playlist.repeat,
         loop_count: playlist.loop_count,
         end: None,
+        until: None,
     };
     show.play(state, cancel, player_state, outputs).await
 }
@@ -221,24 +226,56 @@ async fn run_sequence(
         .with_context(|| format!("There's no sequence called '{name}'"))?;
 
     let show = Show {
+        playlist: None,
         sequences: vec![(true, sequence)],
         repeat: false,
         loop_count: 1,
         end: None,
+        until: None,
     };
     show.play(state, cancel, player_state, outputs).await
 }
 
 struct Show {
+    /// The playlist it's from, if any
+    playlist: Option<String>,
     /// Whether to move on after playing each sequence once, and the sequence
     sequences: Vec<(bool, Sequence)>,
     repeat: bool,
     loop_count: i32,
     end: Option<Instant>,
+    /// When the schedule it's for ends, to say so
+    until: Option<chrono::DateTime<chrono::Local>>,
 }
 
 impl Show {
     async fn play(
+        &self,
+        state: &Arc<Mutex<State>>,
+        cancel: &CancellationToken,
+        player_state: &mut Receiver<PlayerState>,
+        outputs: &Outputs,
+    ) -> Result<()> {
+        let result = self.play_all(state, cancel, player_state, outputs).await;
+        state.lock().playing = None;
+        result
+    }
+
+    /// Say what's playing, for the home page
+    fn report(&self, state: &Arc<Mutex<State>>, sequence: &LoadedSequence, name: &str, loops: i32) {
+        state.lock().playing = Some(Playing {
+            playlist: self.playlist.clone(),
+            sequence: name.to_string(),
+            started: Instant::now(),
+            frame_count: sequence.fseq.frame_count,
+            step_time: sequence.step_time,
+            loop_number: loops as u32 + 1,
+            loop_count: (!self.repeat).then_some(self.loop_count.max(0) as u32),
+            until: self.until,
+        });
+    }
+
+    async fn play_all(
         &self,
         state: &Arc<Mutex<State>>,
         cancel: &CancellationToken,
@@ -262,6 +299,7 @@ impl Show {
                 let mut loaded = LoadedSequence::load(state, sequence, outputs)?;
 
                 loop {
+                    self.report(state, &loaded, &sequence.name, loops);
                     let finished = self.play_once(&mut loaded, cancel, player_state, outputs);
                     if !finished.await? {
                         return Ok(());

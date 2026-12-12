@@ -223,6 +223,38 @@ export type NodeRange = {
   start: number;
 };
 
+/**
+ * What the player is doing, and what it's playing
+ */
+export type NowPlaying = {
+  /**
+   * How long the sequence is
+   */
+  duration_ms?: number | null;
+  /**
+   * How far into the sequence it was when this was sent
+   */
+  elapsed_ms?: number | null;
+  /**
+   * How many times the playlist plays, or null if it goes on until it's stopped
+   */
+  loop_count?: number | null;
+  /**
+   * Which time round the playlist it is, from 1
+   */
+  loop_number?: number | null;
+  /**
+   * The playlist it's playing from, if it's playing one
+   */
+  playlist?: string | null;
+  sequence?: string | null;
+  status: PlayerStatus;
+  /**
+   * When the schedule it's playing for ends, as a time of day on the player's clock
+   */
+  until?: string | null;
+};
+
 export type NumberedPlaylist = {
   id: number;
   name: string;
@@ -1517,6 +1549,22 @@ export type GetStatusResponses = {
 };
 
 export type GetStatusResponse = GetStatusResponses[keyof GetStatusResponses];
+
+export type GetNowPlayingData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/player/now";
+};
+
+export type GetNowPlayingResponses = {
+  /**
+   * What's playing
+   */
+  200: NowPlaying;
+};
+
+export type GetNowPlayingResponse = GetNowPlayingResponses[keyof GetNowPlayingResponses];
 
 export type RunPlaylistData = {
   body?: never;

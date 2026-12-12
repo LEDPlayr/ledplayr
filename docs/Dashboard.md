@@ -71,6 +71,13 @@ line saying so.
 
 **Goal:** The page says what's playing, how far through, and can stop or start it.
 
+**Status:** Done. The player says what it's playing as each sequence starts, and
+`/api/player/now` gives how far through it is when it answers, so a phone whose clock is
+wrong still shows the right place. On a copy of the instance, with no network, the bar
+stayed within a quarter of a second of the player's own position. Stop and Start Scheduler
+work from the page. Started by the scheduler, it names the schedule's playlist and when it
+ends.
+
 ### Tasks
 1. The player keeps what it's doing where the web server can read it: the mode, the
    playlist, the sequence, when the sequence started, its length, and which time round
@@ -119,15 +126,16 @@ line saying so.
 
 ---
 
-## Questions
+## Stretch goals
 
-- **Playing something from the home page.** The backlog has "Play a sequence or playlist
-  from the UI". The home page is a natural place for it: choose one and play it now. It
-  could be a fourth milestone here, or stay on the Test Display page as planned.
-- **A live view.** The page could show the house lit as it is now, by playing the same
-  sequence in step with the player. It looks good, but it's a lot to send to a phone, and
-  "Compress frames sent to the sequence editor" in the backlog would need doing first. This
-  plan leaves it out.
+For later, once the three milestones are done.
+
+- **Playing something from the home page.** Choose a sequence or playlist and play it now,
+  for a one-off show or to test the lights. The server can already do it. It's also in
+  `docs/Backlog.md`, with a **Bake and play** button for the sequence editor.
+- **A live view.** The house lit as it is now, by playing the same sequence in step with
+  the player. It's a lot to send to a phone, so "Compress frames sent to the sequence
+  editor" in the backlog would come first.
 
 ## Not in this plan
 

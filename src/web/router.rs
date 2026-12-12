@@ -108,6 +108,7 @@ pub async fn run_server(state: Arc<Mutex<State>>, cancel: CancellationToken) {
         )
         .route("/api/system", get(system::get_system))
         .route("/api/player", get(player::get_status))
+        .route("/api/player/now", get(player::get_now_playing))
         .route("/api/player/schedule", post(player::start_scheduler))
         .route("/api/player/stop", post(player::stop))
         .route("/api/player/test", post(player::run_test))

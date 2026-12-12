@@ -174,6 +174,32 @@ pub enum PlayerState {
     Stop,
 }
 
+/// What the player is doing, and what it's playing
+#[derive(Debug, Serialize, ToSchema)]
+pub struct NowPlaying {
+    pub status: PlayerStatus,
+    /// The playlist it's playing from, if it's playing one
+    #[schema(example = "Evening")]
+    pub playlist: Option<String>,
+    #[schema(example = "Jingle Bells")]
+    pub sequence: Option<String>,
+    /// How far into the sequence it was when this was sent
+    #[schema(example = 61250)]
+    pub elapsed_ms: Option<u64>,
+    /// How long the sequence is
+    #[schema(example = 184000)]
+    pub duration_ms: Option<u64>,
+    /// Which time round the playlist it is, from 1
+    #[schema(example = 2)]
+    pub loop_number: Option<u32>,
+    /// How many times the playlist plays, or null if it goes on until it's stopped
+    #[schema(example = 3)]
+    pub loop_count: Option<u32>,
+    /// When the schedule it's playing for ends, as a time of day on the player's clock
+    #[schema(example = "22:00")]
+    pub until: Option<String>,
+}
+
 #[derive(Debug, PartialEq, Serialize, Clone, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PlayerStatus {

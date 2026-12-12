@@ -63,6 +63,8 @@ import type {
   GetMediaData,
   GetMediaErrors,
   GetMediaResponses,
+  GetNowPlayingData,
+  GetNowPlayingResponses,
   GetPictureData,
   GetPictureErrors,
   GetPictureFileData,
@@ -691,6 +693,19 @@ export const getStatus = <ThrowOnError extends boolean = false>(
 ): RequestResult<GetStatusResponses, GetStatusErrors, ThrowOnError> =>
   (options?.client ?? client).get<GetStatusResponses, GetStatusErrors, ThrowOnError>({
     url: "/api/player",
+    ...options,
+  });
+
+/**
+ * What's playing
+ *
+ * What the player is doing, and the sequence it's playing, with how far through it is
+ */
+export const getNowPlaying = <ThrowOnError extends boolean = false>(
+  options?: Options<GetNowPlayingData, ThrowOnError>,
+): RequestResult<GetNowPlayingResponses, unknown, ThrowOnError> =>
+  (options?.client ?? client).get<GetNowPlayingResponses, unknown, ThrowOnError>({
+    url: "/api/player/now",
     ...options,
   });
 
