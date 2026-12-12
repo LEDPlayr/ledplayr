@@ -29,6 +29,7 @@ import type {
   StrobeParams,
   TwinkleParams,
 } from "#lib/lightEffects.js";
+import type { PictureParams } from "#lib/pictureEffect.js";
 
 import { secondsSinceLastBeat } from "#lib/audioEnvelope.js";
 import {
@@ -74,7 +75,8 @@ import {
   strobe,
   twinkle,
 } from "#lib/lightEffects.js";
-import { projectNodes } from "#lib/projection.js";
+import { drawPicture, loadedPicture } from "#lib/pictureEffect.js";
+import { projectNodes, projectShape } from "#lib/projection.js";
 import { rotate } from "#lib/utils.js";
 
 /**
@@ -101,7 +103,7 @@ export const DIMENSION_LABELS: Record<Dimension, string> = {
   "3d": "3D",
 };
 
-const GROUPS = ["Basic", "Movement", "Nature", "Music", "Celebration"] as const;
+const GROUPS = ["Basic", "Movement", "Nature", "Music", "Celebration", "Pictures"] as const;
 export type EffectGroup = (typeof GROUPS)[number];
 
 /** One thing the user can change. `key` is a path into the params, like `origin.x`. */
@@ -128,7 +130,9 @@ export type Setting =
   | { kind: "palette"; key: string }
   /** Colours used one after another, as a palette whose positions don't matter */
   | { kind: "colors"; key: string }
-  | { kind: "pattern"; key: string };
+  | { kind: "pattern"; key: string }
+  /** One of the pictures on the Pictures page, by name */
+  | { kind: "picture"; key: string; label: string };
 
 /** What an effect is drawn from, besides its settings */
 interface DrawContext {
@@ -140,6 +144,8 @@ interface DrawContext {
   stepTimeMs: number;
   /** The camera a 2D effect is seen through, or `null` for top-down */
   scene: Scene | null;
+  /** Seen straight on instead of through `scene` */
+  straightOn: boolean;
   audio: AudioEnvelope;
   /** Gradients from the server, keyed by `${pattern}@${count}` */
   patterns: Record<string, Color[]>;
@@ -174,6 +180,8 @@ export interface EffectDefinition {
   shared?: string[];
   /** The dimension it starts in, if not the first */
   preferred?: Dimension;
+  /** In 2D, it starts seen straight on, rather than top-down */
+  straightOn?: boolean;
   /** In the order they're offered */
   variants: Partial<Record<Dimension, Variant>>;
 }
@@ -191,7 +199,7 @@ function across<P>(
 ): Variant<P>["draw"] {
   return (params, nodes, context) => {
     const at = prepare(params, context);
-    return projectNodes(context.scene, nodes).map(({ u, v }) => at(u, v));
+    return projectNodes(context.scene, nodes, context.straightOn).map(({ u, v }) => at(u, v));
   };
 }
 
@@ -1366,6 +1374,46 @@ export const EFFECTS: EffectDefinition[] = [
         }),
         settings: [clearBackground, ...fireworksSettings],
         draw: (p, nodes, { seed, t }) => fireworks3d(nodes, seed, t, p),
+      }),
+    },
+  },
+  {
+    id: "picture",
+    name: "Picture",
+    group: "Pictures",
+    straightOn: true,
+    variants: {
+      "2d": variant<PictureParams>({
+        defaults: () => ({
+          picture: "",
+          fit: "fit",
+          background: null,
+          offsetX: 0,
+          offsetY: 0,
+        }),
+        settings: [
+          { kind: "picture", key: "picture", label: "Picture" },
+          {
+            kind: "choice",
+            key: "fit",
+            label: "Shape",
+            options: [
+              { value: "fit", label: "Fit: show all of it" },
+              { value: "fill", label: "Fill: cover every light" },
+              { value: "stretch", label: "Stretch to the lights" },
+            ],
+          },
+          clearBackground,
+          { kind: "number", key: "offsetX", label: "Move Right (widths)", step: 0.05 },
+          { kind: "number", key: "offsetY", label: "Move Up (heights)", step: 0.05 },
+        ],
+        draw: (p, nodes, { scene, straightOn, t }) =>
+          drawPicture(
+            projectShape(scene, nodes, straightOn),
+            loadedPicture(p.picture),
+            t * 1000,
+            p,
+          ),
       }),
     },
   },

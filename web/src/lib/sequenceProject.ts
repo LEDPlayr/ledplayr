@@ -18,6 +18,9 @@ export interface EffectClipEffect {
   params: Record<string, unknown>;
   /** The camera a 2D effect is seen through, or `null` for top-down */
   projection_scene: string | null;
+  /** A 2D effect is seen straight on, whatever `projection_scene` is. Unset in projects
+   * from before it. */
+  straight_on?: boolean;
 }
 
 /** Frames of another sequence, such as one imported from xLights. Each light shows

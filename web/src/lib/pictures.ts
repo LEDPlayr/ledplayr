@@ -76,11 +76,6 @@ function originalExtension(file: File): string {
   );
 }
 
-/**
- * Scales `source` to `width` × `height`, each pixel the average of the pixels it covers,
- * so a big picture made small looks right rather than speckled. The same size gives back
- * exactly the same pixels. Clear pixels don't count toward the colour.
- */
 /** Pixels, as in `ImageData`: red, green, blue and alpha, a row at a time */
 export interface Pixels {
   data: Uint8ClampedArray<ArrayBuffer>;
@@ -88,6 +83,11 @@ export interface Pixels {
   height: number;
 }
 
+/**
+ * Scales `source` to `width` × `height`, each pixel the average of the pixels it covers,
+ * so a big picture made small looks right rather than speckled. The same size gives back
+ * exactly the same pixels. Clear pixels don't count toward the colour.
+ */
 export function boxResize(source: Pixels, width: number, height: number): Pixels {
   const out = new Uint8ClampedArray(width * height * 4);
   const sx = source.width / width;

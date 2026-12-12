@@ -9,6 +9,7 @@ import { renderMixdown } from "#lib/audioMixdown.js";
 import { bakeSequence, fileUpload, getSequenceMeta } from "#lib/client/index.js";
 import { loadImportedFrames } from "#lib/importedFrames.js";
 import { loadProjectPatterns } from "#lib/patterns.js";
+import { loadProjectPictures } from "#lib/pictureEffect.js";
 import { composite } from "#lib/sequenceCompositor.js";
 import { isImported, totalFrames } from "#lib/sequenceProject.js";
 import { patterns as patternStore } from "#lib/stores.js";
@@ -40,6 +41,7 @@ export async function bakeProject(
 ): Promise<{ error?: string }> {
   await loadProjectPatterns(project, index);
   await loadImportedFrames(project, index, (done) => onProgress(done / 2));
+  await loadProjectPictures(project);
   const patterns = get(patternStore);
 
   const frameCount = totalFrames(project);

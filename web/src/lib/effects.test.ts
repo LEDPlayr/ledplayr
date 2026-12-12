@@ -232,6 +232,7 @@ test("every effect can be found by part of its name", () => {
     "Nature",
     "Music",
     "Celebration",
+    "Pictures",
   ]);
 });
 
@@ -398,6 +399,7 @@ test("3D ripples start from the middle of the lights, unless saved with an origi
     frame: 0,
     stepTimeMs: 25,
     scene: null,
+    straightOn: false,
     audio: emptyAudioEnvelope(1),
     patterns: {},
     seed: 1,

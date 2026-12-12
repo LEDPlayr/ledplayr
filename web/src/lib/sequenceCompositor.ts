@@ -47,6 +47,7 @@ function drawEffect(
     frame,
     stepTimeMs,
     scene,
+    straightOn: effect.dimension === "2d" && effect.straight_on === true,
     audio,
     patterns,
     seed: hashString(clip.id),

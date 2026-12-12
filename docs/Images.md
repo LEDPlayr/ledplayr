@@ -104,6 +104,15 @@ convert it again at another size from the original.
 
 **Goal:** A still picture on any prop.
 
+**Status:** Done. Santa's face as a 32 × 32 PNG bakes to exactly the original Matrix
+lights, and so does the same face enlarged to 512 × 512, because each light averages the
+square of pixels it covers. Straight on finds the surface the lights are closest to, and
+any 2D effect can use it. It's kept in a clip as `straight_on`, not as a camera's name,
+because any name could belong to a real camera. Across the whole house from the Front
+camera, Santa's hat is along the top and his face below it. A picture that's still
+loading shows the background, so the preview fills in when it arrives. Pictures already
+play their frames on a loop; Milestone 3 adds the choices.
+
 ### Tasks
 1. Add **Picture**, in a new *Pictures* group, across the view.
 2. Add the **Straight on** camera.

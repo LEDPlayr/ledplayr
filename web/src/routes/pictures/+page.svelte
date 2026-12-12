@@ -11,6 +11,7 @@
   import Delete from "#lib/components/Delete.svelte";
   import Panel from "#lib/components/Panel.svelte";
   import PicturePreview from "#lib/components/PicturePreview.svelte";
+  import { forgetPicture } from "#lib/pictureEffect.js";
   import {
     DEFAULT_SIZE,
     fetchOriginal,
@@ -46,6 +47,7 @@
       await uploadPicture(name, file, at, (done, of) => {
         working = { name, fraction: done / of };
       });
+      forgetPicture(name);
       notify(`Saved ${name}`, "success");
     } catch (e) {
       notify(`Couldn't save ${name}: ${e instanceof Error ? e.message : e}`, "error");
@@ -83,6 +85,7 @@
   async function remove(picture: Picture) {
     const { error } = await delPicture({ path: { name: picture.name } });
     if (error) notify(`Couldn't delete ${picture.name}: ${error.error}`, "error");
+    else forgetPicture(picture.name);
     await load();
   }
 </script>

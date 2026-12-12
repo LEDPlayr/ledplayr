@@ -90,7 +90,14 @@
   let effectId = $state(initialEffect?.effect);
   let dimension: Dimension = $state(initialEffect?.dimension ?? "any");
   let params: Record<string, unknown> = $state($state.snapshot(initialEffect?.params) ?? {});
-  let projectionScene = $state(initialEffect?.projection_scene ?? "");
+  // "top", "straight", or "scene:" and a scene's name, which can be anything
+  let camera = $state(
+    initialEffect?.straight_on
+      ? "straight"
+      : initialEffect?.projection_scene
+        ? `scene:${initialEffect.projection_scene}`
+        : "top",
+  );
 
   const definition = $derived(effectId ? findEffect(effectId) : undefined);
   const variant = $derived(definition?.variants[dimension]);
@@ -108,6 +115,7 @@
     const supported = dimensionsOf(effect);
     if (!supported.includes(dimension)) dimension = effect.preferred ?? supported[0];
     params = effect.variants[dimension]?.defaults() ?? {};
+    if (effect.straightOn) camera = "straight";
   }
 
   function pickDimension(d: Dimension) {
@@ -134,7 +142,10 @@
         effect: effectId,
         dimension,
         params: $state.snapshot(params),
-        projection_scene: dimension === "2d" ? projectionScene || null : null,
+        projection_scene:
+          dimension === "2d" && camera.startsWith("scene:") ? camera.slice(6) : null,
+        // Left out otherwise, so clips saved before it are unchanged
+        ...(dimension === "2d" && camera === "straight" ? { straight_on: true } : {}),
       };
     }
     if (!effect) return;
@@ -224,10 +235,11 @@
       {#if variant && dimension === "2d"}
         <label class="select select-sm">
           <span class="label">Camera</span>
-          <select bind:value={projectionScene}>
-            <option value="">Top-down</option>
+          <select bind:value={camera}>
+            <option value="top">Top-down</option>
+            <option value="straight">Straight on</option>
             {#each scenes as scene (scene.name)}
-              <option value={scene.name}>{scene.name}</option>
+              <option value={`scene:${scene.name}`}>{scene.name}</option>
             {/each}
           </select>
         </label>

@@ -6,6 +6,7 @@
   import PhX from "~icons/ph/x";
 
   import PaletteEditor from "#lib/components/sequence/PaletteEditor.svelte";
+  import PicturePicker from "#lib/components/sequence/PicturePicker.svelte";
   import PatternPicker from "#lib/components/test/PatternPicker.svelte";
   import { getSetting, setSetting } from "#lib/effects.js";
   import { hexToRGB8, rgb8ToHex } from "#lib/utils.js";
@@ -140,6 +141,10 @@
             </button>
           </div>
         </div>
+      {:else if setting.kind === "picture"}
+        <PicturePicker
+          label={setting.label}
+          bind:value={() => (get(setting.key) as string) ?? "", (v) => set(setting.key, v)} />
       {:else if setting.kind === "pattern"}
         <PatternPicker
           bind:pattern={() => get(setting.key) as Pattern, (v) => set(setting.key, v)} />

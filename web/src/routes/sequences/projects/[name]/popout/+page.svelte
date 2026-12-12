@@ -12,6 +12,7 @@
   import { importedFrames, loadImportedFrames } from "#lib/importedFrames.js";
   import { indexLayout, loadLayout } from "#lib/layout.js";
   import { loadProjectPatterns } from "#lib/patterns.js";
+  import { loadProjectPictures, picturesLoaded } from "#lib/pictureEffect.js";
   import { composite } from "#lib/sequenceCompositor.js";
   import { normalizeProject, totalFrames } from "#lib/sequenceProject.js";
   import { createPreviewChannel, patterns } from "#lib/stores.js";
@@ -131,9 +132,14 @@
     if (project && index) loadImportedFrames(project, index);
   });
 
+  $effect(() => {
+    if (project) loadProjectPictures(project);
+  });
+
   let colors = $derived.by(() => {
     // Imported frames arrive a few at a time
     void $importedFrames;
+    void $picturesLoaded;
     return project && index
       ? composite(project, index, scenesByName, $patterns, $channel.frame, audioEnvelope)
       : [];
