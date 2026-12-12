@@ -1,0 +1,679 @@
+//! Anything that would stop the show looking right, for the home page
+
+use std::collections::{HashMap, HashSet};
+
+use chrono::{DateTime, Datelike, Local, NaiveDateTime};
+use ledplayr_layout::{Layout, WiringEntry};
+use serde::Serialize;
+use utoipa::ToSchema;
+
+use crate::{
+    db::models::{PlaylistAndSeq, Schedule, Sequence},
+    models::PlayerStatus,
+    schedule,
+    state::Unreachable,
+};
+
+/// What's wrong, so the page can offer the right way to put it right
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ProblemKind {
+    /// A show should be on, but the scheduler isn't running
+    SchedulerStopped,
+    NoLayout,
+    /// The player couldn't send to a controller the last time it tried
+    Unreachable,
+    /// A controller that's turned off has lights wired to it
+    ControllerOff,
+    /// Lights that aren't wired to any controller
+    Unwired,
+    /// A scheduled playlist has nothing to play
+    EmptyPlaylist,
+    /// A sequence was baked before the layout last changed
+    OutOfDate,
+    /// A sequence's file, or its audio, is missing
+    MissingFile,
+}
+
+/// One thing that needs attention
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+pub struct Problem {
+    pub kind: ProblemKind,
+    #[schema(example = "wled-roof couldn't be sent to, since 16:31: Network is unreachable")]
+    pub message: String,
+    /// The page where it's put right
+    #[schema(example = "/controllers")]
+    pub link: Option<String>,
+}
+
+/// Everything the checks need to know
+pub struct Facts<'a> {
+    pub now: DateTime<Local>,
+    pub status: &'a PlayerStatus,
+    pub layout: Option<&'a Layout>,
+    pub schedules: &'a [Schedule],
+    pub playlists: &'a [PlaylistAndSeq],
+    pub unreachable: &'a HashMap<String, Unreachable>,
+    /// Whether a sequence file, or a media file when `media` is set, is there
+    pub exists: &'a dyn Fn(&str, bool) -> bool,
+}
+
+fn problem(kind: ProblemKind, message: String, link: Option<&str>) -> Problem {
+    Problem {
+        kind,
+        message,
+        link: link.map(str::to_owned),
+    }
+}
+
+/// A sequence's name, without the `.fseq` it's kept as
+fn sequence_name(file: &str) -> &str {
+    file.strip_suffix(".fseq").unwrap_or(file)
+}
+
+/// `a`, `a and b`, or `a, b and c`
+fn list(names: &[String]) -> String {
+    match names {
+        [] => String::new(),
+        [one] => one.clone(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    }
+}
+
+/// When something happened, as a time if it was today
+fn when(at: DateTime<Local>, now: DateTime<Local>) -> String {
+    if at.date_naive() == now.date_naive() {
+        at.format("%H:%M").to_string()
+    } else {
+        at.format("%-d %b %H:%M").to_string()
+    }
+}
+
+pub fn check(facts: &Facts) -> Vec<Problem> {
+    let now = facts.now.naive_local();
+    let mut problems = Vec::new();
+
+    if let Some(show) = schedule::on_now(facts.schedules, now) {
+        if *facts.status == PlayerStatus::Stopped {
+            problems.push(problem(
+                ProblemKind::SchedulerStopped,
+                format!(
+                    "The scheduler isn't running, but {} should be on until {}.",
+                    show.schedule,
+                    show.end.format("%H:%M")
+                ),
+                None,
+            ));
+        }
+    }
+
+    match facts.layout {
+        Some(layout) => check_layout(facts, layout, &mut problems),
+        None => problems.push(problem(
+            ProblemKind::NoLayout,
+            "There's no layout, so nothing can be played.".into(),
+            Some("/layout"),
+        )),
+    }
+
+    check_playlists(facts, now, &mut problems);
+    problems
+}
+
+fn check_layout(facts: &Facts, layout: &Layout, problems: &mut Vec<Problem>) {
+    let model_name = |id: &str| layout.model(id).map(|m| m.name.clone());
+
+    // Controllers that failed the same way at the same time, such as when the network's
+    // down, are said together, in the layout's order
+    let mut unreachable: Vec<((String, &str), Vec<String>)> = Vec::new();
+    for controller in layout.controllers.iter().filter(|c| c.enabled) {
+        if let Some(failed) = facts.unreachable.get(&controller.id) {
+            let key = (when(failed.since, facts.now), failed.error.as_str());
+            match unreachable.iter_mut().find(|(k, _)| *k == key) {
+                Some((_, names)) => names.push(controller.name.clone()),
+                None => unreachable.push((key, vec![controller.name.clone()])),
+            }
+        }
+    }
+    for ((since, error), names) in unreachable {
+        problems.push(problem(
+            ProblemKind::Unreachable,
+            format!(
+                "{} couldn't be sent to, since {since}: {error}",
+                list(&names)
+            ),
+            Some("/controllers"),
+        ));
+    }
+
+    for controller in layout.controllers.iter().filter(|c| !c.enabled) {
+        let mut wired: Vec<String> = Vec::new();
+        for entry in &controller.wiring {
+            if let WiringEntry::Model { model_id, .. } = entry {
+                if let Some(name) = model_name(model_id).filter(|n| !wired.contains(n)) {
+                    wired.push(name);
+                }
+            }
+        }
+        if !wired.is_empty() {
+            problems.push(problem(
+                ProblemKind::ControllerOff,
+                format!(
+                    "{} is turned off, so {} won't light.",
+                    controller.name,
+                    list(&wired)
+                ),
+                Some("/controllers"),
+            ));
+        }
+    }
+
+    // Which of each model's lights are wired, on any controller. Ones on a controller
+    // that's turned off are said above.
+    let mut wired: HashMap<&str, Vec<bool>> = layout
+        .models
+        .iter()
+        .map(|m| (m.id.as_str(), vec![false; m.nodes.len()]))
+        .collect();
+    for entry in layout.controllers.iter().flat_map(|c| &c.wiring) {
+        let WiringEntry::Model { model_id, range } = entry else {
+            continue;
+        };
+        let Some(lights) = wired.get_mut(model_id.as_str()) else {
+            continue;
+        };
+        let (start, count) = match range {
+            Some(r) => (r.start as usize, r.count as usize),
+            None => (0, lights.len()),
+        };
+        let end = start.saturating_add(count).min(lights.len());
+        for light in lights.iter_mut().take(end).skip(start) {
+            *light = true;
+        }
+    }
+    let unwired: Vec<String> = layout
+        .models
+        .iter()
+        .filter_map(|m| {
+            let lights = &wired[m.id.as_str()];
+            match lights.iter().filter(|w| !**w).count() {
+                0 => None,
+                n if n == lights.len() => Some(m.name.clone()),
+                n => Some(format!("{n} of {}'s {} lights", m.name, lights.len())),
+            }
+        })
+        .collect();
+    if !unwired.is_empty() {
+        problems.push(problem(
+            ProblemKind::Unwired,
+            format!(
+                "{} {} wired to a controller, so won't light.",
+                list(&unwired),
+                if unwired.len() == 1 && !unwired[0].contains(" lights") {
+                    "isn't"
+                } else {
+                    "aren't"
+                }
+            ),
+            Some("/controllers"),
+        ));
+    }
+
+    let fingerprint = layout.fingerprint();
+    let out_of_date: Vec<String> = scheduled_sequences(facts, facts.now.naive_local())
+        .into_iter()
+        .filter(|s| {
+            // Anything baked before fingerprints were saved might be, too
+            s.source_project.is_some() && s.layout_fingerprint.as_ref() != Some(&fingerprint)
+        })
+        .map(|s| sequence_name(&s.name).to_owned())
+        .collect();
+    if !out_of_date.is_empty() {
+        problems.push(problem(
+            ProblemKind::OutOfDate,
+            format!(
+                "{} {} baked before the layout last changed, so might not look right.",
+                list(&out_of_date),
+                if out_of_date.len() == 1 {
+                    "was"
+                } else {
+                    "were"
+                }
+            ),
+            Some("/sequences"),
+        ));
+    }
+}
+
+/// Playlists a schedule that's turned on will play, now or later
+fn scheduled_playlists<'a>(facts: &'a Facts, now: NaiveDateTime) -> Vec<&'a PlaylistAndSeq> {
+    let today = now.date().num_days_from_ce();
+    let ids: HashSet<i32> = facts
+        .schedules
+        .iter()
+        .filter(|s| s.enabled && s.end_date >= today)
+        .map(|s| s.playlist_id)
+        .collect();
+    facts
+        .playlists
+        .iter()
+        .filter(|(p, _)| ids.contains(&p.id))
+        .collect()
+}
+
+/// The sequences they play, each once
+fn scheduled_sequences<'a>(facts: &'a Facts, now: NaiveDateTime) -> Vec<&'a Sequence> {
+    let mut seen = HashSet::new();
+    scheduled_playlists(facts, now)
+        .into_iter()
+        .flat_map(|(_, sequences)| sequences)
+        .filter(|s| s.enabled && seen.insert(s.sequence.id))
+        .map(|s| &s.sequence)
+        .collect()
+}
+
+fn check_playlists(facts: &Facts, now: NaiveDateTime, problems: &mut Vec<Problem>) {
+    for (playlist, sequences) in scheduled_playlists(facts, now) {
+        if !sequences.iter().any(|s| s.enabled) {
+            problems.push(problem(
+                ProblemKind::EmptyPlaylist,
+                format!(
+                    "The {} playlist is scheduled, but has nothing in it to play.",
+                    playlist.name
+                ),
+                Some("/playlists"),
+            ));
+        }
+    }
+
+    for sequence in scheduled_sequences(facts, now) {
+        let name = sequence_name(&sequence.name);
+        let message = if !(facts.exists)(&sequence.name, false) {
+            format!("{name}'s file is missing, so it can't be played.")
+        } else {
+            match &sequence.audio_track {
+                Some(audio) if !(facts.exists)(audio, true) => {
+                    format!("{name}'s audio, {audio}, is missing, so it'll play without it.")
+                }
+                _ => continue,
+            }
+        };
+        problems.push(problem(
+            ProblemKind::MissingFile,
+            message,
+            Some("/sequences"),
+        ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::Ipv4Addr;
+
+    use chrono::{NaiveDate, TimeZone};
+    use ledplayr_layout::{Controller, Model, NodeRange, Placement};
+
+    use super::*;
+    use crate::db::models::{Playlist, SequencePlus};
+
+    fn model(id: &str, lights: usize) -> Model {
+        Model {
+            id: id.into(),
+            name: id.into(),
+            channels_per_node: 3,
+            shape: None,
+            nodes: vec![Default::default(); lights],
+            strands: vec![lights as u32],
+            placement: Placement::default(),
+            submodels: Vec::new(),
+        }
+    }
+
+    fn wire(model_id: &str, range: Option<(u32, u32)>) -> WiringEntry {
+        WiringEntry::Model {
+            model_id: model_id.into(),
+            range: range.map(|(start, count)| NodeRange { start, count }),
+        }
+    }
+
+    fn controller(id: &str, enabled: bool, wiring: Vec<WiringEntry>) -> Controller {
+        Controller {
+            id: id.into(),
+            name: id.into(),
+            address: Ipv4Addr::LOCALHOST,
+            enabled,
+            wiring,
+        }
+    }
+
+    /// Two models, both wired to one controller
+    fn layout() -> Layout {
+        Layout {
+            models: vec![model("Roof", 10), model("Tree", 10)],
+            controllers: vec![controller(
+                "wled-roof",
+                true,
+                vec![wire("Roof", None), wire("Tree", None)],
+            )],
+            ..Default::default()
+        }
+    }
+
+    fn sequence(id: i32, name: &str, layout: &Layout) -> Sequence {
+        Sequence {
+            id,
+            name: name.into(),
+            timestamp: String::new(),
+            step_time: 25,
+            frames: 100,
+            channels: 60,
+            audio_track: None,
+            source_project: Some("Project".into()),
+            channel_map_id: None,
+            layout_fingerprint: Some(layout.fingerprint()),
+        }
+    }
+
+    fn playlist(id: i32, name: &str, sequences: Vec<Sequence>) -> PlaylistAndSeq {
+        (
+            Playlist {
+                id,
+                name: name.into(),
+                description: String::new(),
+                repeat: true,
+                loop_count: 0,
+            },
+            sequences
+                .into_iter()
+                .map(|sequence| SequencePlus {
+                    enabled: true,
+                    play_once: false,
+                    sequence,
+                })
+                .collect(),
+        )
+    }
+
+    fn day(y: i32, m: u32, d: u32) -> i32 {
+        NaiveDate::from_ymd_opt(y, m, d).unwrap().num_days_from_ce()
+    }
+
+    /// Every day in December 2026, 16:30 to 20:30
+    fn schedule(playlist_id: i32) -> Schedule {
+        Schedule {
+            id: 1,
+            name: "Evening".into(),
+            playlist_id,
+            enabled: true,
+            start_date: day(2026, 12, 1),
+            end_date: day(2026, 12, 31),
+            start_time: 16 * 3600 + 30 * 60,
+            end_time: 20 * 3600 + 30 * 60,
+            monday: true,
+            tuesday: true,
+            wednesday: true,
+            thursday: true,
+            friday: true,
+            saturday: true,
+            sunday: true,
+        }
+    }
+
+    fn at(d: u32, h: u32, m: u32) -> DateTime<Local> {
+        Local.with_ymd_and_hms(2026, 12, d, h, m, 0).unwrap()
+    }
+
+    /// Everything that varies between tests, all fine to start with
+    struct World {
+        now: DateTime<Local>,
+        status: PlayerStatus,
+        layout: Option<Layout>,
+        schedules: Vec<Schedule>,
+        playlists: Vec<PlaylistAndSeq>,
+        unreachable: HashMap<String, Unreachable>,
+        missing: Vec<&'static str>,
+    }
+
+    impl World {
+        fn new() -> Self {
+            let layout = layout();
+            let playlists = vec![playlist(
+                7,
+                "Carols",
+                vec![sequence(1, "jingle.fseq", &layout)],
+            )];
+            Self {
+                now: at(12, 12, 0),
+                status: PlayerStatus::Stopped,
+                layout: Some(layout),
+                schedules: vec![schedule(7)],
+                playlists,
+                unreachable: HashMap::new(),
+                missing: Vec::new(),
+            }
+        }
+
+        fn check(&self) -> Vec<(ProblemKind, String)> {
+            let exists = |name: &str, _media: bool| !self.missing.contains(&name);
+            check(&Facts {
+                now: self.now,
+                status: &self.status,
+                layout: self.layout.as_ref(),
+                schedules: &self.schedules,
+                playlists: &self.playlists,
+                unreachable: &self.unreachable,
+                exists: &exists,
+            })
+            .into_iter()
+            .map(|p| (p.kind, p.message))
+            .collect()
+        }
+    }
+
+    #[test]
+    fn all_well() {
+        assert_eq!(World::new().check(), []);
+    }
+
+    #[test]
+    fn the_scheduler_should_be_running() {
+        let mut world = World::new();
+        world.now = at(12, 17, 0);
+        assert_eq!(
+            world.check(),
+            [(
+                ProblemKind::SchedulerStopped,
+                "The scheduler isn't running, but Evening should be on until 20:30.".into()
+            )]
+        );
+        world.status = PlayerStatus::Scheduler;
+        assert_eq!(world.check(), []);
+        // Not after the show's over
+        world.status = PlayerStatus::Stopped;
+        world.now = at(12, 21, 0);
+        assert_eq!(world.check(), []);
+    }
+
+    #[test]
+    fn a_controller_that_cant_be_sent_to() {
+        let mut world = World::new();
+        world.unreachable.insert(
+            "wled-roof".into(),
+            Unreachable {
+                since: at(12, 11, 5),
+                error: "Network is unreachable".into(),
+            },
+        );
+        assert_eq!(
+            world.check(),
+            [(
+                ProblemKind::Unreachable,
+                "wled-roof couldn't be sent to, since 11:05: Network is unreachable".into()
+            )]
+        );
+        // Others that failed the same way are said together
+        let layout = world.layout.as_mut().unwrap();
+        layout
+            .controllers
+            .push(controller("wled-tree", true, Vec::new()));
+        layout
+            .controllers
+            .push(controller("wled-star", true, Vec::new()));
+        for (id, minute) in [("wled-tree", 5), ("wled-star", 6)] {
+            world.unreachable.insert(
+                id.into(),
+                Unreachable {
+                    since: at(12, 11, minute),
+                    error: "Network is unreachable".into(),
+                },
+            );
+        }
+        assert_eq!(
+            world.check(),
+            [
+                (
+                    ProblemKind::Unreachable,
+                    "wled-roof and wled-tree couldn't be sent to, since 11:05: Network is unreachable"
+                        .into()
+                ),
+                (
+                    ProblemKind::Unreachable,
+                    "wled-star couldn't be sent to, since 11:06: Network is unreachable".into()
+                ),
+            ]
+        );
+        world.unreachable.retain(|id, _| id == "wled-roof");
+        world.unreachable.get_mut("wled-roof").unwrap().since = at(10, 18, 0);
+        assert!(world.check()[0].1.contains("since 10 Dec 18:00"));
+        // Not once it's taken out of the layout
+        world.layout.as_mut().unwrap().controllers.clear();
+        assert!(!world
+            .check()
+            .iter()
+            .any(|(k, _)| *k == ProblemKind::Unreachable));
+    }
+
+    #[test]
+    fn a_controller_that_is_turned_off() {
+        let mut world = World::new();
+        world.layout.as_mut().unwrap().controllers[0].enabled = false;
+        assert_eq!(
+            world.check(),
+            [(
+                ProblemKind::ControllerOff,
+                "wled-roof is turned off, so Roof and Tree won't light.".into()
+            )]
+        );
+        // With nothing wired, it doesn't matter
+        world.layout.as_mut().unwrap().controllers[0].wiring.clear();
+        assert!(world.check()[0].1.starts_with("Roof and Tree aren't wired"));
+    }
+
+    #[test]
+    fn lights_that_arent_wired() {
+        let mut world = World::new();
+        let layout = world.layout.as_mut().unwrap();
+        layout.models.push(model("Star", 5));
+        // Baked again since, so only the wiring's wrong
+        world.playlists[0].1[0].sequence.layout_fingerprint =
+            world.layout.as_ref().map(Layout::fingerprint);
+        assert_eq!(
+            world.check(),
+            [(
+                ProblemKind::Unwired,
+                "Star isn't wired to a controller, so won't light.".into()
+            )]
+        );
+        // Split across two controllers, with a gap
+        let layout = world.layout.as_mut().unwrap();
+        layout.controllers[0].wiring[1] = wire("Tree", Some((0, 4)));
+        layout.controllers.push(controller(
+            "wled-tree",
+            true,
+            vec![wire("Tree", Some((6, 4)))],
+        ));
+        assert_eq!(
+            world.check(),
+            [(
+                ProblemKind::Unwired,
+                "2 of Tree's 10 lights and Star aren't wired to a controller, so won't light."
+                    .into()
+            )]
+        );
+    }
+
+    #[test]
+    fn out_of_date_sequences_only_if_scheduled() {
+        let mut world = World::new();
+        world.layout.as_mut().unwrap().models[0].nodes.pop();
+        let stale = sequence(2, "bluey.fseq", &layout());
+        world
+            .playlists
+            .push(playlist(8, "Unscheduled", vec![stale]));
+        // jingle.fseq was baked for the old layout too, but bluey.fseq isn't scheduled
+        assert_eq!(
+            world.check(),
+            [(
+                ProblemKind::OutOfDate,
+                "jingle was baked before the layout last changed, so might not look right.".into()
+            )]
+        );
+    }
+
+    #[test]
+    fn imported_sequences_are_never_out_of_date() {
+        let mut world = World::new();
+        world.playlists[0].1[0].sequence.source_project = None;
+        world.playlists[0].1[0].sequence.layout_fingerprint = None;
+        assert_eq!(world.check(), []);
+    }
+
+    #[test]
+    fn a_scheduled_playlist_with_nothing_to_play() {
+        let mut world = World::new();
+        world.playlists[0].1[0].enabled = false;
+        assert_eq!(
+            world.check(),
+            [(
+                ProblemKind::EmptyPlaylist,
+                "The Carols playlist is scheduled, but has nothing in it to play.".into()
+            )]
+        );
+        // Not once its schedule is over
+        world.now = Local.with_ymd_and_hms(2027, 1, 2, 12, 0, 0).unwrap();
+        assert_eq!(world.check(), []);
+        // Or turned off
+        world.now = at(12, 12, 0);
+        world.schedules[0].enabled = false;
+        assert_eq!(world.check(), []);
+    }
+
+    #[test]
+    fn missing_files() {
+        let mut world = World::new();
+        world.playlists[0].1[0].sequence.audio_track = Some("jingle.mp3".into());
+        world.missing = vec!["jingle.mp3"];
+        assert_eq!(
+            world.check(),
+            [(
+                ProblemKind::MissingFile,
+                "jingle's audio, jingle.mp3, is missing, so it'll play without it.".into()
+            )]
+        );
+        world.missing = vec!["jingle.fseq", "jingle.mp3"];
+        assert_eq!(
+            world.check(),
+            [(
+                ProblemKind::MissingFile,
+                "jingle's file is missing, so it can't be played.".into()
+            )]
+        );
+    }
+
+    #[test]
+    fn no_layout() {
+        let mut world = World::new();
+        world.layout = None;
+        assert_eq!(world.check()[0].0, ProblemKind::NoLayout);
+    }
+}

@@ -401,6 +401,37 @@ export type PlaylistEntry = {
 };
 
 /**
+ * One thing that needs attention
+ */
+export type Problem = {
+  kind: ProblemKind;
+  /**
+   * The page where it's put right
+   */
+  link?: string | null;
+  message: string;
+};
+
+/**
+ * What's wrong, so the page can offer the right way to put it right
+ */
+export const ProblemKind = {
+  SCHEDULER_STOPPED: "scheduler_stopped",
+  NO_LAYOUT: "no_layout",
+  UNREACHABLE: "unreachable",
+  CONTROLLER_OFF: "controller_off",
+  UNWIRED: "unwired",
+  EMPTY_PLAYLIST: "empty_playlist",
+  OUT_OF_DATE: "out_of_date",
+  MISSING_FILE: "missing_file",
+} as const;
+
+/**
+ * What's wrong, so the page can offer the right way to put it right
+ */
+export type ProblemKind = (typeof ProblemKind)[keyof typeof ProblemKind];
+
+/**
  * An editable sequence-editor project document. The shape is owned and
  * validated by the frontend; the backend only stores/retrieves it as opaque JSON.
  */
@@ -1575,6 +1606,31 @@ export type GetStatusResponses = {
 };
 
 export type GetStatusResponse = GetStatusResponses[keyof GetStatusResponses];
+
+export type GetAttentionData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/player/attention";
+};
+
+export type GetAttentionErrors = {
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type GetAttentionError = GetAttentionErrors[keyof GetAttentionErrors];
+
+export type GetAttentionResponses = {
+  /**
+   * What needs attention, if anything
+   */
+  200: Array<Problem>;
+};
+
+export type GetAttentionResponse = GetAttentionResponses[keyof GetAttentionResponses];
 
 export type GetNowPlayingData = {
   body?: never;

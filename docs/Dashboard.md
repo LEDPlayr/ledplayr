@@ -121,10 +121,22 @@ plays next.
 
 **Goal:** The page lists anything that would stop the show looking right.
 
+**Status:** Done. Every check is on the server, at `/api/player/attention`, and the page
+asks every 15 seconds. The player notes each controller it can't send to, and clears it
+when a send gets through. Controllers that failed the same way at the same time, such as
+when the network's down, share one line. On a copy of the instance with no network, each
+problem appeared on the page when it was made and went when it was put right: a
+controller turned off, a model taken off its controller, a light moved under a baked
+sequence, a scheduled playlist with nothing turned on, a missing audio file, a show due
+with the scheduler stopped (put right from the card's own button), and every controller
+failing (put right by pointing them at the machine itself). Only sequences baked from a
+project can go out of date, so imported ones, like everything the local schedules play
+now, never show as out of date.
+
 ### Tasks
 1. The player reports controllers it can't send to, and when they're reachable again.
-2. Check for each problem above. Ones that need the database, such as out-of-date
-   sequences in scheduled playlists, on the server; ones from the layout, in the page.
+2. Check for each problem above, all on the server, at `/api/player/attention`. The
+   layout's on the server too, so there's no need to split them.
 3. The **Needs attention** card, each with a link.
 
 ### Success criteria

@@ -21,7 +21,7 @@ use crate::{
     fseq::parser::FSeq,
     models::{PlayerState, PlayerStatus},
     patterns,
-    state::{Playing, State},
+    state::{Playing, State, Unreachable},
     storage,
 };
 
@@ -100,7 +100,7 @@ async fn run(
 ) -> Result<()> {
     let layout = storage::read_layout(&state.lock().cfg)?.context("There's no layout")?;
     let tracker = TaskTracker::new();
-    let outputs = Outputs::start(layout, &tracker);
+    let outputs = Outputs::start(state, layout, &tracker);
     tracker.close();
 
     let result = match next {
@@ -461,7 +461,7 @@ struct Outputs {
 }
 
 impl Outputs {
-    fn start(layout: Layout, tracker: &TaskTracker) -> Self {
+    fn start(state: &Arc<Mutex<State>>, layout: Layout, tracker: &TaskTracker) -> Self {
         let mut senders = Vec::new();
 
         let controllers = layout.controllers.iter().filter(|c| c.enabled);
@@ -470,10 +470,13 @@ impl Outputs {
             match connect(controller, port) {
                 Ok(conn) => {
                     let (tx, rx) = mpsc::channel(1);
-                    tracker.spawn(sender(controller.name.clone(), conn, rx));
+                    tracker.spawn(sender(state.clone(), controller.clone(), conn, rx));
                     senders.push((controller.clone(), tx));
                 }
-                Err(e) => tracing::error!("Can't use controller '{}': {e:#}", controller.name),
+                Err(e) => {
+                    tracing::error!("Can't use controller '{}': {e:#}", controller.name);
+                    report_unreachable(state, controller, Some(format!("{e:#}")));
+                }
             }
         }
 
@@ -513,20 +516,50 @@ fn connect(controller: &Controller, port: u16) -> Result<DDPConnection> {
     .map_err(|e| anyhow!("Failed to create DDP connection: {e}"))
 }
 
-async fn sender(name: String, mut conn: DDPConnection, mut frames: Receiver<Vec<u8>>) {
+/// Says whether a controller can be sent to, for the home page. `None` when it can.
+fn report_unreachable(state: &Arc<Mutex<State>>, controller: &Controller, error: Option<String>) {
+    let mut state = state.lock();
+    match error {
+        Some(error) => {
+            state.unreachable.insert(
+                controller.id.clone(),
+                Unreachable {
+                    since: chrono::Local::now(),
+                    error,
+                },
+            );
+        }
+        None => {
+            state.unreachable.remove(&controller.id);
+        }
+    }
+}
+
+async fn sender(
+    state: Arc<Mutex<State>>,
+    controller: Controller,
+    mut conn: DDPConnection,
+    mut frames: Receiver<Vec<u8>>,
+) {
+    let name = &controller.name;
     tracing::info!("Started sender for controller: {name}");
 
-    // Only report changes, as there can be 40 frames a second
-    let mut failing = false;
+    // Only report changes, as there can be 40 frames a second. It's not known whether
+    // the last time it was used worked, so the first send is always reported.
+    let mut failing = None;
     while let Some(data) = frames.recv().await {
         match conn.write(&data) {
-            Ok(_) if failing => {
-                tracing::info!("Controller '{name}' is reachable again");
-                failing = false;
+            Ok(_) if failing != Some(false) => {
+                if failing == Some(true) {
+                    tracing::info!("Controller '{name}' is reachable again");
+                }
+                report_unreachable(&state, &controller, None);
+                failing = Some(false);
             }
-            Err(e) if !failing => {
+            Err(e) if failing != Some(true) => {
                 tracing::error!("Couldn't send to controller '{name}': {e}");
-                failing = true;
+                report_unreachable(&state, &controller, Some(e.to_string()));
+                failing = Some(true);
             }
             _ => {}
         }

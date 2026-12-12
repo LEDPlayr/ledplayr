@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{collections::HashMap, time::Duration};
 
 use chrono::{DateTime, Local};
 use diesel::SqliteConnection;
@@ -17,6 +17,15 @@ pub struct State {
     pub player_status: PlayerStatus,
     /// What the player is playing, if anything
     pub playing: Option<Playing>,
+    /// Controllers the player couldn't send to the last time it tried, by their ID
+    pub unreachable: HashMap<String, Unreachable>,
+}
+
+/// Why a controller couldn't be sent to, and since when
+#[derive(Debug, Clone)]
+pub struct Unreachable {
+    pub since: DateTime<Local>,
+    pub error: String,
 }
 
 /// A sequence the player is playing, and where it's from

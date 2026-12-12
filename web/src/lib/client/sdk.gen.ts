@@ -48,6 +48,9 @@ import type {
   FileUploadData,
   FileUploadErrors,
   FileUploadResponses,
+  GetAttentionData,
+  GetAttentionErrors,
+  GetAttentionResponses,
   GetButtonData,
   GetButtonErrors,
   GetButtonResponses,
@@ -693,6 +696,19 @@ export const getStatus = <ThrowOnError extends boolean = false>(
 ): RequestResult<GetStatusResponses, GetStatusErrors, ThrowOnError> =>
   (options?.client ?? client).get<GetStatusResponses, GetStatusErrors, ThrowOnError>({
     url: "/api/player",
+    ...options,
+  });
+
+/**
+ * What needs attention
+ *
+ * Anything that would stop the show looking right, each with where it's put right
+ */
+export const getAttention = <ThrowOnError extends boolean = false>(
+  options?: Options<GetAttentionData, ThrowOnError>,
+): RequestResult<GetAttentionResponses, GetAttentionErrors, ThrowOnError> =>
+  (options?.client ?? client).get<GetAttentionResponses, GetAttentionErrors, ThrowOnError>({
+    url: "/api/player/attention",
     ...options,
   });
 

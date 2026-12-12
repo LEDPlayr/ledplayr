@@ -97,6 +97,7 @@ async fn main() -> Result<()> {
         player_ctrl: player_ctrl_tx,
         player_status: PlayerStatus::Stopped,
         playing: None,
+        unreachable: Default::default(),
     }));
 
     tracker.spawn(button::listen(state.clone(), cancel.clone()));

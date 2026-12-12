@@ -1461,6 +1461,41 @@
         }
       }
     },
+    "/api/player/attention": {
+      "get": {
+        "tags": [
+          "Player"
+        ],
+        "summary": "What needs attention",
+        "description": "Anything that would stop the show looking right, each with where it's put right",
+        "operationId": "get_attention",
+        "responses": {
+          "200": {
+            "description": "What needs attention, if anything",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Problem"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/player/now": {
       "get": {
         "tags": [
@@ -4301,6 +4336,45 @@
             "example": "sequence.fseq"
           }
         }
+      },
+      "Problem": {
+        "type": "object",
+        "description": "One thing that needs attention",
+        "required": [
+          "kind",
+          "message"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ProblemKind"
+          },
+          "link": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The page where it's put right",
+            "example": "/controllers"
+          },
+          "message": {
+            "type": "string",
+            "example": "wled-roof couldn't be sent to, since 16:31: Network is unreachable"
+          }
+        }
+      },
+      "ProblemKind": {
+        "type": "string",
+        "description": "What's wrong, so the page can offer the right way to put it right",
+        "enum": [
+          "scheduler_stopped",
+          "no_layout",
+          "unreachable",
+          "controller_off",
+          "unwired",
+          "empty_playlist",
+          "out_of_date",
+          "missing_file"
+        ]
       },
       "ProjectDocument": {
         "type": "object",

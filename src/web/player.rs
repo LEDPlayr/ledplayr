@@ -7,7 +7,15 @@ use axum::{
 };
 use parking_lot::Mutex;
 
-use crate::{db, models::*, patterns::TestSpec, state::State, web::error::APIError};
+use crate::{
+    attention::{self, Problem},
+    db,
+    models::*,
+    patterns::TestSpec,
+    state::State,
+    storage,
+    web::error::APIError,
+};
 
 /// Get the player status
 #[utoipa::path(
@@ -62,6 +70,54 @@ pub async fn get_now_playing(extract::State(state): extract::State<Arc<Mutex<Sta
         today: now.format("%Y-%m-%d").to_string(),
         upcoming,
     })
+    .into_response()
+}
+
+/// What needs attention
+///
+/// Anything that would stop the show looking right, each with where it's put right
+#[utoipa::path(
+    get,
+    path = "/api/player/attention",
+    responses(
+        (status = 200, description = "What needs attention, if anything", body = Vec<Problem>),
+        (status = 500, description = "Something went wrong", body = Status)
+    ),
+    tag = "Player"
+)]
+pub async fn get_attention(extract::State(state): extract::State<Arc<Mutex<State>>>) -> Response {
+    let mut state = state.lock();
+    let mut facts = || -> anyhow::Result<_> {
+        let layout = storage::read_layout(&state.cfg)?;
+        let schedules = db::get_schedules(&mut state.db_conn)?;
+        let mut playlists = Vec::new();
+        for playlist in db::get_playlists(&mut state.db_conn)? {
+            playlists.extend(db::get_playlist(&mut state.db_conn, playlist.name)?);
+        }
+        Ok((layout, schedules, playlists))
+    };
+    let (layout, schedules, playlists) = match facts() {
+        Ok(facts) => facts,
+        Err(e) => return APIError::UnexpectedError(e).into_response(),
+    };
+    let cfg = &state.cfg;
+    let exists = |name: &str, media: bool| {
+        let kind = if media {
+            storage::StorageType::Media
+        } else {
+            storage::StorageType::Sequences
+        };
+        storage::file_path(cfg, name, kind).is_ok_and(|p| p.is_file())
+    };
+    Json(attention::check(&attention::Facts {
+        now: chrono::Local::now(),
+        status: &state.player_status,
+        layout: layout.as_ref(),
+        schedules: &schedules,
+        playlists: &playlists,
+        unreachable: &state.unreachable,
+        exists: &exists,
+    }))
     .into_response()
 }
 

@@ -1,12 +1,14 @@
 <script lang="ts">
-  import type { NowPlaying } from "#lib/client/index.js";
+  import type { NowPlaying, Problem } from "#lib/client/index.js";
 
+  import PhCheckCircleDuotone from "~icons/ph/check-circle-duotone";
   import PhPlayDuotone from "~icons/ph/play-duotone";
   import PhStopDuotone from "~icons/ph/stop-duotone";
+  import PhWarningDuotone from "~icons/ph/warning-duotone";
 
   import { onMount } from "svelte";
 
-  import { getNowPlaying, startScheduler, stop } from "#lib/client/index.js";
+  import { getAttention, getNowPlaying, startScheduler, stop } from "#lib/client/index.js";
   import Panel from "#lib/components/Panel.svelte";
   import {
     describeNow,
@@ -18,9 +20,12 @@
     timeOf,
   } from "#lib/nowPlaying.js";
   import { notify, updateStatus } from "#lib/utils.js";
+  import { resolve } from "$app/paths";
 
   /** How often to ask the player what it's doing */
   const REFRESH_MS = 2000;
+  /** How often to check for problems, which change less often and take more working out */
+  const CHECK_MS = 15_000;
 
   let now: NowPlaying | undefined = $state();
   /** When `now` arrived, on this page's clock */
@@ -28,6 +33,7 @@
   /** This page's clock, moved on a few times a second for the progress bar */
   let clock = $state(0);
   let busy = $state(false);
+  let problems: Problem[] | undefined = $state();
 
   const described = $derived(now ? describeNow(now) : undefined);
   const elapsed = $derived(now ? elapsedSince(now, clock - receivedAt) : undefined);
@@ -41,12 +47,23 @@
     }
   }
 
+  /** A page's name, from its link, like `Controllers` from `/controllers` */
+  const pageName = (link: string) => link.charAt(1).toUpperCase() + link.slice(2);
+
+  async function check() {
+    const { data } = await getAttention();
+    if (data) problems = data;
+  }
+
   onMount(() => {
     void refresh();
+    void check();
     const asking = setInterval(refresh, REFRESH_MS);
+    const checking = setInterval(check, CHECK_MS);
     const ticking = setInterval(() => (clock = performance.now()), 250);
     return () => {
       clearInterval(asking);
+      clearInterval(checking);
       clearInterval(ticking);
     };
   });
@@ -56,7 +73,7 @@
     try {
       const { error } = await action();
       if (error) notify(`${(error as { error?: string }).error ?? error}`, "error");
-      await Promise.all([refresh(), updateStatus()]);
+      await Promise.all([refresh(), check(), updateStatus()]);
     } finally {
       busy = false;
     }
@@ -71,6 +88,44 @@
   <h1 class="text-2xl">Home</h1>
 
   <div class="grid gap-4 lg:grid-cols-2">
+    <div class="lg:col-span-2">
+      <Panel title="Needs Attention">
+        {#if !problems}
+          <p class="opacity-60">Checking…</p>
+        {:else if problems.length === 0}
+          <p class="flex items-center gap-2" data-testid="all-well">
+            <PhCheckCircleDuotone class="text-success" /> Nothing needs attention.
+          </p>
+        {:else}
+          <ul class="flex flex-col gap-2">
+            {#each problems as problem (problem.kind + problem.message)}
+              <li
+                class="flex flex-wrap items-center gap-x-3 gap-y-1"
+                data-testid="problem"
+                data-kind={problem.kind}>
+                <span class="flex items-start gap-2">
+                  <PhWarningDuotone class="text-warning mt-1 shrink-0" />
+                  {problem.message}
+                </span>
+                {#if problem.kind === "scheduler_stopped"}
+                  <button
+                    class="btn btn-primary btn-xs"
+                    disabled={busy}
+                    onclick={() => act(() => startScheduler())}>
+                    <PhPlayDuotone /> Start Scheduler
+                  </button>
+                {:else if problem.link}
+                  <a class="link text-sm" href={resolve(problem.link as "/")}>
+                    Go to {pageName(problem.link)}
+                  </a>
+                {/if}
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </Panel>
+    </div>
+
     <Panel title="Now Playing">
       {#if !now || !described}
         <p class="opacity-60">Asking the player…</p>
