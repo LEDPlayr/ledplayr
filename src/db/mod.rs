@@ -261,6 +261,23 @@ pub fn new_playlist(
     Ok(Some(()))
 }
 
+/// Renames a playlist where it is, so the schedules that play it still do. `None` if
+/// there's no playlist called `from`; an error if one's already called `to`.
+pub fn rename_playlist(conn: &mut SqliteConnection, from: &str, to: &str) -> Result<Option<()>> {
+    let taken = playlists::table
+        .filter(playlists::name.eq(to))
+        .select(playlists::id)
+        .first::<i32>(conn)
+        .optional()?;
+    if taken.is_some() {
+        bail!("There's already a playlist called '{to}'");
+    }
+    let renamed = diesel::update(playlists::table.filter(playlists::name.eq(from)))
+        .set(playlists::name.eq(to))
+        .execute(conn)?;
+    Ok((renamed > 0).then_some(()))
+}
+
 pub fn del_playlist(conn: &mut SqliteConnection, playlist_name: String) -> Result<Option<()>> {
     let playlist_id = match playlists::table
         .filter(playlists::name.eq(&playlist_name))
@@ -506,5 +523,72 @@ pub fn del_button(conn: &mut SqliteConnection, id: i32) -> Result<Option<()>> {
         Ok(_) => Ok(Some(())),
         Err(NotFound) => Ok(None),
         Err(e) => Err(anyhow!(e)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn conn() -> SqliteConnection {
+        let mut conn = SqliteConnection::establish(":memory:").unwrap();
+        run_migrations(&mut conn).unwrap();
+        conn
+    }
+
+    fn playlist(conn: &mut SqliteConnection, name: &str) -> i32 {
+        let new = NewPlaylist {
+            name: name.into(),
+            description: String::new(),
+            repeat: true,
+            loop_count: 1,
+        };
+        new_playlist(conn, (new, Vec::new())).unwrap().unwrap();
+        get_playlist(conn, name.into()).unwrap().unwrap().0.id
+    }
+
+    #[test]
+    fn renaming_a_playlist_keeps_its_schedules() {
+        let mut conn = conn();
+        let id = playlist(&mut conn, "Evening");
+        playlist(&mut conn, "Carols");
+        new_schedule(
+            &mut conn,
+            NewSchedule {
+                name: "Every night".into(),
+                playlist_id: id,
+                enabled: true,
+                start_date: 0,
+                end_date: 0,
+                start_time: 0,
+                end_time: 0,
+                monday: true,
+                tuesday: true,
+                wednesday: true,
+                thursday: true,
+                friday: true,
+                saturday: true,
+                sunday: true,
+            },
+        )
+        .unwrap();
+
+        rename_playlist(&mut conn, "Evening", "Late")
+            .unwrap()
+            .unwrap();
+        let names: Vec<_> = get_playlists(&mut conn)
+            .unwrap()
+            .into_iter()
+            .map(|p| p.name)
+            .collect();
+        assert_eq!(names, ["Late", "Carols"]);
+        let schedule = get_schedule(&mut conn, "Every night".into())
+            .unwrap()
+            .unwrap();
+        assert_eq!(schedule.playlist_id, id);
+
+        // Not onto another's name, or from one that isn't there
+        assert!(rename_playlist(&mut conn, "Late", "Carols").is_err());
+        assert_eq!(rename_playlist(&mut conn, "Nowhere", "Else").unwrap(), None);
     }
 }

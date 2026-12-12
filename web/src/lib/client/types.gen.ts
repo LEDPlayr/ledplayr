@@ -1902,6 +1902,14 @@ export type UpdatePlaylistData = {
 
 export type UpdatePlaylistErrors = {
   /**
+   * There's no playlist to rename
+   */
+  404: Status;
+  /**
+   * It can't be renamed, as the name's taken
+   */
+  409: Status;
+  /**
    * Incomplete playlist supplied
    */
   422: Status;

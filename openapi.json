@@ -1834,7 +1834,7 @@
           "Playlists"
         ],
         "summary": "Update a playlist",
-        "description": "Create or update the given playlist",
+        "description": "Create or update the given playlist. A different name in the body renames it, keeping\nthe schedules that play it.",
         "operationId": "update_playlist",
         "parameters": [
           {
@@ -1860,6 +1860,26 @@
         "responses": {
           "200": {
             "description": "The requested playlist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There's no playlist to rename",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "It can't be renamed, as the name's taken",
             "content": {
               "application/json": {
                 "schema": {

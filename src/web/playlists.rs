@@ -141,7 +141,8 @@ pub async fn new_playlist(
 
 /// Update a playlist
 ///
-/// Create or update the given playlist
+/// Create or update the given playlist. A different name in the body renames it, keeping
+/// the schedules that play it.
 #[utoipa::path(
     put,
     path = "/api/playlist/{playlist}",
@@ -151,6 +152,8 @@ pub async fn new_playlist(
     request_body(content = Playlist),
     responses(
         (status = 200, description = "The requested playlist", body = Status),
+        (status = 404, description = "There's no playlist to rename", body = Status),
+        (status = 409, description = "It can't be renamed, as the name's taken", body = Status),
         (status = 422, description = "Incomplete playlist supplied", body = Status),
         (status = 500, description = "Something went wrong", body = Status)
     ),
@@ -161,7 +164,18 @@ pub async fn update_playlist(
     extract::Path(playlist_name): extract::Path<String>,
     Json(mut playlist): Json<Playlist>,
 ) -> Response {
-    playlist.name = playlist_name;
+    // A different name in the body renames it, keeping the schedules that play it
+    if playlist.name.is_empty() {
+        playlist.name = playlist_name;
+    } else if playlist.name != playlist_name {
+        let renamed =
+            db::rename_playlist(&mut state.lock().db_conn, &playlist_name, &playlist.name);
+        match renamed {
+            Ok(Some(())) => {}
+            Ok(None) => return APIError::NotFound("Playlist".into()).into_response(),
+            Err(e) => return APIError::Conflict(format!("{e:#}")).into_response(),
+        }
+    }
     create_or_update_playlist(state, playlist).await
 }
 

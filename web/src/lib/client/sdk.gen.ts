@@ -829,7 +829,8 @@ export const getPlaylist = <ThrowOnError extends boolean = false>(
 /**
  * Update a playlist
  *
- * Create or update the given playlist
+ * Create or update the given playlist. A different name in the body renames it, keeping
+ * the schedules that play it.
  */
 export const updatePlaylist = <ThrowOnError extends boolean = false>(
   options: Options<UpdatePlaylistData, ThrowOnError>,
