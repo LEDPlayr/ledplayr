@@ -8,11 +8,6 @@ The local one is 138 MB, so it takes a while to appear, especially from a Pi. Wa
 newer scan of the house. Most of a scan's size is usually its textures, so try resizing
 those first.
 
-## Sequence editor on phones
-
-The column of layer names takes up almost the whole width, which leaves no room for the
-timeline.
-
 ## Lip sync
 
 A face whose mouth follows the words of a song by itself, as xLights' Faces effect does.

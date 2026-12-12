@@ -430,7 +430,8 @@
 </script>
 
 <div class="flex">
-  <div class="shrink-0 basis-80 overflow-x-hidden">
+  <!-- Narrower on phones, so there's room for the timeline -->
+  <div class="shrink-0 basis-36 overflow-x-hidden sm:basis-80">
     <div class="border-base-300 h-6 border-l pl-1"></div>
 
     <div
@@ -470,21 +471,21 @@
           <PhPlusDuotone />
         </button>
         <button
-          class="btn btn-ghost btn-xs"
+          class="btn btn-ghost btn-xs max-sm:hidden"
           aria-label="Move layer up"
           disabled={index === 0}
           onclick={() => moveLayer(index, -1)}>
           <PhArrowUp />
         </button>
         <button
-          class="btn btn-ghost btn-xs"
+          class="btn btn-ghost btn-xs max-sm:hidden"
           aria-label="Move layer down"
           disabled={index === project.layers.length - 1}
           onclick={() => moveLayer(index, 1)}>
           <PhArrowDown />
         </button>
         <button
-          class="btn btn-ghost btn-xs"
+          class="btn btn-ghost btn-xs max-sm:hidden"
           aria-label="Remove layer"
           onclick={() => removeLayer(layer.id)}>
           <PhTrashDuotone />
@@ -508,7 +509,7 @@
       <div
         popover
         id="layer-popover-{layer.id}"
-        class="dropdown rounded-box bg-base-100 border-base-300 w-72 border p-3 text-sm shadow-sm"
+        class="dropdown rounded-box bg-base-100 border-base-300 w-72 max-w-[calc(100vw-1rem)] border p-3 text-sm shadow-sm"
         style="position-anchor:--layer-anchor-{layer.id};">
         <div class="flex flex-col gap-2">
           <span class="font-semibold">Target</span>
@@ -575,6 +576,27 @@
               class="range range-sm grow" />
             <span class="w-10 text-right text-xs">{layer.opacity}%</span>
           </label>
+
+          <!-- On phones, the row only has room for the gear and adding a clip -->
+          <div class="flex gap-1 sm:hidden">
+            <button
+              class="btn btn-sm grow"
+              disabled={index === 0}
+              onclick={() => moveLayer(index, -1)}>
+              <PhArrowUp /> Up
+            </button>
+            <button
+              class="btn btn-sm grow"
+              disabled={index === project.layers.length - 1}
+              onclick={() => moveLayer(index, 1)}>
+              <PhArrowDown /> Down
+            </button>
+            <button
+              class="btn btn-sm btn-error btn-soft grow"
+              onclick={() => removeLayer(layer.id)}>
+              <PhTrashDuotone /> Remove
+            </button>
+          </div>
         </div>
       </div>
     {/each}
@@ -619,7 +641,7 @@
         {#each project.audio_clips as clip (clip.id)}
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
           <div
-            class="bg-secondary/70 text-secondary-content absolute top-0 h-full cursor-grab overflow-hidden rounded-sm px-1 text-xs whitespace-nowrap active:cursor-grabbing"
+            class="bg-secondary/70 text-secondary-content absolute top-0 h-full cursor-grab touch-none overflow-hidden rounded-sm px-1 text-xs whitespace-nowrap active:cursor-grabbing"
             style="left: {clip.start_frame * pxPerFrame}px; width: {clip.length_frames *
               pxPerFrame}px; "
             onclick={(e) => e.stopPropagation()}
@@ -628,7 +650,7 @@
             onpointerup={endAudioDrag}>
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
             <div
-              class="absolute top-0 left-0 z-10 h-full w-1.5 cursor-ew-resize"
+              class="absolute top-0 left-0 z-10 h-full w-1.5 cursor-ew-resize touch-none pointer-coarse:w-4"
               onclick={(e) => e.stopPropagation()}
               onpointerdown={(e) => startAudioResize(e, clip, "left")}
               onpointermove={onAudioResizeMove}
@@ -644,7 +666,7 @@
             <span class="relative z-10">{clip.file}</span>
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
             <div
-              class="absolute top-0 right-0 z-10 h-full w-1.5 cursor-ew-resize"
+              class="absolute top-0 right-0 z-10 h-full w-1.5 cursor-ew-resize touch-none pointer-coarse:w-4"
               onclick={(e) => e.stopPropagation()}
               onpointerdown={(e) => startAudioResize(e, clip, "right")}
               onpointermove={onAudioResizeMove}
@@ -661,7 +683,7 @@
           {#each layer.clips as clip (clip.id)}
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
             <div
-              class="bg-primary/70 text-primary-content absolute top-0 h-full cursor-grab overflow-hidden rounded-sm px-1 text-xs whitespace-nowrap active:cursor-grabbing"
+              class="bg-primary/70 text-primary-content absolute top-0 h-full cursor-grab touch-none overflow-hidden rounded-sm px-1 text-xs whitespace-nowrap active:cursor-grabbing"
               style="left: {clip.start_frame * pxPerFrame}px; width: {clip.length_frames *
                 pxPerFrame}px;"
               onclick={(e) => e.stopPropagation()}
@@ -670,7 +692,7 @@
               onpointerup={(e) => endDrag(e, layer.id)}>
               <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
               <div
-                class="absolute top-0 left-0 h-full w-1.5 cursor-ew-resize"
+                class="absolute top-0 left-0 h-full w-1.5 cursor-ew-resize touch-none pointer-coarse:w-4"
                 onclick={(e) => e.stopPropagation()}
                 onpointerdown={(e) => startResize(e, clip, layer, "left")}
                 onpointermove={onResizeMove}
@@ -679,7 +701,7 @@
               {effectName(clip.effect)}
               <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
               <div
-                class="absolute top-0 right-0 h-full w-1.5 cursor-ew-resize"
+                class="absolute top-0 right-0 h-full w-1.5 cursor-ew-resize touch-none pointer-coarse:w-4"
                 onclick={(e) => e.stopPropagation()}
                 onpointerdown={(e) => startResize(e, clip, layer, "right")}
                 onpointermove={onResizeMove}
