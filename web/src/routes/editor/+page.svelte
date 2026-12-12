@@ -146,9 +146,7 @@
             </div>
           </div>
 
-          <a
-            href={resolve("/sequences/projects/[name]", { name: p.name })}
-            class="btn btn-sm mt-1">
+          <a href={resolve("/editor/[name]", { name: p.name })} class="btn btn-sm mt-1">
             Open
           </a>
         </div>

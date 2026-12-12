@@ -33,7 +33,7 @@
 </svelte:head>
 
 <div class="flex flex-col gap-4 p-5">
-  <h1 class="text-2xl">View Buttons</h1>
+  <h1 class="text-2xl">Buttons</h1>
 
   <Panel title="Buttons">
     <button class="btn join-item mb-4" onclick={loadButtons}>

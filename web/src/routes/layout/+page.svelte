@@ -366,12 +366,12 @@
 <svelte:window {onkeydown} />
 
 <svelte:head>
-  <title>LEDPlayr: Layout</title>
+  <title>LEDPlayr: Layout & Groups</title>
 </svelte:head>
 
 <div class="flex grow flex-col gap-4 p-5">
   <div class="flex flex-wrap items-center justify-between gap-2">
-    <h1 class="text-2xl">Layout</h1>
+    <h1 class="text-2xl">Layout & Groups</h1>
 
     {#if editor}
       <div class="flex flex-wrap items-center gap-2">

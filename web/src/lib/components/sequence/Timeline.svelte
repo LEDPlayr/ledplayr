@@ -441,7 +441,7 @@
         class="btn btn-ghost btn-xs"
         aria-label="Add audio clip"
         title={mediaFiles.length === 0
-          ? "Upload some audio on Manage Sequences first"
+          ? "Upload some audio on the Sequences page first"
           : "Add audio clip"}
         disabled={mediaFiles.length === 0}
         onclick={() => (audioModal = { clip: undefined })}>

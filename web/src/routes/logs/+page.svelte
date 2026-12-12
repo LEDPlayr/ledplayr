@@ -77,7 +77,7 @@
 </svelte:head>
 
 <div class="flex flex-col gap-4 p-5">
-  <h1 class="text-2xl">View Server Logs</h1>
+  <h1 class="text-2xl">Logs</h1>
 
   <Panel title="Server Logs">
     <div class="join w-full max-w-xl">

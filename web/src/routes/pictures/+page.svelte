@@ -95,7 +95,7 @@
 </svelte:head>
 
 <div class="flex flex-col gap-4 p-5">
-  <h1 class="text-2xl">Manage Pictures</h1>
+  <h1 class="text-2xl">Pictures</h1>
 
   <Panel title="Upload Pictures, GIFs or Videos">
     <form onsubmit={upload} class="flex max-w-xl flex-col gap-3">

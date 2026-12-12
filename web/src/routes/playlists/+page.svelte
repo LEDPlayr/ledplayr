@@ -177,7 +177,7 @@
 </svelte:head>
 
 <div class="flex flex-col gap-4 p-5">
-  <h1 class="text-2xl">Manage Playlists</h1>
+  <h1 class="text-2xl">Playlists</h1>
 
   <Panel title="Playlists">
     {#snippet headerRight()}

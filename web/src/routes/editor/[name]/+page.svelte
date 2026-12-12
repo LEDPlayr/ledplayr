@@ -317,12 +317,7 @@
     const name = popoutWindowName(projectName);
     // Opening it again with its address would reload it, so just find it
     if (poppedOut) window.open("", name)?.focus();
-    else
-      window.open(
-        resolve("/sequences/projects/[name]/popout", { name: projectName }),
-        name,
-        "popup",
-      );
+    else window.open(resolve("/editor/[name]/popout", { name: projectName }), name, "popup");
   };
 
   const bringPreviewBack = () => {
@@ -581,9 +576,7 @@
 <div class="flex grow flex-col gap-4 p-5">
   <div class="flex flex-col gap-1">
     <div class="text-base-content/60 flex items-center gap-1 text-sm">
-      <a
-        href={resolve("/sequences/projects")}
-        class="hover:text-primary flex items-center gap-1">
+      <a href={resolve("/editor")} class="hover:text-primary flex items-center gap-1">
         <PhArrowLeft />
         Sequence Editor
       </a>

@@ -269,12 +269,12 @@
   }} />
 
 <svelte:head>
-  <title>LEDPlayr: Test Display</title>
+  <title>LEDPlayr: Test Lights</title>
 </svelte:head>
 
 <div class="flex grow flex-col gap-4 p-5">
   <div class="flex flex-wrap items-center justify-between gap-2">
-    <h1 class="text-2xl">Test Display</h1>
+    <h1 class="text-2xl">Test Lights</h1>
 
     <div class="flex flex-wrap items-start gap-2">
       <PlayChooser />

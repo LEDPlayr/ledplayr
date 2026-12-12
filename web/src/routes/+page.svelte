@@ -49,7 +49,8 @@
   }
 
   /** A page's name, from its link, like `Controllers` from `/controllers` */
-  const pageName = (link: string) => link.charAt(1).toUpperCase() + link.slice(2);
+  const pageName = (link: string) =>
+    link === "/layout" ? "Layout & Groups" : link.charAt(1).toUpperCase() + link.slice(2);
 
   async function check() {
     const { data } = await getAttention();
@@ -82,11 +83,11 @@
 </script>
 
 <svelte:head>
-  <title>LEDPlayr: Home</title>
+  <title>LEDPlayr: Dashboard</title>
 </svelte:head>
 
 <div class="flex flex-col gap-4 p-5">
-  <h1 class="text-2xl">Home</h1>
+  <h1 class="text-2xl">Dashboard</h1>
 
   <div class="grid gap-4 lg:grid-cols-2">
     <div class="lg:col-span-2">

@@ -165,11 +165,11 @@
 </script>
 
 <svelte:head>
-  <title>LEDPlayr: Configuration</title>
+  <title>LEDPlayr: Settings</title>
 </svelte:head>
 
 <div class="flex flex-col gap-4 p-5">
-  <h1 class="text-2xl">Configuration</h1>
+  <h1 class="text-2xl">Settings</h1>
 
   <Panel title="Time & Timezone">
     <div class="mb-4">

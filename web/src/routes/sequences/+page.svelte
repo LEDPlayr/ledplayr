@@ -177,7 +177,7 @@
 </svelte:head>
 
 <div class="flex flex-col gap-4 p-5">
-  <h1 class="text-2xl">Manage Sequences</h1>
+  <h1 class="text-2xl">Sequences</h1>
 
   {#if outOfDate.length > 0}
     <Panel title="Out of date">
@@ -271,7 +271,7 @@
       <p class="italic">
         No sequences yet. Upload one, or bake one in the <a
           class="link"
-          href={resolve("/sequences/projects")}>
+          href={resolve("/editor")}>
           Sequence Editor
         </a>.
       </p>

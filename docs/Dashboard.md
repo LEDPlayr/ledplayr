@@ -150,7 +150,7 @@ now, never show as out of date.
 For later, once the three milestones are done.
 
 - **Playing something from the home page.** Done: the Now Playing card can play any
-  playlist, or any sequence once. The same control is on the Test Display page, the
+  playlist, or any sequence once. The same control is on the Test Lights page, the
   Playlists page has **Play**, and the sequence editor has **Bake and play**, which plays
   the project on the lights and stays in the editor.
 - **A live view.** The house lit as it is now, by playing the same sequence in step with

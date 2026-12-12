@@ -193,7 +193,7 @@ in its old format, bakes to the same frames as in Milestone 0.
 - VU Bars is now Level Meter, and Bars / Curtain Wipe is Bars. Moving Pattern is an option
   of Pattern.
 - Twinkle, Beat Strobe and Spectrum Wash are still 2D only, until they're reworked.
-- **Test Display** keeps using the server's test patterns. Its tests are played by the
+- **Test Lights** keeps using the server's test patterns. Its tests are played by the
   server on the real lights, and effects are drawn in the browser. Revisit this if the
   page should be able to show any effect.
 
@@ -202,7 +202,7 @@ in its old format, bakes to the same frames as in Milestone 0.
 2. Add the new clip format, and convert old clips when a project is loaded.
 3. Build the picker, and replace the clip form's tabs with it and the dimension buttons.
 4. Move the compositor to the new format.
-5. Decide whether the Test Display page uses the same list. It uses the server's test
+5. Decide whether the Test Lights page uses the same list. It uses the server's test
    patterns today, in the same format as the old 1D clips.
 
 ### Success criteria

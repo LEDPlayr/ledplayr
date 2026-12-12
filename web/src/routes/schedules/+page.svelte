@@ -133,7 +133,7 @@
 </svelte:head>
 
 <div class="flex flex-col gap-4 p-5">
-  <h1 class="text-2xl">Manage Schedules</h1>
+  <h1 class="text-2xl">Schedules</h1>
 
   <Panel title="Schedules">
     {#snippet headerRight()}
