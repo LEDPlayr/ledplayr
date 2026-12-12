@@ -24,6 +24,8 @@ pub struct State {
 pub struct Playing {
     pub playlist: Option<String>,
     pub sequence: String,
+    /// What plays after it, if anything
+    pub next_sequence: Option<String>,
     pub started: Instant,
     pub frame_count: u32,
     pub step_time: Duration,

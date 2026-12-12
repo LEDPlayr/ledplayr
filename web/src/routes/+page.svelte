@@ -8,7 +8,15 @@
 
   import { getNowPlaying, startScheduler, stop } from "#lib/client/index.js";
   import Panel from "#lib/components/Panel.svelte";
-  import { describeNow, elapsedSince, formatDuration } from "#lib/nowPlaying.js";
+  import {
+    describeNow,
+    describeShow,
+    describeWhen,
+    elapsedSince,
+    formatDuration,
+    sequenceName,
+    timeOf,
+  } from "#lib/nowPlaying.js";
   import { notify, updateStatus } from "#lib/utils.js";
 
   /** How often to ask the player what it's doing */
@@ -104,6 +112,47 @@
               </button>
             {/if}
           </div>
+        </div>
+      {/if}
+    </Panel>
+
+    <Panel title="Up Next">
+      {#if now}
+        <div class="flex flex-col gap-3">
+          {#if now.next_sequence}
+            <p data-testid="next-sequence">
+              <span class="opacity-70">Next:</span>
+              <span class="font-semibold">{sequenceName(now.next_sequence)}</span>
+            </p>
+          {/if}
+
+          {#if now.upcoming.length > 0}
+            {@const [next, ...later] = now.upcoming}
+            <div data-testid="next-show">
+              <p>
+                <span class="opacity-70">Next show:</span>
+                <span class="font-semibold">{describeWhen(next.start, now.today)}</span>
+              </p>
+              <p class="text-sm opacity-70">
+                {describeShow(next)} until {timeOf(next.end)}
+              </p>
+            </div>
+            {#if later.length > 0}
+              <div>
+                <p class="text-sm opacity-70">Then the same day:</p>
+                <ul class="text-sm">
+                  {#each later as show (show.schedule + show.start)}
+                    <li class="tabular-nums">
+                      {timeOf(show.start)}–{timeOf(show.end)}
+                      {describeShow(show)}
+                    </li>
+                  {/each}
+                </ul>
+              </div>
+            {/if}
+          {:else}
+            <p class="opacity-70" data-testid="next-show">No more shows are scheduled.</p>
+          {/if}
         </div>
       {/if}
     </Panel>

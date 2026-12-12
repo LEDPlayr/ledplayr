@@ -244,15 +244,28 @@ export type NowPlaying = {
    */
   loop_number?: number | null;
   /**
+   * What plays after this sequence, if anything
+   */
+  next_sequence?: string | null;
+  /**
    * The playlist it's playing from, if it's playing one
    */
   playlist?: string | null;
   sequence?: string | null;
   status: PlayerStatus;
   /**
+   * The date on the player's clock, so the page can say when shows are from it
+   */
+  today: string;
+  /**
    * When the schedule it's playing for ends, as a time of day on the player's clock
    */
   until?: string | null;
+  /**
+   * The shows still to start on the next day that has any, earliest first. They start
+   * whether or not the scheduler is running now.
+   */
+  upcoming: Array<UpcomingShow>;
 };
 
 export type NumberedPlaylist = {
@@ -596,6 +609,19 @@ export type TimeAndTimezone = {
    * Current server timezone name (e.g., "Europe/London")
    */
   timezone: string;
+};
+
+/**
+ * A time a schedule will start a show
+ */
+export type UpcomingShow = {
+  end: string;
+  playlist: string;
+  schedule: string;
+  /**
+   * On the player's clock
+   */
+  start: string;
 };
 
 export type UpdateSequence = {

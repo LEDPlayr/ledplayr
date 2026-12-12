@@ -54,6 +54,8 @@ One way for all of them would be easier to learn: the list first, with a **New**
 and creating and editing both in a dialog like the clip editor's, which also suits a
 phone. The pages' forms would move into the dialogs mostly as they are.
 
+**Decided:** dialogs.
+
 ## Lip sync
 
 A face whose mouth follows the words of a song by itself, as xLights' Faces effect does.

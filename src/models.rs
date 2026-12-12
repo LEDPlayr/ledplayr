@@ -198,6 +198,29 @@ pub struct NowPlaying {
     /// When the schedule it's playing for ends, as a time of day on the player's clock
     #[schema(example = "22:00")]
     pub until: Option<String>,
+    /// What plays after this sequence, if anything
+    #[schema(example = "Silent Night")]
+    pub next_sequence: Option<String>,
+    /// The date on the player's clock, so the page can say when shows are from it
+    #[schema(example = "2026-12-12")]
+    pub today: String,
+    /// The shows still to start on the next day that has any, earliest first. They start
+    /// whether or not the scheduler is running now.
+    pub upcoming: Vec<UpcomingShow>,
+}
+
+/// A time a schedule will start a show
+#[derive(Debug, Serialize, ToSchema)]
+pub struct UpcomingShow {
+    #[schema(example = "Evening")]
+    pub schedule: String,
+    #[schema(example = "Christmas")]
+    pub playlist: String,
+    /// On the player's clock
+    #[schema(example = "2026-12-12T17:00")]
+    pub start: String,
+    #[schema(example = "2026-12-12T22:00")]
+    pub end: String,
 }
 
 #[derive(Debug, PartialEq, Serialize, Clone, ToSchema)]

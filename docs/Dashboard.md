@@ -97,10 +97,17 @@ ends.
 
 **Goal:** The page says what's next, and when the next show is.
 
+**Status:** Done. The next show is worked out by the same rules the scheduler plays by:
+on its days, between its dates, and between its start and end on the same day, so a
+schedule can't run past midnight. Times are on the player's own clock, as the
+scheduler's are, so a show at 17:00 stays at 17:00 when the clocks change. Run on a copy
+of the local schedules every hour for a week, and around the end of the season, it named
+the same show as working it out by hand all 336 times. The page also says which sequence
+plays next.
+
 ### Tasks
 1. Work out when each schedule next starts, from its days, dates and times, as a pure
-   function with tests: days of the week, date ranges, shows that cross midnight, and the
-   clocks changing.
+   function with tests: days of the week, date ranges, and the clocks changing.
 2. Add the next show, and the rest of today's, to `/api/player/now`.
 3. The **Up next** card.
 

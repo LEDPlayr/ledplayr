@@ -419,6 +419,7 @@ export {
   type TestSpec,
   type TestTarget,
   type TimeAndTimezone,
+  type UpcomingShow,
   type UpdateButtonData,
   type UpdateButtonError,
   type UpdateButtonErrors,

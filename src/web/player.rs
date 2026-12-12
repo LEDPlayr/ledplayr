@@ -37,7 +37,12 @@ pub async fn get_status(extract::State(state): extract::State<Arc<Mutex<State>>>
     tag = "Player"
 )]
 pub async fn get_now_playing(extract::State(state): extract::State<Arc<Mutex<State>>>) -> Response {
-    let state = state.lock();
+    let mut state = state.lock();
+    let now = chrono::Local::now().naive_local();
+    let upcoming = match upcoming_shows(&mut state.db_conn, now) {
+        Ok(shows) => shows,
+        Err(e) => return APIError::UnexpectedError(e).into_response(),
+    };
     let playing = state.playing.as_ref();
     let duration = playing.map(|p| p.step_time * p.frame_count);
     Json(NowPlaying {
@@ -53,8 +58,33 @@ pub async fn get_now_playing(extract::State(state): extract::State<Arc<Mutex<Sta
         until: playing
             .and_then(|p| p.until)
             .map(|t| t.format("%H:%M").to_string()),
+        next_sequence: playing.and_then(|p| p.next_sequence.clone()),
+        today: now.format("%Y-%m-%d").to_string(),
+        upcoming,
     })
     .into_response()
+}
+
+/// The shows the scheduler will start next, with their playlists' names
+fn upcoming_shows(
+    conn: &mut diesel::SqliteConnection,
+    now: chrono::NaiveDateTime,
+) -> anyhow::Result<Vec<UpcomingShow>> {
+    let schedules = db::get_schedules(conn)?;
+    let playlists = db::get_playlists(conn)?;
+    let format = |t: chrono::NaiveDateTime| t.format("%Y-%m-%dT%H:%M").to_string();
+    Ok(crate::schedule::upcoming(&schedules, now)
+        .into_iter()
+        .map(|s| UpcomingShow {
+            playlist: playlists
+                .iter()
+                .find(|p| p.id == s.playlist_id)
+                .map_or_else(|| "a missing playlist".into(), |p| p.name.clone()),
+            schedule: s.schedule,
+            start: format(s.start),
+            end: format(s.end),
+        })
+        .collect())
 }
 
 /// Start the player scheduling

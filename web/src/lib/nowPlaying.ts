@@ -33,10 +33,66 @@ export function describeNow(now: NowPlaying): Described {
   const details: string[] = [];
   if (now.playlist) {
     details.push(`From the ${now.playlist} playlist${now.until ? `, until ${now.until}` : ""}`);
+    // A schedule's end is said above, so it's only "until it's stopped" without one
     if (now.loop_count == null)
-      details.push(`Round ${now.loop_number}, repeating until it's stopped`);
+      details.push(
+        `Round ${now.loop_number}, repeating${now.until ? "" : " until it's stopped"}`,
+      );
     else if (now.loop_count > 1) details.push(`Round ${now.loop_number} of ${now.loop_count}`);
   }
   // Sequences are kept as files, but the name is what matters
-  return { headline: now.sequence.replace(/\.fseq$/i, ""), details };
+  return { headline: sequenceName(now.sequence), details };
+}
+
+/** A sequence's name, without the `.fseq` it's kept as */
+export function sequenceName(file: string): string {
+  return file.replace(/\.fseq$/i, "");
+}
+
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+/** A date like `2026-12-12`, as days since 1970, ignoring time zones */
+function dayNumber(date: string): number {
+  const [year, month, day] = date.split("-").map(Number);
+  // Months count from 0
+  return Date.UTC(year, month - 1, day) / 86_400_000;
+}
+
+/**
+ * When a show starts, from `today`, both on the player's clock: `17:00` today,
+ * `Tomorrow at 17:00`, `Friday at 17:00` within the week, or with the date further off.
+ */
+export function describeWhen(start: string, today: string): string {
+  const [date, time] = start.split("T");
+  const days = dayNumber(date) - dayNumber(today);
+  if (days <= 0) return time;
+  if (days === 1) return `Tomorrow at ${time}`;
+  const [, month, day] = date.split("-").map(Number);
+  const weekday = WEEKDAYS[new Date(dayNumber(date) * 86_400_000).getUTCDay()];
+  if (days < 7) return `${weekday} at ${time}`;
+  return `${weekday} ${day} ${MONTHS[month - 1]} at ${time}`;
+}
+
+/** Just the time of day of a show's start or end */
+export const timeOf = (at: string) => at.split("T")[1] ?? at;
+
+/** Which schedule a show is, and what it plays, without saying the same name twice */
+export function describeShow(show: { schedule: string; playlist: string }): string {
+  return show.schedule === show.playlist
+    ? show.schedule
+    : `${show.schedule}, playing ${show.playlist}`;
 }

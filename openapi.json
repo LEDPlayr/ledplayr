@@ -3918,7 +3918,9 @@
         "type": "object",
         "description": "What the player is doing, and what it's playing",
         "required": [
-          "status"
+          "status",
+          "today",
+          "upcoming"
         ],
         "properties": {
           "duration_ms": {
@@ -3961,6 +3963,14 @@
             "example": 2,
             "minimum": 0
           },
+          "next_sequence": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What plays after this sequence, if anything",
+            "example": "Silent Night"
+          },
           "playlist": {
             "type": [
               "string",
@@ -3979,6 +3989,11 @@
           "status": {
             "$ref": "#/components/schemas/PlayerStatus"
           },
+          "today": {
+            "type": "string",
+            "description": "The date on the player's clock, so the page can say when shows are from it",
+            "example": "2026-12-12"
+          },
           "until": {
             "type": [
               "string",
@@ -3986,6 +4001,13 @@
             ],
             "description": "When the schedule it's playing for ends, as a time of day on the player's clock",
             "example": "22:00"
+          },
+          "upcoming": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UpcomingShow"
+            },
+            "description": "The shows still to start on the next day that has any, earliest first. They start\nwhether or not the scheduler is running now."
           }
         }
       },
@@ -4871,6 +4893,35 @@
           "timezone": {
             "type": "string",
             "description": "Current server timezone name (e.g., \"Europe/London\")"
+          }
+        }
+      },
+      "UpcomingShow": {
+        "type": "object",
+        "description": "A time a schedule will start a show",
+        "required": [
+          "schedule",
+          "playlist",
+          "start",
+          "end"
+        ],
+        "properties": {
+          "end": {
+            "type": "string",
+            "example": "2026-12-12T22:00"
+          },
+          "playlist": {
+            "type": "string",
+            "example": "Christmas"
+          },
+          "schedule": {
+            "type": "string",
+            "example": "Evening"
+          },
+          "start": {
+            "type": "string",
+            "description": "On the player's clock",
+            "example": "2026-12-12T17:00"
           }
         }
       },

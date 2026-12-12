@@ -262,10 +262,20 @@ impl Show {
     }
 
     /// Say what's playing, for the home page
-    fn report(&self, state: &Arc<Mutex<State>>, sequence: &LoadedSequence, name: &str, loops: i32) {
+    fn report(
+        &self,
+        state: &Arc<Mutex<State>>,
+        sequence: &LoadedSequence,
+        index: usize,
+        loops: i32,
+    ) {
+        let (_, playing) = &self.sequences[index];
+        let next = next_index(&self.sequences, index, loops, self.repeat, self.loop_count)
+            .map(|n| &self.sequences[n].1);
         state.lock().playing = Some(Playing {
             playlist: self.playlist.clone(),
-            sequence: name.to_string(),
+            sequence: playing.name.clone(),
+            next_sequence: next.map(|s| s.name.clone()),
             started: Instant::now(),
             frame_count: sequence.fseq.frame_count,
             step_time: sequence.step_time,
@@ -288,7 +298,7 @@ impl Show {
 
         let mut loops = 0;
         while self.repeat || loops < self.loop_count {
-            for (play_once, sequence) in &self.sequences {
+            for (index, (play_once, sequence)) in self.sequences.iter().enumerate() {
                 tracing::info!(
                     "Playlist loop: {loops}, sequence: {}{} - frames: {}@{}ms",
                     sequence.name,
@@ -299,7 +309,7 @@ impl Show {
                 let mut loaded = LoadedSequence::load(state, sequence, outputs)?;
 
                 loop {
-                    self.report(state, &loaded, &sequence.name, loops);
+                    self.report(state, &loaded, index, loops);
                     let finished = self.play_once(&mut loaded, cancel, player_state, outputs);
                     if !finished.await? {
                         return Ok(());
@@ -359,6 +369,28 @@ impl Show {
         interval.tick().await;
 
         Ok(true)
+    }
+}
+
+/// Which of a show's sequences plays after the one at `index`, on its `loops`th time
+/// round, if any. Each says whether it moves on after playing once.
+fn next_index<T>(
+    sequences: &[(bool, T)],
+    index: usize,
+    loops: i32,
+    repeat: bool,
+    loop_count: i32,
+) -> Option<usize> {
+    let (play_once, _) = sequences.get(index)?;
+    if !play_once {
+        // It plays again, until the schedule ends or it's stopped
+        Some(index)
+    } else if index + 1 < sequences.len() {
+        Some(index + 1)
+    } else if repeat || loops + 1 < loop_count {
+        Some(0)
+    } else {
+        None
     }
 }
 
@@ -719,6 +751,20 @@ mod tests {
 
     fn lit(frame: &[u8]) -> Vec<u8> {
         frame.chunks(3).map(|c| c[0] + c[2] * 10).collect()
+    }
+
+    #[test]
+    fn what_plays_next() {
+        let show = [(true, "a"), (true, "b"), (false, "c")];
+        assert_eq!(next_index(&show, 0, 0, false, 1), Some(1));
+        // One that doesn't move on plays again
+        assert_eq!(next_index(&show, 2, 0, false, 1), Some(2));
+        let once = [(true, "a"), (true, "b")];
+        assert_eq!(next_index(&once, 1, 0, false, 1), None);
+        // Round again, if there are more times to go, or it repeats
+        assert_eq!(next_index(&once, 1, 0, false, 2), Some(0));
+        assert_eq!(next_index(&once, 1, 1, false, 2), None);
+        assert_eq!(next_index(&once, 1, 5, true, 1), Some(0));
     }
 
     #[test]

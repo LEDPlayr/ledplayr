@@ -13,6 +13,7 @@ pub mod models;
 pub mod patterns;
 pub mod pictures;
 pub mod player;
+pub mod schedule;
 pub mod state;
 pub mod storage;
 pub mod web;
