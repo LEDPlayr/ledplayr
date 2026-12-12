@@ -23,6 +23,7 @@
     WebGLRenderTarget,
   } from "three";
 
+  import { dracoLoader } from "#lib/draco.js";
   import { meshVersion } from "#lib/stores.js";
 
   /**
@@ -258,7 +259,8 @@
       url={`/api/mesh/${encodeURIComponent(m.name)}?v=${$meshVersion}`}
       scale={[m.scale_x, m.scale_y, m.scale_z]}
       position={[m.pos_x, m.pos_y, m.pos_z]}
-      rotation={[m.rot_x, m.rot_y, m.rot_z]} />
+      rotation={[m.rot_x, m.rot_y, m.rot_z]}
+      dracoLoader={dracoLoader()} />
   {/each}
 </T.Group>
 
