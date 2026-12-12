@@ -655,7 +655,9 @@
           <input type="checkbox" bind:checked={snapEnabled} class="toggle toggle-sm" />
         </label>
 
-        <label class="flex items-center gap-2 text-sm" title="Count the ruler in seconds">
+        <label
+          class="flex items-center gap-2 text-sm"
+          title="Count the ruler, and snap clips, in seconds">
           Seconds
           <input
             type="checkbox"

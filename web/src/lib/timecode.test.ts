@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { formatTime, rulerMarks } from "#lib/timecode.js";
+import { formatTime, rulerMarks, snapTo } from "#lib/timecode.js";
 
 it("shows frames as minutes, seconds and hundredths", () => {
   expect(formatTime(0, 25)).toBe("0:00.00");
@@ -39,4 +39,16 @@ it("marks seconds, wherever they fall between frames", () => {
   const long = rulerMarks(40 * 600, 1, 25, "seconds");
   expect(long[1]).toEqual({ frame: 40 * 2, label: "0:02" });
   expect(long.at(-1)?.label).toBe("10:00");
+});
+
+it("snaps to frames or seconds, like the ruler", () => {
+  // At the usual zoom, every 5 frames, as before
+  expect(snapTo(12, 4, 25, "frames")).toBe(10);
+  expect(snapTo(13, 4, 25, "frames")).toBe(15);
+  // A tenth of a second at 40 fps is 4 frames
+  expect(snapTo(13, 4, 25, "seconds")).toBe(12);
+  // At 25 fps, a quarter of a second is 6.25 frames, so the nearest frame to it
+  expect([3, 7, 13, 19].map((f) => snapTo(f, 3, 40, "seconds"))).toEqual([0, 6, 13, 19]);
+  // Zoomed out, coarser: whole seconds
+  expect(snapTo(57, 0.5, 25, "seconds")).toBe(40);
 });

@@ -21,7 +21,7 @@
     effectName,
     isImported,
   } from "#lib/sequenceProject.js";
-  import { formatTime, rulerMarks } from "#lib/timecode.js";
+  import { formatTime, rulerMarks, snapTo } from "#lib/timecode.js";
   import { newId } from "#lib/utils.js";
   import AudioClipModal from "./AudioClipModal.svelte";
   import AudioWaveform from "./AudioWaveform.svelte";
@@ -135,10 +135,8 @@
     layer.target.submodel_id = submodelsOf(modelId)[0]?.id ?? "";
   }
 
-  const SNAP_FRAMES = 5;
-
   function snapFrame(frame: number): number {
-    return snap ? Math.round(frame / SNAP_FRAMES) * SNAP_FRAMES : frame;
+    return snap ? snapTo(frame, pxPerFrame, project.step_time_ms, units) : frame;
   }
 
   /** The frame under the pointer, while it's over the timeline */
