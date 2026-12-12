@@ -410,6 +410,7 @@ test("3D ripples start from the middle of the lights, unless saved with an origi
     seed: 1,
     progress: 0,
     sinceStart: 0,
+    lyrics: [],
   });
   const fresh = ripples.defaults() as Record<string, unknown>;
   expect(fresh.fromMiddle).toBe(true);

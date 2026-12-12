@@ -37,6 +37,8 @@
     canSubmit: boolean;
     /** How many lights each wire of the layer has, for effects that move along them */
     lights?: number[];
+    /** The project's lyrics tracks, for a face to sing */
+    lyrics?: { id: string; name: string }[];
   }
   let {
     scenes,
@@ -47,6 +49,7 @@
     onSave,
     canSubmit = $bindable(),
     lights = [],
+    lyrics = [],
   }: Props = $props();
 
   // Deliberately captured once, not reactively: this form's whole state model
@@ -116,7 +119,7 @@
 
   // A picture's length is only known once it's loaded
   $effect(() => {
-    if (effectId === "picture" && typeof params.picture === "string" && params.picture)
+    if (typeof params.picture === "string" && params.picture)
       void loadPictures([params.picture]);
   });
 
@@ -285,7 +288,7 @@
 
       {#if variant}
         {#key `${effectId}/${dimension}`}
-          <EffectSettings settings={variant.settings} bind:params />
+          <EffectSettings settings={variant.settings} bind:params {lyrics} />
         {/key}
       {/if}
     </div>

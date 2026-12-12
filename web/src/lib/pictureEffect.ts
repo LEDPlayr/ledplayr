@@ -43,14 +43,16 @@ export function forgetPicture(name: string) {
   picturesLoaded.update((n) => n + 1);
 }
 
-/** The names of the pictures a project shows */
+/** The effects that show a picture, chosen by its name in `params.picture` */
+const SHOW_PICTURES = new Set(["picture", "face"]);
+
+/** The names of the pictures a project shows, in pictures and faces */
 export function picturesIn(project: SequenceProject): string[] {
   const names = new Set<string>();
   for (const clip of project.layers.flatMap((l) => l.clips)) {
-    if (clip.effect.kind !== "effect") continue;
+    if (clip.effect.kind !== "effect" || !SHOW_PICTURES.has(clip.effect.effect)) continue;
     const picture = clip.effect.params.picture;
-    if (clip.effect.effect === "picture" && typeof picture === "string" && picture)
-      names.add(picture);
+    if (typeof picture === "string" && picture) names.add(picture);
   }
   return [...names];
 }
@@ -193,7 +195,21 @@ export function drawPicture(
   if (!picture || picture.frames.length === 0) return projected.uv.map(() => background);
   const index = frameFor(picture.picture, ms, p.after);
   if (index === undefined) return projected.uv.map(() => background);
-  const frame = picture.frames[index];
+  return drawFrame(projected, picture.frames[index], ms, p);
+}
+
+/** One frame of a picture across the lights, placed, scrolled `ms` in, and repeated as
+ * `p` says */
+export function drawFrame(
+  projected: Projected,
+  frame: Pixels,
+  ms: number,
+  p: Pick<
+    PictureParams,
+    "fit" | "background" | "offsetX" | "offsetY" | "angle" | "scroll" | "repeat"
+  >,
+): Light[] {
+  const background = p.background ?? CLEAR;
   const { cells, across, up, shape } = cellsOf(projected);
   const region = regionOf(p.fit, shape, frame.width / frame.height);
   const angle = ((p.angle ?? 0) * Math.PI) / 180;

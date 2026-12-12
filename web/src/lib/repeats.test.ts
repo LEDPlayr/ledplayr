@@ -32,6 +32,7 @@ const context = (step: number) => ({
   seed: 7,
   progress: 0.5,
   sinceStart: step,
+  lyrics: [],
 });
 
 const rounded = (lights: { r: number; g: number; b: number }[]) =>

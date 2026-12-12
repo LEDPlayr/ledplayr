@@ -232,6 +232,18 @@ is unchanged. All of this was checked in the browser.
 
 **Goal:** Santa sings by himself.
 
+**Status:** Done, apart from the real Matrix. The Face effect is in the Pictures group,
+in `web/src/lib/faceEffect.ts`, and draws with the picture effect's `drawFrame`. Santa's
+face with the imported track, eyes open, was baked and checked against `coloured_house`
+from frame 110 to 210. xLights shows six different pictures there and so does the bake,
+changing on exactly the same frames. The lights themselves aren't byte for byte the same:
+about one in ten differ, mostly at the face's edges, because xLights shrinks the 88×103
+image to the Matrix differently from the picture effect's averaging. Both fit and stretch
+look the same as xLights'. Blinking closes the eyes for 150 ms at a time worked out from
+the clip's id, once in every 4 s. Two bakes of it had the same frames, and it blinked at
+frames 186 to 188. The Sync page lists the face's picture as needed, as it does any
+effect's `picture`.
+
 1. Add the Face effect, drawing the frame for the current shape in the chosen lyrics
    track, with the picture effect's fitting and cameras.
 2. Add the eyes setting, with blinking worked out from the clip and the time.

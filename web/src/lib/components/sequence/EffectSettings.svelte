@@ -15,8 +15,10 @@
   interface Props {
     settings: Setting[];
     params: Record<string, unknown>;
+    /** The project's lyrics tracks, for a face to sing */
+    lyrics?: { id: string; name: string }[];
   }
-  let { settings, params = $bindable() }: Props = $props();
+  let { settings, params = $bindable(), lyrics = [] }: Props = $props();
 
   const get = (key: string) => getSetting(params, key);
   const set = (key: string, value: unknown) => setSetting(params, key, value);
@@ -145,6 +147,25 @@
         <PicturePicker
           label={setting.label}
           bind:value={() => (get(setting.key) as string) ?? "", (v) => set(setting.key, v)} />
+      {:else if setting.kind === "lyrics"}
+        <label class="select select-sm w-full">
+          <span class="label">{setting.label}</span>
+          <select
+            bind:value={() => (get(setting.key) as string) ?? "", (v) => set(setting.key, v)}>
+            {#if lyrics.length === 0}
+              <option value="">No lyrics yet: add some under the timeline</option>
+            {/if}
+            {#each lyrics as track, i (track.id)}
+              <!-- Unset follows the first track -->
+              <option
+                value={i === 0 && !lyrics.some((t) => t.id === get(setting.key))
+                  ? get(setting.key)
+                  : track.id}>
+                {track.name}
+              </option>
+            {/each}
+          </select>
+        </label>
       {:else if setting.kind === "pattern"}
         <PatternPicker
           bind:pattern={() => get(setting.key) as Pattern, (v) => set(setting.key, v)} />

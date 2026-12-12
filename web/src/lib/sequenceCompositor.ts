@@ -2,6 +2,7 @@ import type { AudioEnvelope } from "#lib/audioEnvelope.js";
 import type { Color, Scene } from "#lib/client/index.js";
 import type { DisplayNode, LayoutIndex, ResolvedMember } from "#lib/layout.js";
 import type { Light } from "#lib/lightEffects.js";
+import type { LyricsTrack } from "#lib/lipSync.js";
 import type {
   BlendMode,
   Clip,
@@ -32,6 +33,7 @@ function drawEffect(
   stepTimeMs: number,
   patterns: Record<string, Color[]>,
   audio: AudioEnvelope,
+  lyrics: LyricsTrack[],
 ): Light[] {
   const variant = findEffect(effect.effect)?.variants[effect.dimension];
   // From a newer LEDPlayr, perhaps
@@ -56,6 +58,7 @@ function drawEffect(
       Math.min(1, (frame - clip.start_frame) / Math.max(1, clip.length_frames - 1)),
     ),
     sinceStart: frame - clip.start_frame,
+    lyrics,
   });
 }
 
@@ -155,6 +158,7 @@ export function composite(
           project.step_time_ms,
           patterns,
           audioEnvelope,
+          project.lyrics,
         );
 
   for (const layer of project.layers) {

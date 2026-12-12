@@ -631,6 +631,7 @@
       {currentFrame}
       stepTimeMs={project.step_time_ms}
       projectName={project.name}
+      lyrics={project.lyrics}
       onSave={saveClip}
       onDelete={deleteClip}
       onClose={() => {

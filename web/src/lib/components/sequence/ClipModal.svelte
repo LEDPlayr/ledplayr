@@ -27,6 +27,8 @@
     stepTimeMs: number;
     /** Sequences baked from this project, which can't be imported into it */
     projectName: string;
+    /** The project's lyrics tracks, for a face to sing */
+    lyrics?: { id: string; name: string }[];
     onSave: (clipData: {
       start_frame: number;
       length_frames: number;
@@ -44,6 +46,7 @@
     currentFrame,
     stepTimeMs,
     projectName,
+    lyrics = [],
     onSave,
     onDelete,
     onClose,
@@ -100,6 +103,7 @@
             {currentFrame}
             {stepTimeMs}
             {projectName}
+            {lyrics}
             lights={layer
               ? targetNodeSets(index, layer.target).map((nodes) => nodes.length)
               : []}

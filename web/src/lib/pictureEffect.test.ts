@@ -171,10 +171,10 @@ it("finds the pictures a project shows", () => {
   const project = {
     layers: [
       { clips: [clip("picture", "a"), clip("picture", ""), clip("solid", "b")] },
-      { clips: [clip("picture", "a"), clip("picture", "c")] },
+      { clips: [clip("picture", "a"), clip("picture", "c"), clip("face", "d")] },
     ],
   } as unknown as SequenceProject;
-  expect(picturesIn(project)).toEqual(["a", "c"]);
+  expect(picturesIn(project)).toEqual(["a", "c", "d"]);
 });
 
 describe("moving pictures", () => {

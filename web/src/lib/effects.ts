@@ -19,6 +19,7 @@ import type {
 } from "#lib/directionEffects.js";
 import type { BandEnergy, Palette } from "#lib/effects2d.js";
 import type { Shockwave3DParams } from "#lib/effects3d.js";
+import type { FaceParams } from "#lib/faceEffect.js";
 import type { DisplayNode } from "#lib/layout.js";
 import type {
   BeatSparkleParams,
@@ -29,6 +30,7 @@ import type {
   StrobeParams,
   TwinkleParams,
 } from "#lib/lightEffects.js";
+import type { LyricsTrack } from "#lib/lipSync.js";
 import type { PictureParams } from "#lib/pictureEffect.js";
 
 import { secondsSinceLastBeat } from "#lib/audioEnvelope.js";
@@ -64,6 +66,7 @@ import {
   vuBars,
 } from "#lib/effects2d.js";
 import { orbit3d, rain3d, shockwave3d, volumetricNoise } from "#lib/effects3d.js";
+import { drawFace } from "#lib/faceEffect.js";
 import {
   beatFlash,
   beatSparkle,
@@ -132,7 +135,9 @@ export type Setting =
   | { kind: "colors"; key: string }
   | { kind: "pattern"; key: string }
   /** One of the pictures on the Pictures page, by name */
-  | { kind: "picture"; key: string; label: string };
+  | { kind: "picture"; key: string; label: string }
+  /** One of the project's lyrics tracks, by its id */
+  | { kind: "lyrics"; key: string; label: string };
 
 /** What an effect is drawn from, besides its settings */
 interface DrawContext {
@@ -155,6 +160,8 @@ interface DrawContext {
   progress: number;
   /** Frames since the clip started, whatever its speed */
   sinceStart: number;
+  /** The project's lyrics, for faces to sing */
+  lyrics: LyricsTrack[];
 }
 
 /** How an effect runs in one dimension */
@@ -1431,6 +1438,54 @@ export const EFFECTS: EffectDefinition[] = [
             t * 1000,
             p,
           ),
+      }),
+    },
+  },
+  {
+    id: "face",
+    name: "Face",
+    group: "Pictures",
+    straightOn: true,
+    variants: {
+      "2d": variant<FaceParams>({
+        defaults: () => ({
+          picture: "",
+          lyrics: "",
+          eyes: "blink",
+          fit: "fit",
+          background: null,
+          offsetX: 0,
+          offsetY: 0,
+        }),
+        settings: [
+          { kind: "picture", key: "picture", label: "Face" },
+          { kind: "lyrics", key: "lyrics", label: "Sings" },
+          {
+            kind: "choice",
+            key: "eyes",
+            label: "Eyes",
+            options: [
+              { value: "blink", label: "Blinking" },
+              { value: "open", label: "Open" },
+              { value: "closed", label: "Closed" },
+            ],
+          },
+          {
+            kind: "choice",
+            key: "fit",
+            label: "Shape",
+            options: [
+              { value: "fit", label: "Fit: show all of it" },
+              { value: "fill", label: "Fill: cover every light" },
+              { value: "stretch", label: "Stretch to the lights" },
+            ],
+          },
+          clearBackground,
+          { kind: "number", key: "offsetX", label: "Move Right (widths)", step: 0.05 },
+          { kind: "number", key: "offsetY", label: "Move Up (heights)", step: 0.05 },
+        ],
+        draw: (p, nodes, { scene, straightOn, t, frame, seed, lyrics }) =>
+          drawFace(projectShape(scene, nodes, straightOn), p, lyrics, frame, t * 1000, seed),
       }),
     },
   },

@@ -70,6 +70,9 @@ export function repeatsOf(
       return { kind: "lights" };
     case "pattern":
       return p.moving ? { kind: "lights" } : { kind: "still" };
+    // It follows the words of the song
+    case "face":
+      return { kind: "once" };
     case "picture": {
       if (num("scroll") !== 0) return undefined;
       const after = p.after ?? "loop";
