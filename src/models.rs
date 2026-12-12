@@ -131,6 +131,9 @@ pub struct ProjectSummary {
     pub layer_count: usize,
     #[schema(example = 4120)]
     pub duration_frames: u32,
+    /// Milliseconds a frame, 25 if the project doesn't say
+    #[schema(example = 25)]
+    pub step_time_ms: u32,
 }
 
 #[derive(Debug, Serialize, Deserialize, ToSchema)]

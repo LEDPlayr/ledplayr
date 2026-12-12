@@ -11,12 +11,13 @@
 
   import { delProject, listProjects, saveProject } from "#lib/client/index.js";
   import Delete from "#lib/components/Delete.svelte";
-  import { PROJECT_VERSION } from "#lib/sequenceProject.js";
+  import { DEFAULT_STEP_TIME_MS, FRAME_RATES, PROJECT_VERSION } from "#lib/sequenceProject.js";
   import { notify } from "#lib/utils.js";
   import { resolve } from "$app/paths";
 
   let projects: ProjectSummary[] = $state([]);
   let newProjectName = $state("");
+  let newStepTimeMs = $state(DEFAULT_STEP_TIME_MS);
 
   onMount(async () => {
     await loadProjects();
@@ -53,7 +54,7 @@
       body: {
         version: PROJECT_VERSION,
         name,
-        step_time_ms: 25,
+        step_time_ms: newStepTimeMs,
         duration_frames: 0,
         audio_clips: [],
         layers: [],
@@ -91,6 +92,14 @@
         <label class="input input-sm join-item">
           <span class="label">Name</span>
           <input type="text" bind:value={newProjectName} placeholder="New project name" />
+        </label>
+        <label class="select select-sm join-item w-auto">
+          <span class="label">Frame rate</span>
+          <select bind:value={newStepTimeMs}>
+            {#each FRAME_RATES as rate (rate.stepTimeMs)}
+              <option value={rate.stepTimeMs}>{rate.label}</option>
+            {/each}
+          </select>
         </label>
         <button
           type="submit"
@@ -131,6 +140,7 @@
               <PhStackDuotone class="flex-none" />
               <span>
                 {p.layer_count} layer{p.layer_count === 1 ? "" : "s"} · {p.duration_frames} frames
+                at {Math.round(100000 / p.step_time_ms) / 100} fps
               </span>
             </div>
           </div>

@@ -40,13 +40,6 @@ window keeps showing its own preview. Opening the pop-out should hide the previe
 main window, and closing it should bring the preview back. Only one pop-out should open at a
 time.
 
-## Frame rate
-
-Every project is made at 25 ms a step, 40 frames a second, and it can't be changed. It could
-be chosen when a project is made, and changed later. Changing it means converting each
-clip's start and length, which are counted in frames, to keep them at the same times.
-Imported clips start at a time in milliseconds, so they stay as they are.
-
 ## Play a sequence or playlist from the UI
 
 The player can be stopped, following the schedule, playing a playlist, playing a sequence,

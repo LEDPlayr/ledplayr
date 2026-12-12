@@ -11,7 +11,12 @@ import { shockwave3d } from "#lib/effects3d.js";
 import { indexLayout } from "#lib/layout.js";
 import { projectNodes } from "#lib/projection.js";
 import { composite } from "#lib/sequenceCompositor.js";
-import { convertEffect, effectName, normalizeProject } from "#lib/sequenceProject.js";
+import {
+  changeFrameRate,
+  convertEffect,
+  effectName,
+  normalizeProject,
+} from "#lib/sequenceProject.js";
 
 vi.mock("#lib/client/index.js", () => ({}));
 vi.mock("#lib/stores.js", () => ({}));
@@ -427,4 +432,85 @@ test("3D ripples start from the middle of the lights, unless saved with an origi
   const saved: Record<string, unknown> = { ...fresh, color: RED, background: BLACK };
   delete saved.fromMiddle;
   expect(ripples.draw(saved, nodes, context(0.4))).toEqual(at({ x: 0, y: 0, z: 0 }));
+});
+
+test("a project at another frame rate looks the same at the same times", () => {
+  const clip = (
+    id: string,
+    start: number,
+    length: number,
+    effect: string,
+    params: object,
+    speed = 1,
+  ) => ({
+    id,
+    start_frame: start,
+    length_frames: length,
+    speed,
+    effect: {
+      kind: "effect",
+      effect,
+      dimension: effect === "chase" ? "1d" : "any",
+      params,
+      projection_scene: null,
+    },
+  });
+  const layer = (id: string, clips: unknown[]) => ({
+    id,
+    target: { type: "all" },
+    blend_mode: "normal",
+    opacity: 100,
+    clips,
+  });
+  const project = normalizeProject({
+    version: 3,
+    name: "p",
+    step_time_ms: 25,
+    duration_frames: 120,
+    audio_clips: [
+      {
+        id: "a",
+        file: "song.mp3",
+        start_frame: 3,
+        length_frames: 77,
+        source_offset_seconds: 0,
+      },
+    ],
+    layers: [
+      layer("wash", [
+        clip("w1", 0, 40, "colour_wash", {
+          palette: [{ color: RED }, { color: BLACK }],
+          period: 0.5,
+        }),
+        clip(
+          "w2",
+          40,
+          39,
+          "strobe",
+          { color: RED, background: BLACK, rate: 4, duty: 0.5 },
+          0.5,
+        ),
+      ]),
+      layer("chase", [clip("c", 20, 60, "chase", { color: RED, width: 1 }, 2)]),
+    ],
+  });
+  const half = changeFrameRate(project, 50);
+  expect(half.step_time_ms).toBe(50);
+  expect(half.duration_frames).toBe(60);
+  // Clips that touched still do, though 79 frames is an odd number
+  const [w1, w2] = half.layers[0].clips;
+  expect([w1.start_frame, w1.length_frames, w2.start_frame, w2.length_frames]).toEqual([
+    0, 20, 20, 20,
+  ]);
+  expect(half.audio_clips[0]).toMatchObject({ start_frame: 2, length_frames: 38 });
+  // A light a frame was two lights every 25 ms, so it's four every 50 ms
+  expect(half.layers[1].clips[0].speed).toBe(4);
+
+  for (let frame = 0; frame < 60; frame += 3) {
+    const before = composite(project, index, {}, {}, frame * 2, emptyAudioEnvelope(40));
+    const after = composite(half, index, {}, {}, frame, emptyAudioEnvelope(20));
+    expect(after, `frame ${frame}`).toEqual(before);
+  }
+  // There and back is where it started
+  expect(changeFrameRate(half, 25).layers[1].clips[0]).toEqual(project.layers[1].clips[0]);
 });

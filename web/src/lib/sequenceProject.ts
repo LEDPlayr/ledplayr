@@ -302,3 +302,45 @@ export function normalizeProject(raw: unknown): SequenceProject {
 
   return project;
 }
+
+/** New projects' frame rate: 40 frames a second */
+export const DEFAULT_STEP_TIME_MS = 25;
+
+/** The frame rates a project can be, as milliseconds a frame. Sequences store a whole
+ * number of milliseconds, so these are the common ones that are. */
+export const FRAME_RATES = [
+  { stepTimeMs: 50, label: "20 fps" },
+  { stepTimeMs: 40, label: "25 fps" },
+  { stepTimeMs: 25, label: "40 fps" },
+  { stepTimeMs: 20, label: "50 fps" },
+];
+
+/** Effects that move on a light each frame, rather than with time */
+const BY_FRAME = new Set(["chase", "pattern"]);
+
+/**
+ * The project at another frame rate, with everything at the same times. Clips start and
+ * end on the nearest frame, so ones that touched still do.
+ */
+export function changeFrameRate(project: SequenceProject, stepTimeMs: number): SequenceProject {
+  const ratio = project.step_time_ms / stepTimeMs;
+  const at = (frame: number) => Math.round(frame * ratio);
+  const moved = <T extends { start_frame: number; length_frames: number }>(clip: T): T => {
+    const start = at(clip.start_frame);
+    const end = at(clip.start_frame + clip.length_frames);
+    return { ...clip, start_frame: start, length_frames: Math.max(1, end - start) };
+  };
+  return {
+    ...project,
+    step_time_ms: stepTimeMs,
+    duration_frames: at(project.duration_frames),
+    audio_clips: project.audio_clips.map(moved),
+    layers: project.layers.map((layer) => ({
+      ...layer,
+      clips: layer.clips.map((clip) => {
+        const byFrame = clip.effect.kind === "effect" && BY_FRAME.has(clip.effect.effect);
+        return { ...moved(clip), speed: byFrame ? clip.speed / ratio : clip.speed };
+      }),
+    })),
+  };
+}

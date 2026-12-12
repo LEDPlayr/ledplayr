@@ -34,7 +34,13 @@
   import { loadProjectPatterns } from "#lib/patterns.js";
   import { loadProjectPictures, picturesLoaded } from "#lib/pictureEffect.js";
   import { composite } from "#lib/sequenceCompositor.js";
-  import { activeAudioClip, normalizeProject, totalFrames } from "#lib/sequenceProject.js";
+  import {
+    activeAudioClip,
+    changeFrameRate,
+    FRAME_RATES,
+    normalizeProject,
+    totalFrames,
+  } from "#lib/sequenceProject.js";
   import { createPreviewChannel, patterns } from "#lib/stores.js";
   import { newId, notify } from "#lib/utils.js";
   import { goto } from "$app/navigation";
@@ -53,6 +59,16 @@
   let mediaFiles: string[] = $state([]);
 
   let currentFrame = $state(0);
+
+  const usualRate = $derived(FRAME_RATES.some((r) => r.stepTimeMs === project?.step_time_ms));
+
+  /** Moves everything to the nearest frame at the new rate, keeping it at the same time */
+  function setFrameRate(stepTimeMs: number) {
+    if (!project || stepTimeMs === project.step_time_ms) return;
+    const was = project.step_time_ms;
+    project = changeFrameRate($state.snapshot(project), stepTimeMs);
+    currentFrame = Math.round((currentFrame * was) / stepTimeMs);
+  }
   let playing = $state(false);
   let selectedSceneName = $state("");
   let sceneRef: ReturnType<typeof VirtualDisplay> | undefined = $state();
@@ -602,6 +618,22 @@
           {/if}
         </button>
         <span class="text-sm text-gray-500">Frame {currentFrame}</span>
+
+        <label class="select select-sm w-auto">
+          <span class="label">Frame rate</span>
+          <select
+            value={project.step_time_ms}
+            onchange={(e) => setFrameRate(Number(e.currentTarget.value))}>
+            {#each FRAME_RATES as rate (rate.stepTimeMs)}
+              <option value={rate.stepTimeMs}>{rate.label}</option>
+            {/each}
+            {#if !usualRate}
+              <option value={project.step_time_ms}>
+                {Math.round(100000 / project.step_time_ms) / 100} fps
+              </option>
+            {/if}
+          </select>
+        </label>
 
         <label class="flex items-center gap-2 text-sm">
           Zoom

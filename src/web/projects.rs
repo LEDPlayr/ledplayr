@@ -58,11 +58,18 @@ fn summarize_project(cfg: &Config, name: &str) -> ProjectSummary {
         .and_then(|v| v.as_u64())
         .unwrap_or(0) as u32;
 
+    let step_time_ms = value
+        .as_ref()
+        .and_then(|v| v.get("step_time_ms"))
+        .and_then(|v| v.as_u64())
+        .unwrap_or(25) as u32;
+
     ProjectSummary {
         name: name.to_string(),
         audio_clip_count,
         layer_count,
         duration_frames,
+        step_time_ms,
     }
 }
 

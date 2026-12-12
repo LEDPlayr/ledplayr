@@ -4194,7 +4194,8 @@
           "name",
           "audio_clip_count",
           "layer_count",
-          "duration_frames"
+          "duration_frames",
+          "step_time_ms"
         ],
         "properties": {
           "audio_clip_count": {
@@ -4217,6 +4218,13 @@
           "name": {
             "type": "string",
             "example": "Reindeer Display"
+          },
+          "step_time_ms": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Milliseconds a frame, 25 if the project doesn't say",
+            "example": 25,
+            "minimum": 0
           }
         }
       },

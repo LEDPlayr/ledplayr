@@ -384,6 +384,10 @@ export type ProjectSummary = {
   duration_frames: number;
   layer_count: number;
   name: string;
+  /**
+   * Milliseconds a frame, 25 if the project doesn't say
+   */
+  step_time_ms: number;
 };
 
 export type Scene = {
