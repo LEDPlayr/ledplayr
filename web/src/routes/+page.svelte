@@ -10,6 +10,7 @@
 
   import { getAttention, getNowPlaying, startScheduler, stop } from "#lib/client/index.js";
   import Panel from "#lib/components/Panel.svelte";
+  import PlayChooser from "#lib/components/PlayChooser.svelte";
   import {
     describeNow,
     describeShow,
@@ -167,6 +168,11 @@
               </button>
             {/if}
           </div>
+
+          <PlayChooser
+            onplay={async () => {
+              await Promise.all([refresh(), check()]);
+            }} />
         </div>
       {/if}
     </Panel>

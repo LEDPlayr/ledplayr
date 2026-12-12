@@ -31,6 +31,7 @@
     updateScene,
   } from "#lib/client/index.js";
   import Panel from "#lib/components/Panel.svelte";
+  import PlayChooser from "#lib/components/PlayChooser.svelte";
   import TestForm from "#lib/components/test/TestForm.svelte";
   import VirtualDisplay from "#lib/components/VirtualDisplay.svelte";
   import { indexLayout, loadLayout, submodelNodes } from "#lib/layout.js";
@@ -275,8 +276,9 @@
   <div class="flex flex-wrap items-center justify-between gap-2">
     <h1 class="text-2xl">Test Display</h1>
 
-    <div class="flex flex-wrap items-center gap-2">
-      <span class="badge capitalize" class:badge-success={isPlaying($playerStatus)}>
+    <div class="flex flex-wrap items-start gap-2">
+      <PlayChooser />
+      <span class="badge mt-1 capitalize" class:badge-success={isPlaying($playerStatus)}>
         {$playerStatus}
       </span>
       <button

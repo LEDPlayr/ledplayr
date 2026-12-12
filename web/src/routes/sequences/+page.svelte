@@ -173,6 +173,8 @@
     const { error } = await runSequence({ path: { sequence: selectedSequenceName } });
     if (error) {
       notify(`${error.error}`, "error");
+    } else {
+      notify(`Playing ${selectedSequenceName.replace(/\.fseq$/i, "")}`, "success");
     }
     await updateStatus();
   };

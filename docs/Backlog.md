@@ -26,15 +26,6 @@ window keeps showing its own preview. Opening the pop-out should hide the previe
 main window, and closing it should bring the preview back. Only one pop-out should open at a
 time.
 
-## Play a sequence or playlist from the UI
-
-The player can be stopped, following the schedule, playing a playlist, playing a sequence,
-or testing, and the server can already play a single sequence or playlist
-(`/api/player/sequence/{sequence}` and `/api/player/playlist/{playlist}`). Nothing in the
-UI uses them yet. They're for one-off shows, and for testing the lights. They could go on
-the Test Display page, beside the test patterns. The sequence editor could have **Bake and
-play**, to see a project on the real lights straight away.
-
 ## Create and edit things the same way on every page
 
 Each page that keeps a list of things creates and edits them differently:

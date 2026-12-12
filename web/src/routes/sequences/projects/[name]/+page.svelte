@@ -9,6 +9,7 @@
   import PhArrowSquareOutDuotone from "~icons/ph/arrow-square-out-duotone";
   import PhFireDuotone from "~icons/ph/fire-duotone";
   import PhFloppyDiskDuotone from "~icons/ph/floppy-disk-duotone";
+  import PhLightbulbFilamentDuotone from "~icons/ph/lightbulb-filament-duotone";
   import PhPauseDuotone from "~icons/ph/pause-duotone";
   import PhPlayDuotone from "~icons/ph/play-duotone";
   import PhUsersThreeDuotone from "~icons/ph/users-three-duotone";
@@ -24,6 +25,7 @@
     listMedia,
     listMeshes,
     listScenes,
+    runSequence,
     saveProject,
   } from "#lib/client/index.js";
   import Panel from "#lib/components/Panel.svelte";
@@ -44,7 +46,7 @@
   } from "#lib/sequenceProject.js";
   import { createPreviewChannel, patterns } from "#lib/stores.js";
   import { formatTime } from "#lib/timecode.js";
-  import { newId, notify } from "#lib/utils.js";
+  import { newId, notify, updateStatus } from "#lib/utils.js";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
@@ -420,7 +422,9 @@
   let baking = $state(false);
   let bakeProgress = $state(0);
 
-  const bake = async () => {
+  /** Bakes the project, then either goes to the sequences, or plays it on the lights and
+   * stays, so it can be changed and tried again */
+  const bake = async (play = false) => {
     if (!project || !index) return;
 
     baking = true;
@@ -433,6 +437,11 @@
 
     if (error) {
       notify(`${error}`, "error");
+    } else if (play) {
+      const played = await runSequence({ path: { sequence: filename } });
+      if (played.error) notify(`Baked, but couldn't play: ${played.error.error}`, "error");
+      else notify(`Baked, and playing on the lights`, "success");
+      await updateStatus();
     } else {
       notify(`Baked as ${filename}`, "success");
       await goto(resolve("/sequences"));
@@ -546,9 +555,17 @@
             <PhFloppyDiskDuotone />
             Save
           </button>
-          <button class="btn btn-secondary btn-sm" disabled={baking} onclick={bake}>
+          <button class="btn btn-secondary btn-sm" disabled={baking} onclick={() => bake()}>
             <PhFireDuotone />
             {baking ? `Baking ${Math.round(bakeProgress * 100)}%` : "Bake"}
+          </button>
+          <button
+            class="btn btn-sm"
+            disabled={baking}
+            onclick={() => bake(true)}
+            title="Bake, then play it once on the real lights">
+            <PhLightbulbFilamentDuotone />
+            Bake and play
           </button>
           <button class="btn btn-sm" onclick={popOut}>
             <PhArrowSquareOutDuotone />

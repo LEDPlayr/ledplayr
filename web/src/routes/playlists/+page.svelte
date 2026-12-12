@@ -5,6 +5,7 @@
   import PhArrowFatUp from "~icons/ph/arrow-fat-up";
   import PhArrowsClockwise from "~icons/ph/arrows-clockwise";
   import PhFloppyDiskDuotone from "~icons/ph/floppy-disk-duotone";
+  import PhPlayDuotone from "~icons/ph/play-duotone";
 
   import { onMount } from "svelte";
 
@@ -14,11 +15,12 @@
     listPlaylists,
     listSequences,
     newPlaylist,
+    runPlaylist,
     updatePlaylist,
   } from "#lib/client/index.js";
   import Delete from "#lib/components/Delete.svelte";
   import Panel from "#lib/components/Panel.svelte";
-  import { notify } from "#lib/utils.js";
+  import { notify, updateStatus } from "#lib/utils.js";
 
   let playlistToAdd: Playlist = $state({
     name: "",
@@ -142,6 +144,15 @@
     if (!selectedPlaylist) return;
     selectedPlaylist.entries.splice(idx, 1);
     await savePlaylist();
+  };
+
+  /** Plays the playlist as it was last saved */
+  const playPlaylist = async () => {
+    if (!selectedPlaylistName) return;
+    const { error } = await runPlaylist({ path: { playlist: selectedPlaylistName } });
+    if (error) notify(`${error.error}`, "error");
+    else notify(`Playing ${selectedPlaylistName}`, "success");
+    await updateStatus();
   };
 
   const savePlaylist = async () => {
@@ -274,8 +285,13 @@
             </tbody>
           </table>
 
-          <div class="grid grid-cols-2 gap-4">
+          <div class="grid grid-cols-3 gap-4">
             <Delete callback={deletePlaylist} />
+
+            <button onclick={playPlaylist} class="btn" title="Plays it as it was last saved">
+              <PhPlayDuotone />
+              Play
+            </button>
 
             <button onclick={savePlaylist} class="btn btn-primary">
               <PhFloppyDiskDuotone />

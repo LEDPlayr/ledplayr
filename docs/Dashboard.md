@@ -149,9 +149,10 @@ now, never show as out of date.
 
 For later, once the three milestones are done.
 
-- **Playing something from the home page.** Choose a sequence or playlist and play it now,
-  for a one-off show or to test the lights. The server can already do it. It's also in
-  `docs/Backlog.md`, with a **Bake and play** button for the sequence editor.
+- **Playing something from the home page.** Done: the Now Playing card can play any
+  playlist, or any sequence once. The same control is on the Test Display page, the
+  Playlists page has **Play**, and the sequence editor has **Bake and play**, which plays
+  the project on the lights and stays in the editor.
 - **A live view.** The house lit as it is now, by playing the same sequence in step with
   the player. It's a lot to send to a phone, so "Compress frames sent to the sequence
   editor" in the backlog would come first.
