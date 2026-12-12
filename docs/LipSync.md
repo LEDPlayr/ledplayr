@@ -208,6 +208,15 @@ and edited.
 
 **Goal:** Upload a face, and see which shapes it has.
 
+**Status:** Done. Choosing several images on the Pictures page offers to put them
+together as one picture, a frame each, named after what their names share. It's ticked
+when any image is named for a mouth shape. Each frame keeps its image's name in
+`frame_names`, and the images are kept together, uncompressed, in a zip as the original,
+so converting again and downloading the original still work. `web/src/lib/faces.ts` finds
+the shapes and eyes from the names. Santa's 20 images make a face with every shape, eyes
+open and closed. Four of them make one that lists the six it's missing. One image or a GIF
+is unchanged. All of this was checked in the browser.
+
 1. Let one picture be made from several images, each frame keeping its image's name.
 2. Find the shape, and eyes open or closed, from each frame's name.
 3. On the Pictures page, show a face's shapes by name, and the ones it's missing.

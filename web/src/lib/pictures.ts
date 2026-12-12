@@ -8,6 +8,7 @@
 import type { Picture } from "#lib/client/index.js";
 
 import { savePicture } from "#lib/client/index.js";
+import { readZip, storeZip } from "#lib/zip.js";
 
 /** The longest side of a frame, unless it's asked for bigger */
 export const DEFAULT_SIZE = 256;
@@ -247,6 +248,40 @@ async function decodeVideo(file: File): Promise<Decoded> {
 }
 
 /** A frame's pixels, at its own size */
+/**
+ * Several images as the frames of one picture, in order, each showing for a second.
+ * Each is a still: a GIF gives its first frame. They're all made the first one's size.
+ */
+async function decodeSeveral(files: File[]): Promise<Decoded> {
+  const read = async (file: File) => {
+    if (file.type.startsWith("video/")) {
+      throw new Error(`${file.name} is a video: only pictures can be put together`);
+    }
+    try {
+      return await createImageBitmap(file, {
+        premultiplyAlpha: "none",
+        colorSpaceConversion: "none",
+      });
+    } catch {
+      throw new Error(`Couldn't read ${file.name}`);
+    }
+  };
+  const first = await read(files[0]);
+  return {
+    width: first.width,
+    height: first.height,
+    count: files.length,
+    frames: (async function* () {
+      for (let i = 0; i < files.length; i++) {
+        yield { image: i === 0 ? first : await read(files[i]), duration: 1000 };
+      }
+    })(),
+  };
+}
+
+/** A file's name without its folder or extension */
+const stemOf = (file: string) => (file.split(/[/\\]/).pop() ?? "").replace(/\.[^.]*$/, "");
+
 function pixelsOf(image: CanvasImageSource, width: number, height: number): ImageData {
   const canvas = new OffscreenCanvas(width, height);
   const context = canvas.getContext("2d", { willReadFrequently: true });
@@ -261,15 +296,16 @@ interface Converted {
 }
 
 /**
- * Converts a picture, GIF or video into frames, no bigger than `size` × `size`.
- * `progress` is told how many frames are done, of how many.
+ * Converts a picture, GIF or video into frames, no bigger than `size` × `size`. Several
+ * images make one picture, a frame each, named after the images. `progress` is told how
+ * many frames are done, of how many.
  */
 async function convert(
-  file: File,
+  source: File | File[],
   size = DEFAULT_SIZE,
   progress?: (done: number, of: number) => void,
 ): Promise<Converted> {
-  const decoded = await decode(file);
+  const decoded = Array.isArray(source) ? await decodeSeveral(source) : await decode(source);
   const { width, height } = frameSize(decoded.width, decoded.height, decoded.count, size);
   const layout = sheetLayout(decoded.count, width, height);
   // A huge picture is first drawn by the browser at a few times the size it's kept, so
@@ -320,22 +356,37 @@ async function convert(
       durations_ms: durations,
       frames_per_sheet: layout.framesPerSheet,
       columns: layout.columns,
-      original_name: file.name,
+      original_name: Array.isArray(source) ? "" : source.name,
       original_width: decoded.width,
       original_height: decoded.height,
+      frame_names: Array.isArray(source) ? source.map((f) => stemOf(f.name)) : undefined,
     },
     sheets,
   };
 }
 
-/** Converts and keeps a picture, replacing any of the same name */
+/**
+ * Converts and keeps a picture, replacing any of the same name. Several images make one
+ * picture, a frame each, and are kept together in a zip as its original.
+ */
 export async function uploadPicture(
   name: string,
-  file: File,
+  source: File | File[],
   size = DEFAULT_SIZE,
   progress?: (done: number, of: number) => void,
 ): Promise<Picture> {
-  const { picture, sheets } = await convert(file, size, progress);
+  if (Array.isArray(source) && source.length === 0) throw new Error("There are no images");
+  const { picture, sheets } = await convert(source, size, progress);
+  let file: File;
+  if (Array.isArray(source)) {
+    const entries = await Promise.all(
+      source.map(async (f) => ({ name: f.name, data: new Uint8Array(await f.arrayBuffer()) })),
+    );
+    picture.original_name = `${name}.zip`;
+    file = new File([storeZip(entries)], picture.original_name, { type: "application/zip" });
+  } else {
+    file = source;
+  }
   const { data, error } = await savePicture({
     path: { name },
     body: {
@@ -350,12 +401,29 @@ export async function uploadPicture(
   return data;
 }
 
-/** A picture's original file, to convert it again */
-export async function fetchOriginal(picture: Picture): Promise<File> {
+const IMAGE_TYPES: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  avif: "image/avif",
+  bmp: "image/bmp",
+  svg: "image/svg+xml",
+};
+
+/** A picture's original file, to convert it again: or the images it was made from */
+export async function fetchOriginal(picture: Picture): Promise<File | File[]> {
   const response = await fetch(`/api/picture/${encodeURIComponent(picture.name)}/original`);
   if (!response.ok) throw new Error(`Couldn't fetch the original of ${picture.name}`);
   const blob = await response.blob();
-  return new File([blob], picture.original_name, { type: blob.type });
+  if (!picture.frame_names) return new File([blob], picture.original_name, { type: blob.type });
+  return readZip(new Uint8Array(await blob.arrayBuffer())).map(
+    ({ name, data }) =>
+      new File([new Uint8Array(data)], name, {
+        type: IMAGE_TYPES[/\.([a-z]+)$/i.exec(name)?.[1].toLowerCase() ?? ""] ?? "",
+      }),
+  );
 }
 
 /** Every frame of a picture, as pixels */

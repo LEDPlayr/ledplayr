@@ -11,6 +11,7 @@
   import Delete from "#lib/components/Delete.svelte";
   import Panel from "#lib/components/Panel.svelte";
   import PicturePreview from "#lib/components/PicturePreview.svelte";
+  import { commonName, faceOf, frameShape, MOUTH_SHAPES } from "#lib/faces.js";
   import { forgetPicture } from "#lib/pictureEffect.js";
   import {
     DEFAULT_SIZE,
@@ -31,6 +32,20 @@
   let working: { name: string; fraction: number } | undefined = $state();
   /** The size to convert each picture again at */
   let again: Record<string, number> = $state({});
+  /** Whether several images are put together as one picture, a frame each */
+  let together = $state(false);
+  let togetherName = $state("");
+
+  const canPutTogether = $derived(
+    files.length > 1 && files.every((f) => f.type.startsWith("image/")),
+  );
+
+  function choose(chosen: File[]) {
+    files = chosen;
+    // Images named for mouth shapes are a face, so they go together
+    together = chosen.some((f) => frameShape(f.name.replace(/\.[^.]*$/, "")) !== undefined);
+    togetherName = pictureName(commonName(chosen.map((f) => f.name)) || "picture");
+  }
 
   onMount(load);
 
@@ -41,7 +56,7 @@
 
   const seconds = (picture: Picture) => picture.durations_ms.reduce((a, b) => a + b, 0) / 1000;
 
-  async function convert(name: string, file: File, at: number) {
+  async function convert(name: string, file: File | File[], at: number) {
     working = { name, fraction: 0 };
     try {
       await uploadPicture(name, file, at, (done, of) => {
@@ -56,8 +71,20 @@
     }
   }
 
+  const replacing = (name: string) =>
+    !pictures.some((p) => p.name === name) ||
+    confirm(`There's already a picture called ${name}. Replace it?`);
+
   async function upload(event: Event) {
     event.preventDefault();
+    if (canPutTogether && together) {
+      const name = pictureName(togetherName);
+      if (replacing(name)) await convert(name, files, size);
+      files = [];
+      if (input) input.value = "";
+      await load();
+      return;
+    }
     for (const file of files) {
       const name = pictureName(file.name);
       if (
@@ -106,7 +133,19 @@
         multiple
         class="file-input w-full"
         aria-label="Pictures to upload"
-        onchange={(e) => (files = [...(e.currentTarget.files ?? [])])} />
+        onchange={(e) => choose([...(e.currentTarget.files ?? [])])} />
+      {#if canPutTogether}
+        <label class="label">
+          <input type="checkbox" class="checkbox checkbox-sm" bind:checked={together} />
+          Put them together as one picture, a frame each, such as a face
+        </label>
+        {#if together}
+          <label class="input w-full">
+            <span class="label">Name</span>
+            <input type="text" bind:value={togetherName} aria-label="Name of the picture" />
+          </label>
+        {/if}
+      {/if}
       <label class="select w-full">
         <span class="label">Largest side</span>
         <select bind:value={size}>
@@ -148,8 +187,37 @@
                 {/if}
               </span>
               <span class="text-base-content/70 truncate">
-                From {picture.original_name}, {picture.original_width} × {picture.original_height}
+                {#if picture.frame_names}
+                  From {picture.frame_names.length} images, {picture.original_width} × {picture.original_height}
+                {:else}
+                  From {picture.original_name}, {picture.original_width} × {picture.original_height}
+                {/if}
               </span>
+              {#if faceOf(picture)}
+                {@const face = faceOf(picture)!}
+                {@const closed = Object.keys(face.closed).length > 0}
+                <span>
+                  A face{closed ? ", with eyes open and closed" : ""}{face.missing.length > 0
+                    ? `, missing ${face.missing.join(", ")}`
+                    : ""}
+                </span>
+                <span
+                  class="flex flex-wrap gap-0.5"
+                  aria-label="Mouth shapes of {picture.name}">
+                  {#each MOUTH_SHAPES as shape (shape)}
+                    <span
+                      class={[
+                        "badge badge-xs",
+                        face.missing.includes(shape)
+                          ? "badge-ghost line-through"
+                          : "badge-primary",
+                      ]}
+                      title={face.missing.includes(shape) ? `No ${shape}` : shape}>
+                      {shape}
+                    </span>
+                  {/each}
+                </span>
+              {/if}
               <div class="mt-auto flex flex-wrap items-center gap-1">
                 <a
                   class="btn btn-ghost btn-xs"

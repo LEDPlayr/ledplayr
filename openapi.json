@@ -4677,6 +4677,16 @@
             },
             "description": "How long each frame shows, in milliseconds"
           },
+          "frame_names": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "What each frame is called, when the picture was made from several images: the\nname of the image it came from. A face's are how its mouth shapes are found."
+          },
           "frames_per_sheet": {
             "type": "integer",
             "format": "int32",
@@ -4734,7 +4744,7 @@
           "original": {
             "type": "string",
             "format": "binary",
-            "description": "The file it was made from, as `original.` and its extension"
+            "description": "The file it was made from, as `original.` and its extension. A picture made from\nseveral images keeps them in a zip."
           },
           "picture": {
             "type": "string",

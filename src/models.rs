@@ -461,6 +461,10 @@ pub struct Picture {
     /// The size of the original, in pixels
     pub original_width: u32,
     pub original_height: u32,
+    /// What each frame is called, when the picture was made from several images: the
+    /// name of the image it came from. A face's are how its mouth shapes are found.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frame_names: Option<Vec<String>>,
 }
 
 impl Picture {
@@ -480,7 +484,8 @@ pub struct PictureUpload {
     /// `frames-0.png`, `frames-1.png` and so on
     #[schema(value_type = Vec<String>, format = Binary)]
     pub frames: Vec<Vec<u8>>,
-    /// The file it was made from, as `original.` and its extension
+    /// The file it was made from, as `original.` and its extension. A picture made from
+    /// several images keeps them in a zip.
     #[schema(value_type = String, format = Binary)]
     pub original: Vec<u8>,
 }

@@ -164,6 +164,13 @@ pub fn check(name: &str, files: &HashMap<String, Vec<u8>>) -> Result<Picture, Ba
     if !(1..=MAX_SIZE).contains(&picture.width) || !(1..=MAX_SIZE).contains(&picture.height) {
         return invalid("its frames are too big or empty");
     }
+    if picture
+        .frame_names
+        .as_ref()
+        .is_some_and(|names| names.len() != picture.durations_ms.len())
+    {
+        return invalid("it doesn't name every frame");
+    }
     if picture.frames_per_sheet == 0
         || picture.columns == 0
         || picture.columns > picture.frames_per_sheet
@@ -308,6 +315,36 @@ mod tests {
                 BadPicture::Name(name.into())
             );
         }
+    }
+
+    #[test]
+    fn frames_can_be_named() {
+        let mut named = files(2, 1);
+        let mut description: serde_json::Value =
+            serde_json::from_slice(&named["picture.json"]).unwrap();
+        description["frame_names"] = serde_json::json!(["Santa05_ai_eo", "Santa05_ai_ec"]);
+        named.insert(
+            "picture.json".into(),
+            serde_json::to_vec(&description).unwrap(),
+        );
+        let picture = check("santa", &named).unwrap();
+        assert_eq!(
+            picture.frame_names.as_deref(),
+            Some(&["Santa05_ai_eo".to_string(), "Santa05_ai_ec".to_string()][..])
+        );
+
+        description["frame_names"] = serde_json::json!(["Santa05_ai_eo"]);
+        named.insert(
+            "picture.json".into(),
+            serde_json::to_vec(&description).unwrap(),
+        );
+        assert!(matches!(
+            check("santa", &named).unwrap_err(),
+            BadPicture::Description(_)
+        ));
+
+        // Pictures from before frames had names are unchanged
+        assert_eq!(check("santa", &files(2, 1)).unwrap().frame_names, None);
     }
 
     #[test]

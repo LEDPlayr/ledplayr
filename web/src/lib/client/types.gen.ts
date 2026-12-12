@@ -401,6 +401,11 @@ export type Picture = {
    */
   durations_ms: Array<number>;
   /**
+   * What each frame is called, when the picture was made from several images: the
+   * name of the image it came from. A face's are how its mouth shapes are found.
+   */
+  frame_names?: Array<string> | null;
+  /**
    * Frames are kept side by side in images of this many frames, `columns` across
    */
   frames_per_sheet: number;
@@ -430,7 +435,8 @@ export type PictureUpload = {
    */
   frames: Array<Blob | File>;
   /**
-   * The file it was made from, as `original.` and its extension
+   * The file it was made from, as `original.` and its extension. A picture made from
+   * several images keeps them in a zip.
    */
   original: Blob | File;
   /**
