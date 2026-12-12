@@ -6,6 +6,7 @@
   import type { RulerUnits } from "#lib/timecode.js";
 
   import PhArrowLeft from "~icons/ph/arrow-left";
+  import PhArrowSquareInDuotone from "~icons/ph/arrow-square-in-duotone";
   import PhArrowSquareOutDuotone from "~icons/ph/arrow-square-out-duotone";
   import PhFireDuotone from "~icons/ph/fire-duotone";
   import PhFloppyDiskDuotone from "~icons/ph/floppy-disk-duotone";
@@ -36,6 +37,7 @@
   import { indexLayout, loadLayout } from "#lib/layout.js";
   import { loadProjectPatterns } from "#lib/patterns.js";
   import { loadProjectPictures, picturesLoaded } from "#lib/pictureEffect.js";
+  import { HEARTBEAT_MS, isOpen, popoutChannel, popoutWindowName } from "#lib/popout.js";
   import { composite } from "#lib/sequenceCompositor.js";
   import {
     activeAudioClip,
@@ -277,12 +279,55 @@
     syncPopout();
   };
 
+  // The pop-out preview, for a second monitor. While it's open, this window doesn't show its
+  // own preview, and sends the pop-out the project as it's edited.
+  const popout = popoutChannel(page.params.name ?? "");
+  /** When the pop-out was last heard from, on this window's clock */
+  let popoutHeard: number | undefined = $state();
+  let popoutClock = $state(Date.now());
+  const poppedOut = $derived(isOpen(popoutHeard, popoutClock));
+
+  popout.listen((message) => {
+    if (message.type === "open") {
+      const opening = !poppedOut;
+      popoutHeard = popoutClock = Date.now();
+      // It'd otherwise start at the first frame, until the playhead next moves
+      if (opening) syncPopout();
+    } else if (message.type === "closed") {
+      popoutHeard = undefined;
+    }
+  });
+
+  onMount(() => {
+    // One may still be open from before this window was reloaded
+    popout.send({ type: "hello" });
+    const ticking = setInterval(() => (popoutClock = Date.now()), HEARTBEAT_MS);
+    return () => {
+      clearInterval(ticking);
+      popout.close();
+    };
+  });
+
+  $effect(() => {
+    if (poppedOut && project)
+      popout.send({ type: "project", project: $state.snapshot(project) });
+  });
+
   const popOut = () => {
-    window.open(
-      resolve("/sequences/projects/[name]/popout", { name: projectName }),
-      "_blank",
-      "popup",
-    );
+    const name = popoutWindowName(projectName);
+    // Opening it again with its address would reload it, so just find it
+    if (poppedOut) window.open("", name)?.focus();
+    else
+      window.open(
+        resolve("/sequences/projects/[name]/popout", { name: projectName }),
+        name,
+        "popup",
+      );
+  };
+
+  const bringPreviewBack = () => {
+    popout.send({ type: "close" });
+    popoutHeard = undefined;
   };
 
   const scenesByName = $derived(
@@ -606,21 +651,39 @@
 
     <Panel title="Preview">
       {#snippet headerRight()}
-        <label class="select select-sm">
-          <span class="label">Camera</span>
-          <select bind:value={selectedSceneName}>
-            <option value="">Default view</option>
-            {#each scenes as s (s.name)}
-              <option value={s.name}>{s.name}</option>
-            {/each}
-          </select>
-        </label>
+        {#if !poppedOut}
+          <label class="select select-sm">
+            <span class="label">Camera</span>
+            <select bind:value={selectedSceneName}>
+              <option value="">Default view</option>
+              {#each scenes as s (s.name)}
+                <option value={s.name}>{s.name}</option>
+              {/each}
+            </select>
+          </label>
+        {/if}
       {/snippet}
-      <div class="h-[45vh] min-h-60 w-full overflow-hidden rounded-lg bg-neutral-900">
-        <Canvas>
-          <VirtualDisplay {index} {colors} {meshes} bind:this={sceneRef} />
-        </Canvas>
-      </div>
+      {#if poppedOut}
+        <div
+          class="flex flex-wrap items-center justify-between gap-2 text-sm"
+          data-testid="preview-popped-out">
+          <span class="opacity-70">The preview is in its own window.</span>
+          <div class="flex gap-2">
+            <button class="btn btn-sm" onclick={popOut}>
+              <PhArrowSquareOutDuotone /> Show it
+            </button>
+            <button class="btn btn-sm" onclick={bringPreviewBack}>
+              <PhArrowSquareInDuotone /> Bring it back
+            </button>
+          </div>
+        </div>
+      {:else}
+        <div class="h-[45vh] min-h-60 w-full overflow-hidden rounded-lg bg-neutral-900">
+          <Canvas>
+            <VirtualDisplay {index} {colors} {meshes} bind:this={sceneRef} />
+          </Canvas>
+        </div>
+      {/if}
     </Panel>
 
     <Panel title="Playback">

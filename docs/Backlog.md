@@ -19,13 +19,6 @@ Imported clips fetch every frame they show, uncompressed: about 6 KB a frame for
 layout, or 40 MB for a three-minute song at 25 ms. That's fine on a home network, but slow
 from a Pi over Wi-Fi. LED frames compress very well, so sending them gzipped would help.
 
-## Sequence editor pop-out
-
-The pop-out preview is meant for a second monitor, but it has scroll bars, and the main
-window keeps showing its own preview. Opening the pop-out should hide the preview in the
-main window, and closing it should bring the preview back. Only one pop-out should open at a
-time.
-
 ## Create and edit things the same way on every page
 
 Each page that keeps a list of things creates and edits them differently:

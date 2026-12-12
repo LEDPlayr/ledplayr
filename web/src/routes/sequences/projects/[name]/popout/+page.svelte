@@ -13,6 +13,7 @@
   import { indexLayout, loadLayout } from "#lib/layout.js";
   import { loadProjectPatterns } from "#lib/patterns.js";
   import { loadProjectPictures, picturesLoaded } from "#lib/pictureEffect.js";
+  import { HEARTBEAT_MS, popoutChannel } from "#lib/popout.js";
   import { composite } from "#lib/sequenceCompositor.js";
   import { normalizeProject, totalFrames } from "#lib/sequenceProject.js";
   import { createPreviewChannel, patterns } from "#lib/stores.js";
@@ -32,6 +33,32 @@
 
   const channel = createPreviewChannel(page.params.name ?? "");
   onDestroy(() => channel.close());
+
+  // Tells the editor this window's open, so it can hide its own preview, and takes the
+  // project from it as it's edited, saved or not
+  const editor = popoutChannel(page.params.name ?? "");
+  /** Set once the editor's sent the project, which is newer than the saved one */
+  let fromEditor = false;
+  editor.listen((message) => {
+    if (message.type === "hello") editor.send({ type: "open" });
+    else if (message.type === "close") window.close();
+    else if (message.type === "project") {
+      fromEditor = true;
+      project = normalizeProject(message.project);
+    }
+  });
+  onMount(() => {
+    editor.send({ type: "open" });
+    const beating = setInterval(() => editor.send({ type: "open" }), HEARTBEAT_MS);
+    const closing = () => editor.send({ type: "closed" });
+    window.addEventListener("pagehide", closing);
+    return () => {
+      clearInterval(beating);
+      window.removeEventListener("pagehide", closing);
+      closing();
+      editor.close();
+    };
+  });
 
   const scenesByName = $derived(
     Object.fromEntries(scenes.map((s) => [s.name, s])) as Record<string, Scene>,
@@ -96,7 +123,7 @@
 
   const loadProject = async () => {
     const { data, error } = await getProject({ path: { name: projectName } });
-    if (data) {
+    if (data && !fromEditor) {
       project = normalizeProject(data);
     }
     if (error) {
@@ -150,7 +177,7 @@
   <title>LEDPlayr: Sequence Editor Popout - {projectName}</title>
 </svelte:head>
 
-<div class="relative h-screen w-screen bg-neutral-900">
+<div class="fixed inset-0 overflow-hidden bg-neutral-900">
   <label class="select select-sm absolute top-2 left-2 z-10">
     <span class="label">Camera</span>
     <select bind:value={selectedSceneName}>
