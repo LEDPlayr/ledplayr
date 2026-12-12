@@ -11,9 +11,19 @@ those first.
 
 ## Lip sync
 
-A face whose mouth follows the words of a song by itself, as xLights' Faces effect does.
-In `coloured_house`, Santa sings this way on the Matrix. The pictures plan only does it by
-hand, with a clip for each mouth shape, so this would add the timing: words or sounds
-lined up with the song, each picking a mouth picture.
+Has its own plan: `docs/LipSync.md`.
 
-**Needs:** pictures, from `docs/Images.md`.
+## Webcam checking and mapping
+
+From the original README: a webcam watching the lights. The lights flash their own
+numbers as a binary code, each pattern followed by its inverse, so about 25 photos find
+every light, rather than one photo per light. In order of size:
+
+1. **Check the lights:** show where each light was seen, list the ones that weren't,
+   and catch the wrong colour order with an all-red photo. No 3D needed.
+2. **Compare with the layout,** by lining the photo up with a camera's view of the house.
+3. **Place lights automatically,** where the ray from the camera through each light
+   hits the house mesh.
+
+Browsers only allow a camera on HTTPS or `localhost`, so this works from a laptop running
+LEDPlayr, not a phone on the Pi. Best tried while the lights are up.
