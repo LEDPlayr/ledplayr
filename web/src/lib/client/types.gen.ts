@@ -122,6 +122,33 @@ export type Controller = {
   wiring: Array<WiringEntry>;
 };
 
+/**
+ * Something that couldn't be copied, and why
+ */
+export type CopyFailure = SyncRef & {
+  error: string;
+};
+
+/**
+ * What to copy, and which way
+ */
+export type CopyRequest = {
+  direction: Direction;
+  items: Array<SyncRef>;
+  /**
+   * The other LEDPlayr's address, like `192.168.1.20` or `ledplayr.local:3000`
+   */
+  with: string;
+};
+
+/**
+ * What was copied, and what wasn't
+ */
+export type CopyResult = {
+  copied: Array<SyncRef>;
+  failed: Array<CopyFailure>;
+};
+
 export const Difference = {
   SAME: "same",
   DIFFERENT: "different",
@@ -130,6 +157,16 @@ export const Difference = {
 } as const;
 
 export type Difference = (typeof Difference)[keyof typeof Difference];
+
+/**
+ * Which way to copy
+ */
+export const Direction = { PUSH: "push", PULL: "pull" } as const;
+
+/**
+ * Which way to copy
+ */
+export type Direction = (typeof Direction)[keyof typeof Direction];
 
 export type FileUpload = {
   /**
@@ -617,7 +654,8 @@ export type SyncItem = {
   hash: string;
   kind: SyncKind;
   /**
-   * When its file last changed, if it's a file
+   * When it last changed, if that's known. Only things that are all file, with
+   * nothing in the database, know.
    */
   modified?: string | null;
   name: string;
@@ -650,6 +688,14 @@ export type SyncKind = (typeof SyncKind)[keyof typeof SyncKind];
 export type SyncManifest = {
   items: Array<SyncItem>;
   version: string;
+};
+
+/**
+ * One thing to copy
+ */
+export type SyncRef = {
+  kind: SyncKind;
+  name: string;
 };
 
 /**
@@ -2788,6 +2834,43 @@ export type CompareResponses = {
 };
 
 export type CompareResponse = CompareResponses[keyof CompareResponses];
+
+export type CopyData = {
+  body: CopyRequest;
+  path?: never;
+  query?: never;
+  url: "/api/sync/copy";
+};
+
+export type CopyErrors = {
+  /**
+   * The address isn't valid
+   */
+  400: Status;
+  /**
+   * The two are different versions of LEDPlayr
+   */
+  409: Status;
+  /**
+   * Something went wrong
+   */
+  500: Status;
+  /**
+   * The other LEDPlayr couldn't be reached
+   */
+  502: Status;
+};
+
+export type CopyError = CopyErrors[keyof CopyErrors];
+
+export type CopyResponses = {
+  /**
+   * What was copied, and what wasn't
+   */
+  200: CopyResult;
+};
+
+export type CopyResponse = CopyResponses[keyof CopyResponses];
 
 export type GetManifestData = {
   body?: never;

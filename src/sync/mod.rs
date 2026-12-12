@@ -19,6 +19,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use utoipa::ToSchema;
 
+pub mod copy;
+
 use crate::{built_info, config::Config, db, state::State, storage, storage::StorageType};
 
 /// The kinds of thing that can be synced, in the order they're shown
@@ -45,7 +47,8 @@ pub struct SyncItem {
     pub kind: SyncKind,
     pub name: String,
     pub hash: String,
-    /// When its file last changed, if it's a file
+    /// When it last changed, if that's known. Only things that are all file, with
+    /// nothing in the database, know.
     pub modified: Option<String>,
 }
 
@@ -397,7 +400,9 @@ pub fn manifest(state: &Arc<Mutex<State>>) -> Result<SyncManifest> {
                 kind,
                 hash: hash_json(&json!([file, row])),
                 name,
-                modified: Some(timestamp(modified)),
+                // Changing what the database says, such as a sequence's audio, doesn't
+                // change the file's time, so it can't say which side changed last
+                modified: rows.is_none().then(|| timestamp(modified)),
             });
         }
     }

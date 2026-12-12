@@ -1,14 +1,30 @@
 <script lang="ts">
-  import type { Comparison } from "#lib/client/index.js";
+  import type { Compared, Comparison, CopyFailure } from "#lib/client/index.js";
+  import type { Direction } from "#lib/sync.js";
 
+  import PhArrowLeftBold from "~icons/ph/arrow-left-bold";
+  import PhArrowRightBold from "~icons/ph/arrow-right-bold";
   import PhArrowsLeftRightDuotone from "~icons/ph/arrows-left-right-duotone";
   import PhCheckCircleDuotone from "~icons/ph/check-circle-duotone";
+  import PhCopyDuotone from "~icons/ph/copy-duotone";
 
   import { onMount } from "svelte";
 
-  import { compare } from "#lib/client/index.js";
+  import { compare, copy } from "#lib/client/index.js";
+  import FormDialog from "#lib/components/FormDialog.svelte";
   import Panel from "#lib/components/Panel.svelte";
-  import { countOf, describeDifference, groupByKind, itemName, remember } from "#lib/sync.js";
+  import {
+    canCopy,
+    canGo,
+    countOf,
+    describeDifference,
+    groupByKind,
+    itemName,
+    keyOf,
+    planCopy,
+    remember,
+  } from "#lib/sync.js";
+  import { notify } from "#lib/utils.js";
 
   const STORAGE_KEY = "ledplayr.sync.addresses";
 
@@ -17,6 +33,15 @@
   let comparing = $state(false);
   let error = $state("");
   let comparison: Comparison | undefined = $state.raw();
+  /** The address as it was typed for the comparison that's shown */
+  let comparedWith = $state("");
+  /** Things chosen to copy, by key */
+  let chosen: string[] = $state([]);
+
+  let copyOpen = $state(false);
+  let copyDirection: Direction = $state("push");
+  let copyItems: Compared[] = $state.raw([]);
+  let failures: CopyFailure[] = $state.raw([]);
 
   onMount(() => {
     try {
@@ -32,16 +57,23 @@
   const differences = $derived(groups.reduce((n, g) => n + g.differences.length, 0));
   const same = $derived(groups.filter((g) => g.same > 0));
 
+  const chosenItems = $derived(
+    comparison?.items.filter((i) => chosen.includes(keyOf(i))) ?? [],
+  );
+  const plan = $derived(planCopy(copyItems, copyDirection));
+
   async function run(to = address) {
     address = to.trim();
     if (!address || comparing) return;
     comparing = true;
     error = "";
     comparison = undefined;
+    chosen = [];
     try {
       const { data, error: e } = await compare({ query: { with: address } });
       if (data) {
         comparison = data;
+        comparedWith = address;
         remembered = remember(remembered, address);
         localStorage.setItem(STORAGE_KEY, JSON.stringify(remembered));
       } else {
@@ -52,6 +84,40 @@
     } finally {
       comparing = false;
     }
+  }
+
+  function startCopy(direction: Direction, items: Compared[]) {
+    copyDirection = direction;
+    copyItems = items;
+    failures = [];
+    copyOpen = true;
+  }
+
+  async function doCopy(): Promise<boolean> {
+    const { data, error: e } = await copy({
+      body: {
+        with: comparedWith,
+        direction: copyDirection,
+        items: plan.going.map(({ kind, name }) => ({ kind, name })),
+      },
+    });
+    if (!data) {
+      failures = [];
+      notify((e as { error?: string } | undefined)?.error ?? "Couldn't copy", "error", 8000);
+      return false;
+    }
+    failures = data.failed;
+    if (data.copied.length > 0) {
+      notify(
+        `${copyDirection === "push" ? "Pushed" : "Pulled"} ${data.copied.length === 1 ? "1 thing" : `${data.copied.length} things`}`,
+        "success",
+      );
+    }
+    // Keep the address in the box as it was compared
+    const typed = address;
+    await run(comparedWith);
+    address = typed;
+    return data.failed.length === 0;
   }
 </script>
 
@@ -65,7 +131,8 @@
   <Panel title="Compare with another LEDPlayr">
     <p class="mb-3 text-sm">
       See what's different between this LEDPlayr and another, such as the one in the house and
-      the one on your laptop. Nothing is changed on either.
+      the one on your laptop, and copy things either way. Nothing is changed until you choose to
+      copy it.
     </p>
     <form
       class="flex flex-wrap items-end gap-2"
@@ -146,7 +213,16 @@
                     class="flex flex-wrap items-center gap-x-3 gap-y-1"
                     data-testid="sync-difference"
                     data-difference={item.difference}>
-                    <span class="font-semibold">{itemName(item)}</span>
+                    <label class="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        class="checkbox checkbox-sm"
+                        aria-label="Choose {itemName(item)}"
+                        disabled={!canCopy(item)}
+                        bind:group={chosen}
+                        value={keyOf(item)} />
+                      <span class="font-semibold">{itemName(item)}</span>
+                    </label>
                     <span
                       class={[
                         "badge badge-soft h-auto",
@@ -154,11 +230,57 @@
                       ]}>
                       {describeDifference(item, there)}
                     </span>
+                    {#if canCopy(item)}
+                      <span class="flex gap-1 sm:ml-auto">
+                        {#if canGo(item, "push")}
+                          <button
+                            class="btn btn-xs"
+                            type="button"
+                            aria-label="Push {itemName(item)}"
+                            onclick={() => startCopy("push", [item])}>
+                            Push <PhArrowRightBold />
+                          </button>
+                        {/if}
+                        {#if canGo(item, "pull")}
+                          <button
+                            class="btn btn-xs"
+                            type="button"
+                            aria-label="Pull {itemName(item)}"
+                            onclick={() => startCopy("pull", [item])}>
+                            <PhArrowLeftBold /> Pull
+                          </button>
+                        {/if}
+                      </span>
+                    {:else}
+                      <span class="text-base-content/50 text-xs sm:ml-auto">
+                        Can't be copied yet
+                      </span>
+                    {/if}
                   </li>
                 {/each}
               </ul>
             </div>
           {/each}
+          {#if chosenItems.length > 0}
+            {@const pushing = planCopy(chosenItems, "push").going.length}
+            {@const pulling = planCopy(chosenItems, "pull").going.length}
+            <div class="border-base-300 flex flex-wrap gap-2 border-t pt-3">
+              <button
+                class="btn btn-primary btn-sm"
+                type="button"
+                disabled={pushing === 0}
+                onclick={() => startCopy("push", chosenItems)}>
+                Push {pushing} chosen <PhArrowRightBold />
+              </button>
+              <button
+                class="btn btn-primary btn-sm"
+                type="button"
+                disabled={pulling === 0}
+                onclick={() => startCopy("pull", chosenItems)}>
+                <PhArrowLeftBold /> Pull {pulling} chosen
+              </button>
+            </div>
+          {/if}
         </div>
       </Panel>
     {/if}
@@ -172,3 +294,49 @@
     {/if}
   {/if}
 </div>
+
+{#if comparedWith}
+  {@const there = comparison?.address ?? comparedWith}
+  <FormDialog
+    bind:open={copyOpen}
+    title={copyDirection === "push" ? `Push to ${there}` : `Pull from ${there}`}
+    canSave={plan.going.length > 0}
+    saveLabel={copyDirection === "push" ? "Push" : "Pull"}
+    saveIcon={PhCopyDuotone}
+    onSave={doCopy}>
+    <div class="flex flex-col gap-3 text-sm" data-testid="copy-plan">
+      {#if plan.replaces.length > 0}
+        <div>
+          <p class="font-semibold">
+            {copyDirection === "push" ? `Replaces on ${there}` : "Replaces here"}
+          </p>
+          <ul class="list-inside list-disc">
+            {#each plan.replaces as item (keyOf(item))}<li>{itemName(item)}</li>{/each}
+          </ul>
+        </div>
+      {/if}
+      {#if plan.adds.length > 0}
+        <div>
+          <p class="font-semibold">
+            {copyDirection === "push" ? `Adds to ${there}` : "Adds here"}
+          </p>
+          <ul class="list-inside list-disc">
+            {#each plan.adds as item (keyOf(item))}<li>{itemName(item)}</li>{/each}
+          </ul>
+        </div>
+      {/if}
+      {#if plan.going.some((i) => i.kind === "layout")}
+        <p class="text-base-content/70">
+          The layout is copied whole. Sequences baked for the old one will show as out of date.
+        </p>
+      {/if}
+      {#if failures.length > 0}
+        <div role="alert" class="alert alert-error" data-testid="copy-failures">
+          <ul>
+            {#each failures as f (keyOf(f))}<li><b>{f.name}</b>: {f.error}</li>{/each}
+          </ul>
+        </div>
+      {/if}
+    </div>
+  </FormDialog>
+{/if}

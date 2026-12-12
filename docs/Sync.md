@@ -157,9 +157,27 @@ Each milestone below has success criteria. Don't start the next until they're me
 
 **Goal:** Push a layout to the Pi, fix it there, and pull it back.
 
+**Status: done.**
+
 ### Tasks
 1. Copy the layout in either direction, with the version check.
 2. Copy meshes and scenes.
+
+### What was done
+- `POST /api/sync/copy` takes the other's address, a direction and the things to copy.
+  It checks the other's version with `/api/system` first. It copies in the order the
+  comparison lists them, so the layout goes before anything that uses it, and one that
+  fails doesn't stop the rest.
+- Both sides are reached through their public API, this one included, over loopback.
+  So a pulled layout is validated just as one saved in the editor is, and a pushed
+  house model is uploaded just as one from the browser is. The layout takes the
+  revision of the one it replaces.
+- On the Sync page, each difference has Push and Pull, where there's something to copy
+  that way, and a checkbox to copy several together. A dialog says what will be
+  replaced and what added before anything changes. Kinds that can't be copied yet say
+  so.
+- A house model's or a sequence's database row can change without its file changing,
+  so for those the page doesn't say which side changed last.
 
 ### Success criteria
 - After pushing and pulling, both sides show the layout as "Same".

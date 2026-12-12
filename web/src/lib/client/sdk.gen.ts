@@ -15,6 +15,9 @@ import type {
   ConnectBluetoothDeviceData,
   ConnectBluetoothDeviceErrors,
   ConnectBluetoothDeviceResponses,
+  CopyData,
+  CopyErrors,
+  CopyResponses,
   DelButtonData,
   DelButtonErrors,
   DelButtonResponses,
@@ -1196,6 +1199,25 @@ export const compare = <ThrowOnError extends boolean = false>(
   (options.client ?? client).get<CompareResponses, CompareErrors, ThrowOnError>({
     url: "/api/sync/compare",
     ...options,
+  });
+
+/**
+ * Copy to or from another LEDPlayr
+ *
+ * Copies each thing whole, replacing it if it's already there. The layout is copied
+ * first, then the house, then everything else in the order the comparison lists them.
+ * One that fails doesn't stop the rest.
+ */
+export const copy = <ThrowOnError extends boolean = false>(
+  options: Options<CopyData, ThrowOnError>,
+): RequestResult<CopyResponses, CopyErrors, ThrowOnError> =>
+  (options.client ?? client).post<CopyResponses, CopyErrors, ThrowOnError>({
+    url: "/api/sync/copy",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
   });
 
 /**

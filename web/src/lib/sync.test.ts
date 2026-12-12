@@ -2,7 +2,15 @@ import type { Compared } from "#lib/client/index.js";
 
 import { describe, expect, it } from "vitest";
 
-import { countOf, describeDifference, groupByKind, remember, REMEMBERED } from "#lib/sync.js";
+import {
+  canGo,
+  countOf,
+  describeDifference,
+  groupByKind,
+  planCopy,
+  remember,
+  REMEMBERED,
+} from "#lib/sync.js";
 
 const item = (c: Partial<Compared>): Compared => ({
   kind: "sequence",
@@ -72,5 +80,29 @@ describe("countOf", () => {
     expect(countOf("mesh", 1)).toBe("1 house model");
     expect(countOf("audio", 2)).toBe("2 audio files");
     expect(countOf("layout", 1)).toBe("the layout");
+  });
+});
+
+describe("copying", () => {
+  const layout = item({ kind: "layout", name: "Layout", difference: "different" });
+  const onlyHere = item({ kind: "scene", name: "Front", difference: "only_here" });
+  const onlyThere = item({ kind: "mesh", name: "home.glb", difference: "only_there" });
+  const same = item({ kind: "scene", name: "Side" });
+  const notYet = item({ kind: "sequence", name: "a.fseq", difference: "different" });
+
+  it("only goes where there's something to copy", () => {
+    expect(canGo(layout, "push") && canGo(layout, "pull")).toBe(true);
+    expect([canGo(onlyHere, "push"), canGo(onlyHere, "pull")]).toEqual([true, false]);
+    expect([canGo(onlyThere, "push"), canGo(onlyThere, "pull")]).toEqual([false, true]);
+    expect(canGo(same, "push") || canGo(same, "pull")).toBe(false);
+  });
+  it("not kinds that can't be copied yet", () => {
+    expect(canGo(notYet, "push") || canGo(notYet, "pull")).toBe(false);
+  });
+  it("says what's replaced and what's added", () => {
+    const plan = planCopy([layout, onlyHere, onlyThere, same, notYet], "push");
+    expect(plan.going.map((i) => i.name)).toEqual(["Layout", "Front"]);
+    expect(plan.replaces.map((i) => i.name)).toEqual(["Layout"]);
+    expect(plan.adds.map((i) => i.name)).toEqual(["Front"]);
   });
 });

@@ -78,3 +78,35 @@ export function countOf(kind: SyncKind, n: number): string {
 export function itemName(item: Compared): string {
   return item.kind === "button" ? `Button ${item.name}` : item.name;
 }
+
+export type Direction = "push" | "pull";
+
+/** The kinds that can be copied so far */
+const COPYABLE: SyncKind[] = ["layout", "mesh", "scene"];
+
+export function canCopy(item: Compared): boolean {
+  return COPYABLE.includes(item.kind);
+}
+
+/** Whether there's something to copy that way */
+export function canGo(item: Compared, direction: Direction): boolean {
+  if (!canCopy(item) || item.difference === "same") return false;
+  return direction === "push"
+    ? item.difference !== "only_there"
+    : item.difference !== "only_here";
+}
+
+/** What copying would do on the side it goes to */
+export function planCopy(items: Compared[], direction: Direction) {
+  const going = items.filter((i) => canGo(i, direction));
+  return {
+    going,
+    replaces: going.filter((i) => i.difference === "different"),
+    adds: going.filter((i) => i.difference !== "different"),
+  };
+}
+
+/** A key for a thing, for choosing several */
+export function keyOf(item: { kind: SyncKind; name: string }): string {
+  return `${item.kind}:${item.name}`;
+}

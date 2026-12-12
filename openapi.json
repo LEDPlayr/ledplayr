@@ -3237,6 +3237,78 @@
         }
       }
     },
+    "/api/sync/copy": {
+      "post": {
+        "tags": [
+          "Sync"
+        ],
+        "summary": "Copy to or from another LEDPlayr",
+        "description": "Copies each thing whole, replacing it if it's already there. The layout is copied\nfirst, then the house, then everything else in the order the comparison lists them.\nOne that fails doesn't stop the rest.",
+        "operationId": "copy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CopyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What was copied, and what wasn't",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CopyResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The address isn't valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The two are different versions of LEDPlayr",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The other LEDPlayr couldn't be reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/sync/manifest": {
       "get": {
         "tags": [
@@ -3687,6 +3759,71 @@
           }
         }
       },
+      "CopyFailure": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/SyncRef"
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "description": "Something that couldn't be copied, and why"
+      },
+      "CopyRequest": {
+        "type": "object",
+        "description": "What to copy, and which way",
+        "required": [
+          "with",
+          "direction",
+          "items"
+        ],
+        "properties": {
+          "direction": {
+            "$ref": "#/components/schemas/Direction"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncRef"
+            }
+          },
+          "with": {
+            "type": "string",
+            "description": "The other LEDPlayr's address, like `192.168.1.20` or `ledplayr.local:3000`"
+          }
+        }
+      },
+      "CopyResult": {
+        "type": "object",
+        "description": "What was copied, and what wasn't",
+        "required": [
+          "copied",
+          "failed"
+        ],
+        "properties": {
+          "copied": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncRef"
+            }
+          },
+          "failed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CopyFailure"
+            }
+          }
+        }
+      },
       "Difference": {
         "type": "string",
         "enum": [
@@ -3694,6 +3831,14 @@
           "different",
           "only_here",
           "only_there"
+        ]
+      },
+      "Direction": {
+        "type": "string",
+        "description": "Which way to copy",
+        "enum": [
+          "push",
+          "pull"
         ]
       },
       "FileUpload": {
@@ -5015,7 +5160,7 @@
               "string",
               "null"
             ],
-            "description": "When its file last changed, if it's a file"
+            "description": "When it last changed, if that's known. Only things that are all file, with\nnothing in the database, know."
           },
           "name": {
             "type": "string"
@@ -5053,6 +5198,22 @@
             }
           },
           "version": {
+            "type": "string"
+          }
+        }
+      },
+      "SyncRef": {
+        "type": "object",
+        "description": "One thing to copy",
+        "required": [
+          "kind",
+          "name"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/SyncKind"
+          },
+          "name": {
             "type": "string"
           }
         }

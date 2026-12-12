@@ -109,6 +109,7 @@ pub async fn run_server(state: Arc<Mutex<State>>, cancel: CancellationToken) {
         .route("/api/system", get(system::get_system))
         .route("/api/sync/manifest", get(sync::get_manifest))
         .route("/api/sync/compare", get(sync::compare))
+        .route("/api/sync/copy", post(sync::copy))
         .route("/api/player", get(player::get_status))
         .route("/api/player/now", get(player::get_now_playing))
         .route("/api/player/attention", get(player::get_attention))
