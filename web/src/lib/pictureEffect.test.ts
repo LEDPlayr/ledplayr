@@ -176,3 +176,54 @@ it("finds the pictures a project shows", () => {
   } as unknown as SequenceProject;
   expect(picturesIn(project)).toEqual(["a", "c"]);
 });
+
+describe("moving pictures", () => {
+  const nodes = grid(8, 8);
+  const shape = projectShape(null, nodes, true);
+  // Three frames of 50 ms, each a different grey
+  const greys = picture(
+    8,
+    8,
+    [10, 20, 30].map((g) => numbered(8, 8).map((v, i) => (i % 4 === 3 ? 255 : g))),
+  );
+  greys.picture.durations_ms = [50, 50, 50];
+  const at = (ms: number, p: Partial<PictureParams> = {}) =>
+    drawPicture(shape, greys, ms, params(p))[0].r;
+
+  it("shows each frame for its time, even when seconds don't add up exactly", () => {
+    // 0.05 + 0.025 + ... isn't exactly 0.1 in floating point
+    const ms = [0, 1, 2, 3, 4, 5].map((step) => ((step * 25) / 1000) * 1000);
+    expect(ms.map((t) => at(t))).toEqual([10, 10, 20, 20, 30, 30]);
+    expect(at(0.15 * 1000 - 1e-9)).toBe(10);
+  });
+
+  it("starts again, stays on the last frame, or shows the background at the end", () => {
+    expect(at(160)).toBe(10);
+    expect(at(160, { after: "hold" })).toBe(30);
+    expect(at(160, { after: "clear" })).toBe(1);
+    expect(at(149, { after: "clear" })).toBe(30);
+  });
+
+  it("scrolls, and repeats side by side", () => {
+    const columns = picture(8, 8, [numbered(8, 8)]);
+    const row = (ms: number, p: Partial<PictureParams>) =>
+      drawPicture(shape, columns, ms, params(p))
+        .slice(0, 8)
+        .map((l) => l.r);
+    // A quarter of a width a second: after a second, two lights further right
+    expect(row(1000, { scroll: 0.25 })).toEqual([1, 1, 0, 1, 2, 3, 4, 5]);
+    expect(row(1000, { scroll: 0.25, repeat: true })).toEqual([6, 7, 0, 1, 2, 3, 4, 5]);
+    // Going left
+    expect(row(1000, { scroll: 0.25, angle: 180, repeat: true })).toEqual([
+      2, 3, 4, 5, 6, 7, 0, 1,
+    ]);
+    // Going up two lights, the bottom row comes round from the top: the picture's second row
+    const up = drawPicture(
+      shape,
+      columns,
+      1000,
+      params({ scroll: 0.25, angle: 90, repeat: true }),
+    );
+    expect(up[0].g).toBe(1);
+  });
+});

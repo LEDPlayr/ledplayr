@@ -132,6 +132,20 @@ play their frames on a loop; Milestone 3 adds the choices.
 
 **Goal:** GIFs and videos, and pictures that move.
 
+**Status:** Done. At the end, a picture can start again, stay on its last frame, or show the
+background. It scrolls at any angle, and can repeat side by side so it never runs out.
+Checked against the Matrix in the xLights sequences, frame by frame:
+
+- The Bluey titles as an animated PNG: all 500 frames exact.
+- As a GIF: 469 of 500 exact. The other 31 have more than the 256 colours a GIF frame can
+  hold, so they can't be.
+- As a WebM recorded in the browser from the titles: all within a few levels, apart from
+  34 frames at cuts, where a video at 25 frames a second can't change on the same 50 ms
+  steps as the sequence.
+- Santa singing in `coloured_house`, as his face on one layer and a clip for each mouth
+  shape on the layer above, the mouths clear apart from where they differ: all 320 frames
+  exact.
+
 ### Tasks
 1. Play a picture's frames at their own times, faster or slower with the clip's speed,
    once or on a loop.

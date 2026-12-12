@@ -1390,6 +1390,10 @@ export const EFFECTS: EffectDefinition[] = [
           background: null,
           offsetX: 0,
           offsetY: 0,
+          after: "loop",
+          angle: 0,
+          scroll: 0,
+          repeat: false,
         }),
         settings: [
           { kind: "picture", key: "picture", label: "Picture" },
@@ -1403,9 +1407,22 @@ export const EFFECTS: EffectDefinition[] = [
               { value: "stretch", label: "Stretch to the lights" },
             ],
           },
+          {
+            kind: "choice",
+            key: "after",
+            label: "At the End",
+            options: [
+              { value: "loop", label: "Start again" },
+              { value: "hold", label: "Stay on the last frame" },
+              { value: "clear", label: "Show the background" },
+            ],
+          },
           clearBackground,
           { kind: "number", key: "offsetX", label: "Move Right (widths)", step: 0.05 },
           { kind: "number", key: "offsetY", label: "Move Up (heights)", step: 0.05 },
+          { kind: "number", key: "scroll", label: "Scroll (widths/s)", step: 0.1 },
+          { kind: "number", key: "angle", label: "Scroll Angle (degrees)", step: 15 },
+          { kind: "toggle", key: "repeat", label: "Repeat side by side" },
         ],
         draw: (p, nodes, { scene, straightOn, t }) =>
           drawPicture(

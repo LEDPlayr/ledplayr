@@ -90,6 +90,26 @@ export interface PictureParams {
   /** How far the picture is moved right, and up, in widths and heights of the lights */
   offsetX: number;
   offsetY: number;
+  /** What happens after the last frame. Unset is `loop`, as projects from before it. */
+  after?: After;
+  /** The way it scrolls, in degrees: 0 is right and 90 is up */
+  angle?: number;
+  /** How fast it scrolls, in widths or heights of the lights a second. Unset is still. */
+  scroll?: number;
+  /** Repeats side by side and above and below, so scrolling never runs out */
+  repeat?: boolean;
+}
+
+/** Start again, stay on the last frame, or show the background */
+type After = "loop" | "hold" | "clear";
+
+/** The frame showing `ms` into a picture, or `undefined` if it's finished and gone */
+function frameFor(picture: Picture, ms: number, after: After = "loop") {
+  const total = picture.durations_ms.reduce((a, b) => a + b, 0);
+  // A frame's time is worked out in seconds, so allow for rounding
+  const at = ms + 1e-3;
+  if (after === "clear" && at >= total) return undefined;
+  return frameAtTime(picture, at, after === "loop");
 }
 
 /** How many columns of lights there are along an axis, counting lights in a line
@@ -167,11 +187,15 @@ export function drawPicture(
 ): Light[] {
   const background = p.background ?? CLEAR;
   if (!picture || picture.frames.length === 0) return projected.uv.map(() => background);
-  const frame = picture.frames[frameAtTime(picture.picture, ms)];
+  const index = frameFor(picture.picture, ms, p.after);
+  if (index === undefined) return projected.uv.map(() => background);
+  const frame = picture.frames[index];
   const { cells, across, up, shape } = cellsOf(projected);
   const region = regionOf(p.fit, shape, frame.width / frame.height);
-  region.left += p.offsetX || 0;
-  region.bottom += p.offsetY || 0;
+  const angle = ((p.angle ?? 0) * Math.PI) / 180;
+  const travelled = ((p.scroll ?? 0) * ms) / 1000;
+  region.left += (p.offsetX || 0) + Math.cos(angle) * travelled;
+  region.bottom += (p.offsetY || 0) + Math.sin(angle) * travelled;
   // As many pixels as there are lights over the picture, and no more than it has
   const pixels = resize(
     frame,
@@ -179,9 +203,13 @@ export function drawPicture(
     Math.max(1, Math.round(region.height * up)),
   );
   return cells.map(({ u, v }) => {
-    const x = (u - region.left) / region.width;
+    let x = (u - region.left) / region.width;
     // The picture's top row is at the top
-    const y = 1 - (v - region.bottom) / region.height;
+    let y = 1 - (v - region.bottom) / region.height;
+    if (p.repeat) {
+      x -= Math.floor(x);
+      y -= Math.floor(y);
+    }
     if (!(x >= 0 && x < 1 && y >= 0 && y < 1)) return background;
     const px = Math.min(pixels.width - 1, Math.floor(x * pixels.width));
     const py = Math.min(pixels.height - 1, Math.floor(y * pixels.height));
