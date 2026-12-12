@@ -14,8 +14,8 @@ use crate::{
     state::State,
     sync::{
         self,
-        copy::{self, Direction, SyncRef, COPYABLE},
-        Comparison, SyncManifest,
+        copy::{self, Direction, COPYABLE},
+        Comparison, SyncManifest, SyncRef,
     },
     web::error::APIError,
 };

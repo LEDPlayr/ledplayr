@@ -5,9 +5,9 @@ const kindNames: Record<SyncKind, [one: string, many: string]> = {
   layout: ["Layout", "Layout"],
   mesh: ["House model", "House models"],
   scene: ["Scene", "Scenes"],
-  project: ["Project", "Projects"],
-  picture: ["Picture", "Pictures"],
   audio: ["Audio file", "Audio files"],
+  picture: ["Picture", "Pictures"],
+  project: ["Project", "Projects"],
   sequence: ["Sequence", "Sequences"],
   playlist: ["Playlist", "Playlists"],
   schedule: ["Schedule", "Schedules"],
@@ -67,6 +67,11 @@ export function describeDifference(item: Compared, there: string): string {
   }
 }
 
+/** What one of a kind is called, like "Audio file" */
+export function kindName(kind: SyncKind): string {
+  return kindNames[kind][0];
+}
+
 /** How many there are of a kind, like "4 scenes" */
 export function countOf(kind: SyncKind, n: number): string {
   if (kind === "layout") return "the layout";
@@ -81,11 +86,12 @@ export function itemName(item: Compared): string {
 
 export type Direction = "push" | "pull";
 
-/** The kinds that can be copied so far */
-const COPYABLE: SyncKind[] = ["layout", "mesh", "scene"];
-
+/**
+ * Whether it can be copied. A button can only be given what another one does: it's
+ * added when it first connects to an LEDPlayr, so it has to be on both.
+ */
 export function canCopy(item: Compared): boolean {
-  return COPYABLE.includes(item.kind);
+  return item.kind !== "button" || item.difference === "different";
 }
 
 /** Whether there's something to copy that way */
@@ -109,4 +115,69 @@ export function planCopy(items: Compared[], direction: Direction) {
 /** A key for a thing, for choosing several */
 export function keyOf(item: { kind: SyncKind; name: string }): string {
   return `${item.kind}:${item.name}`;
+}
+
+/**
+ * What the things being copied use that the other side doesn't have, or has
+ * differently, and so could be copied with them. Follows what those use in turn.
+ */
+export function neededFor(
+  going: Compared[],
+  all: Compared[],
+  direction: Direction,
+): Compared[] {
+  const byKey = new Map(all.map((i) => [keyOf(i), i]));
+  const chosen = new Set(going.map(keyOf));
+  const needed: Compared[] = [];
+  const queue = [...going];
+  while (queue.length > 0) {
+    const item = queue.shift()!;
+    const needs = direction === "push" ? item.here_needs : item.there_needs;
+    for (const need of needs) {
+      const key = keyOf(need);
+      const other = byKey.get(key);
+      if (chosen.has(key) || !other || !canGo(other, direction)) continue;
+      chosen.add(key);
+      needed.push(other);
+      queue.push(other);
+    }
+  }
+  return needed;
+}
+
+/**
+ * Which of what's needed start left out: a layout that's only different, as it may
+ * have been fixed on the other side. One that isn't there at all is needed.
+ */
+export function leftOutAtFirst(needed: Compared[]): string[] {
+  return needed.filter((n) => n.kind === "layout" && n.difference === "different").map(keyOf);
+}
+
+/** Whether copying these would use a layout that's different on the other side */
+export function layoutMatters(going: Compared[], all: Compared[]): boolean {
+  const layout = all.find((i) => i.kind === "layout");
+  return (
+    layout?.difference === "different" &&
+    !going.some((i) => i.kind === "layout") &&
+    going.some((i) => i.kind === "project" || i.kind === "sequence")
+  );
+}
+
+/** The keys of the things that can be chosen to copy */
+export function choosable(items: Compared[]): string[] {
+  return items.filter((i) => i.difference !== "same" && canCopy(i)).map(keyOf);
+}
+
+/** How many of `keys` are chosen: none, some or all */
+export function chosenState(chosen: string[], keys: string[]): "none" | "some" | "all" {
+  const n = keys.filter((k) => chosen.includes(k)).length;
+  if (n === 0 || keys.length === 0) return "none";
+  return n === keys.length ? "all" : "some";
+}
+
+/** Chooses all of `keys`, or none of them if they're all chosen already */
+export function toggleAll(chosen: string[], keys: string[]): string[] {
+  return chosenState(chosen, keys) === "all"
+    ? chosen.filter((k) => !keys.includes(k))
+    : [...chosen, ...keys.filter((k) => !chosen.includes(k))];
 }

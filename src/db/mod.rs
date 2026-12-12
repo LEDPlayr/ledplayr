@@ -515,6 +515,23 @@ pub fn update_button(conn: &mut SqliteConnection, id: i32, button: NewButton) ->
     }
 }
 
+/// Sets only what a button does, leaving its state alone
+pub fn set_button_action(
+    conn: &mut SqliteConnection,
+    id: i32,
+    action: Action,
+    target: &str,
+) -> Result<Option<()>> {
+    let changed = diesel::update(buttons::table)
+        .set((
+            buttons::action.eq(action),
+            buttons::action_target.eq(target),
+        ))
+        .filter(buttons::id.eq(id))
+        .execute(conn)?;
+    Ok((changed > 0).then_some(()))
+}
+
 pub fn del_button(conn: &mut SqliteConnection, id: i32) -> Result<Option<()>> {
     match diesel::delete(buttons::table)
         .filter(buttons::id.eq(id))

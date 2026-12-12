@@ -75,6 +75,10 @@ pub async fn run_server(state: Arc<Mutex<State>>, cancel: CancellationToken) {
                 .delete(sequences::del_sequence),
         )
         .route(
+            "/api/sequence/{filename}/sync",
+            get(sequences::get_sequence_sync),
+        )
+        .route(
             "/api/sequence/{filename}/meta",
             get(sequences::get_sequence_meta),
         )
@@ -141,6 +145,10 @@ pub async fn run_server(state: Arc<Mutex<State>>, cancel: CancellationToken) {
                 .layer(DefaultBodyLimit::max(MAX_UPLOAD)),
         )
         .route(
+            "/api/picture/{name}/files",
+            get(pictures::list_picture_files),
+        )
+        .route(
             "/api/picture/{name}/{file}",
             get(pictures::get_picture_file),
         )
@@ -168,6 +176,10 @@ pub async fn run_server(state: Arc<Mutex<State>>, cancel: CancellationToken) {
                 .delete(scenes::del_scene),
         )
         .route("/api/buttons", get(buttons::list_buttons))
+        .route(
+            "/api/button/{button}/action",
+            axum::routing::put(buttons::set_button_action),
+        )
         .route("/api/button", post(buttons::new_button))
         .route(
             "/api/button/{button}",

@@ -16,13 +16,20 @@
   import {
     canCopy,
     canGo,
+    choosable,
+    chosenState,
     countOf,
     describeDifference,
     groupByKind,
     itemName,
     keyOf,
+    kindName,
+    layoutMatters,
+    leftOutAtFirst,
+    neededFor,
     planCopy,
     remember,
+    toggleAll,
   } from "#lib/sync.js";
   import { notify } from "#lib/utils.js";
 
@@ -41,6 +48,9 @@
   let copyOpen = $state(false);
   let copyDirection: Direction = $state("push");
   let copyItems: Compared[] = $state.raw([]);
+  /** What they need, and the ones of those that were left out */
+  let needed: Compared[] = $state.raw([]);
+  let leftOut: string[] = $state([]);
   let failures: CopyFailure[] = $state.raw([]);
 
   onMount(() => {
@@ -57,10 +67,16 @@
   const differences = $derived(groups.reduce((n, g) => n + g.differences.length, 0));
   const same = $derived(groups.filter((g) => g.same > 0));
 
+  const allKeys = $derived(choosable(comparison?.items ?? []));
   const chosenItems = $derived(
     comparison?.items.filter((i) => chosen.includes(keyOf(i))) ?? [],
   );
-  const plan = $derived(planCopy(copyItems, copyDirection));
+  const asked = $derived(planCopy(copyItems, copyDirection));
+  const withNeeded = $derived([
+    ...asked.going,
+    ...needed.filter((n) => !leftOut.includes(keyOf(n))),
+  ]);
+  const plan = $derived(planCopy(withNeeded, copyDirection));
 
   async function run(to = address) {
     address = to.trim();
@@ -89,6 +105,8 @@
   function startCopy(direction: Direction, items: Compared[]) {
     copyDirection = direction;
     copyItems = items;
+    needed = neededFor(planCopy(items, direction).going, comparison?.items ?? [], direction);
+    leftOut = leftOutAtFirst(needed);
     failures = [];
     copyOpen = true;
   }
@@ -120,6 +138,35 @@
     return data.failed.length === 0;
   }
 </script>
+
+{#snippet chooseAll(keys: string[], label: string, labelClass: string)}
+  {@const state = chosenState(chosen, keys)}
+  <label class="flex w-fit items-center gap-2">
+    <input
+      type="checkbox"
+      class="checkbox checkbox-sm"
+      aria-label={label === "Choose all" ? label : `Choose all ${label}`}
+      checked={state === "all"}
+      indeterminate={state === "some"}
+      onchange={() => (chosen = toggleAll(chosen, keys))} />
+    <span class={labelClass}>{label}</span>
+  </label>
+{/snippet}
+
+{#snippet byKind(items: Compared[])}
+  <div class="flex flex-col gap-1 pl-2">
+    {#each groupByKind(items) as group (group.kind)}
+      <div data-testid="plan-kind" data-kind={group.kind}>
+        {#if group.kind !== "layout"}
+          <p class="text-base-content/60 text-xs font-semibold uppercase">{group.name}</p>
+        {/if}
+        <ul class="list-inside list-disc">
+          {#each group.differences as item (keyOf(item))}<li>{itemName(item)}</li>{/each}
+        </ul>
+      </div>
+    {/each}
+  </div>
+{/snippet}
 
 <svelte:head>
   <title>LEDPlayr: Sync</title>
@@ -202,10 +249,22 @@
     {#if differences > 0}
       <Panel title="Different">
         <div class="flex flex-col gap-4">
+          {#if allKeys.length > 0}
+            {@render chooseAll(allKeys, "Choose all", "font-semibold")}
+          {/if}
           {#each groups.filter((g) => g.differences.length > 0) as group (group.kind)}
+            {@const keys = choosable(group.differences)}
             <div data-testid="sync-group" data-kind={group.kind}>
               {#if group.kind !== "layout"}
-                <h3 class="text-base-content/60 mb-1 text-sm font-semibold">{group.name}</h3>
+                {#if keys.length > 0}
+                  {@render chooseAll(
+                    keys,
+                    group.name,
+                    "text-base-content/60 mb-1 text-sm font-semibold",
+                  )}
+                {:else}
+                  <h3 class="text-base-content/60 mb-1 text-sm font-semibold">{group.name}</h3>
+                {/if}
               {/if}
               <ul class="flex flex-col gap-1">
                 {#each group.differences as item (item.name)}
@@ -253,7 +312,7 @@
                       </span>
                     {:else}
                       <span class="text-base-content/50 text-xs sm:ml-auto">
-                        Can't be copied yet
+                        Buttons are added when they connect, so it can't be copied
                       </span>
                     {/if}
                   </li>
@@ -305,14 +364,41 @@
     saveIcon={PhCopyDuotone}
     onSave={doCopy}>
     <div class="flex flex-col gap-3 text-sm" data-testid="copy-plan">
+      {#if needed.length > 0}
+        <div data-testid="copy-needed">
+          <p class="font-semibold">{asked.going.length === 1 ? "It uses" : "They use"}</p>
+          <p class="text-base-content/70 mb-1">
+            {copyDirection === "push"
+              ? `${there} doesn't have these`
+              : "This LEDPlayr doesn't have these"}, or has them differently. Copy them too?
+          </p>
+          {#each needed as item (keyOf(item))}
+            <label class="flex items-center gap-2">
+              <input
+                type="checkbox"
+                class="checkbox checkbox-sm"
+                checked={!leftOut.includes(keyOf(item))}
+                onchange={(e) => {
+                  const key = keyOf(item);
+                  leftOut = e.currentTarget.checked
+                    ? leftOut.filter((k) => k !== key)
+                    : [...leftOut, key];
+                }} />
+              {itemName(item)}
+              <span class="badge badge-ghost badge-sm">{kindName(item.kind)}</span>
+              <span class="text-base-content/60 text-xs">
+                {describeDifference(item, there)}
+              </span>
+            </label>
+          {/each}
+        </div>
+      {/if}
       {#if plan.replaces.length > 0}
         <div>
           <p class="font-semibold">
             {copyDirection === "push" ? `Replaces on ${there}` : "Replaces here"}
           </p>
-          <ul class="list-inside list-disc">
-            {#each plan.replaces as item (keyOf(item))}<li>{itemName(item)}</li>{/each}
-          </ul>
+          {@render byKind(plan.replaces)}
         </div>
       {/if}
       {#if plan.adds.length > 0}
@@ -320,14 +406,19 @@
           <p class="font-semibold">
             {copyDirection === "push" ? `Adds to ${there}` : "Adds here"}
           </p>
-          <ul class="list-inside list-disc">
-            {#each plan.adds as item (keyOf(item))}<li>{itemName(item)}</li>{/each}
-          </ul>
+          {@render byKind(plan.adds)}
         </div>
       {/if}
       {#if plan.going.some((i) => i.kind === "layout")}
         <p class="text-base-content/70">
           The layout is copied whole. Sequences baked for the old one will show as out of date.
+        </p>
+      {/if}
+      {#if layoutMatters(plan.going, comparison?.items ?? [])}
+        <p role="alert" class="alert alert-warning alert-soft" data-testid="layout-warning">
+          The layouts are different. A project's layers may target models that aren't on the
+          other side. A sequence brings its own channel map, so it still plays as it was baked,
+          but it'll show as out of date.
         </p>
       {/if}
       {#if failures.length > 0}

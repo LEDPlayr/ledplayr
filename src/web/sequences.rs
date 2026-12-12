@@ -149,6 +149,51 @@ pub async fn get_sequence_meta(
     }
 }
 
+/// What a sequence needs to be copied
+///
+/// Its channel map, audio, and the project and layout it was baked from, for copying it
+/// to another LEDPlayr
+#[utoipa::path(
+    get,
+    path = "/api/sequence/{filename}/sync",
+    params(
+        ("filename" = String, Path, description = "The sequence")
+    ),
+    responses(
+        (status = 200, description = "What it needs", body = SequenceSync),
+        (status = 404, description = "The sequence wasn't found", body = Status),
+        (status = 500, description = "Something went wrong", body = Status)
+    ),
+    tag = "Sequences"
+)]
+pub async fn get_sequence_sync(
+    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::Path(filename): extract::Path<String>,
+) -> Response {
+    let mut state = state.lock();
+    let seq = match db::get_sequence(&mut state.db_conn, filename) {
+        Ok(Some((seq, _))) => seq,
+        Ok(None) => return APIError::NotFound("Sequence".into()).into_response(),
+        Err(e) => return APIError::UnexpectedError(e).into_response(),
+    };
+    // Without a channel map of its own, it uses the imported layout's, as the player does
+    let channel_map = match seq.channel_map_id.as_deref() {
+        Some(id) => db::get_channel_map(&mut state.db_conn, id),
+        None => storage::read_layout(&state.cfg).map(|l| l.and_then(|l| l.imported_channel_map)),
+    };
+    let channel_map = match channel_map {
+        Ok(map) => map,
+        Err(e) => return APIError::UnexpectedError(e).into_response(),
+    };
+    Json(SequenceSync {
+        audio_track: seq.audio_track,
+        source_project: seq.source_project,
+        layout_fingerprint: seq.layout_fingerprint,
+        channel_map,
+    })
+    .into_response()
+}
+
 /// The most frames that can be asked for at once
 const MAX_FRAMES: u32 = 2000;
 

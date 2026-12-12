@@ -66,6 +66,17 @@ export type Button = {
 };
 
 /**
+ * What a button does
+ */
+export type ButtonAction = {
+  action: Action;
+  /**
+   * The playlist or sequence it plays, if it plays one
+   */
+  action_target: string;
+};
+
+/**
  * Which model each part of a sequence's frames belongs to
  */
 export type ChannelMap = Array<ChannelMapEntry>;
@@ -94,9 +105,14 @@ export type Color = {
 export type Compared = {
   difference: Difference;
   here_modified?: string | null;
+  /**
+   * What it uses here, and there. Copying it offers to copy these too.
+   */
+  here_needs: Array<SyncRef>;
   kind: SyncKind;
   name: string;
   there_modified?: string | null;
+  there_needs: Array<SyncRef>;
 };
 
 /**
@@ -624,6 +640,17 @@ export type SequenceMeta = {
   };
 };
 
+/**
+ * What a sequence needs besides its file to be the same on another LEDPlayr. An
+ * upload can include it, as a field called `sequence` before the file.
+ */
+export type SequenceSync = {
+  audio_track?: string | null;
+  channel_map?: ChannelMap | null;
+  layout_fingerprint?: string | null;
+  source_project?: string | null;
+};
+
 export type SetDefaultAudio = {
   /**
    * Name of device to set as default
@@ -659,6 +686,10 @@ export type SyncItem = {
    */
   modified?: string | null;
   name: string;
+  /**
+   * What it uses, such as a sequence's audio
+   */
+  needs?: Array<SyncRef>;
 };
 
 /**
@@ -668,9 +699,9 @@ export const SyncKind = {
   LAYOUT: "layout",
   MESH: "mesh",
   SCENE: "scene",
-  PROJECT: "project",
-  PICTURE: "picture",
   AUDIO: "audio",
+  PICTURE: "picture",
+  PROJECT: "project",
   SEQUENCE: "sequence",
   PLAYLIST: "playlist",
   SCHEDULE: "schedule",
@@ -691,7 +722,7 @@ export type SyncManifest = {
 };
 
 /**
- * One thing to copy
+ * One thing, by its kind and name
  */
 export type SyncRef = {
   kind: SyncKind;
@@ -922,6 +953,40 @@ export type UpdateButtonResponses = {
 };
 
 export type UpdateButtonResponse = UpdateButtonResponses[keyof UpdateButtonResponses];
+
+export type SetButtonActionData = {
+  body: ButtonAction;
+  path: {
+    /**
+     * The ID of the button
+     */
+    button: number;
+  };
+  query?: never;
+  url: "/api/button/{button}/action";
+};
+
+export type SetButtonActionErrors = {
+  /**
+   * There's no such button
+   */
+  404: Status;
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type SetButtonActionError = SetButtonActionErrors[keyof SetButtonActionErrors];
+
+export type SetButtonActionResponses = {
+  /**
+   * The button's action was set
+   */
+  200: Status;
+};
+
+export type SetButtonActionResponse = SetButtonActionResponses[keyof SetButtonActionResponses];
 
 export type ListButtonsData = {
   body?: never;
@@ -1638,6 +1703,41 @@ export type SavePictureResponses = {
 };
 
 export type SavePictureResponse = SavePictureResponses[keyof SavePictureResponses];
+
+export type ListPictureFilesData = {
+  body?: never;
+  path: {
+    /**
+     * The picture
+     */
+    name: string;
+  };
+  query?: never;
+  url: "/api/picture/{name}/files";
+};
+
+export type ListPictureFilesErrors = {
+  /**
+   * There's no picture of that name
+   */
+  404: Status;
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type ListPictureFilesError = ListPictureFilesErrors[keyof ListPictureFilesErrors];
+
+export type ListPictureFilesResponses = {
+  /**
+   * The picture's files
+   */
+  200: Array<string>;
+};
+
+export type ListPictureFilesResponse =
+  ListPictureFilesResponses[keyof ListPictureFilesResponses];
 
 export type GetPictureFileData = {
   body?: never;
@@ -2768,6 +2868,40 @@ export type GetSequenceMetaResponses = {
 
 export type GetSequenceMetaResponse = GetSequenceMetaResponses[keyof GetSequenceMetaResponses];
 
+export type GetSequenceSyncData = {
+  body?: never;
+  path: {
+    /**
+     * The sequence
+     */
+    filename: string;
+  };
+  query?: never;
+  url: "/api/sequence/{filename}/sync";
+};
+
+export type GetSequenceSyncErrors = {
+  /**
+   * The sequence wasn't found
+   */
+  404: Status;
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type GetSequenceSyncError = GetSequenceSyncErrors[keyof GetSequenceSyncErrors];
+
+export type GetSequenceSyncResponses = {
+  /**
+   * What it needs
+   */
+  200: SequenceSync;
+};
+
+export type GetSequenceSyncResponse = GetSequenceSyncResponses[keyof GetSequenceSyncResponses];
+
 export type ListSequencesData = {
   body?: never;
   path?: never;
@@ -2955,6 +3089,10 @@ export type FileUploadErrors = {
    * The file can't be used
    */
   400: Status;
+  /**
+   * The sequence is playing
+   */
+  409: Status;
   /**
    * Something went wrong
    */

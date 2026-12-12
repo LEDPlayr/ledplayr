@@ -51,6 +51,18 @@ pub struct SequenceMeta {
     pub out_of_date: bool,
 }
 
+/// What a sequence needs besides its file to be the same on another LEDPlayr. An
+/// upload can include it, as a field called `sequence` before the file.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct SequenceSync {
+    pub audio_track: Option<String>,
+    pub source_project: Option<String>,
+    pub layout_fingerprint: Option<String>,
+    /// Which channels are which model's. Without one, an upload uses the imported
+    /// layout's.
+    pub channel_map: Option<ledplayr_layout::ChannelMap>,
+}
+
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct UpdateSequence {
     /// Associated audio track filename, or null for none

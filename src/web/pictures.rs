@@ -128,6 +128,32 @@ pub async fn del_picture(
     }
 }
 
+/// List a picture's files
+///
+/// `picture.json`, the sheets of frames, and the original, as they can be asked for
+/// one at a time
+#[utoipa::path(
+    get,
+    path = "/api/picture/{name}/files",
+    params(("name" = String, Path, description = "The picture")),
+    responses(
+        (status = 200, description = "The picture's files", body = Vec<String>),
+        (status = 404, description = "There's no picture of that name", body = Status),
+        (status = 500, description = "Something went wrong", body = Status)
+    ),
+    tag = "Pictures"
+)]
+pub async fn list_picture_files(
+    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::Path(name): extract::Path<String>,
+) -> Response {
+    match pictures::files(&state.lock().cfg, &name) {
+        Ok(Some(files)) => Json(files).into_response(),
+        Ok(None) => APIError::NotFound(format!("Picture '{name}'")).into_response(),
+        Err(e) => error(e).into_response(),
+    }
+}
+
 /// Get one of a picture's files
 ///
 /// `picture.json`, a sheet of frames such as `frames-0.png`, or the original

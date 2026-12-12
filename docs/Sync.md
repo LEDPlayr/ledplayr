@@ -191,11 +191,38 @@ Each milestone below has success criteria. Don't start the next until they're me
 
 **Goal:** Build sequences on the laptop and play them on the Pi.
 
+**Status: done.**
+
 ### Tasks
 1. Copy audio, pictures, sequences with their channel maps and audio links, and projects.
    A picture is copied whole, as its folder.
 2. Offer to copy what each one depends on.
 3. Refuse to replace a sequence while it's playing.
+
+### What was done
+- Audio and house models go through `/api/upload`, projects through
+  `/api/project/{name}`. A picture is copied whole: a new `GET /api/picture/{name}/files`
+  lists its files, and they're saved together with `PUT /api/picture/{name}`.
+- A sequence goes with what the database says about it. A new
+  `GET /api/sequence/{name}/sync` gives its channel map, audio, project and layout
+  fingerprint, and `/api/upload` takes them as a `sequence` field before the file. So a
+  baked sequence keeps its own channel map, and isn't checked against the imported
+  layout as an xLights one is.
+- An upload refuses to replace the sequence that's playing.
+- Sequences imported before channel maps were saved have none of their own, and play
+  with the imported layout's. Sync treats them as having that map, both when it sends
+  one and when it compares, or a pushed one would always look different.
+- Each item in the manifest says what it needs: a sequence its audio; a project its
+  audio, the pictures its clips show and the cameras they project from; a playlist its
+  sequences; a schedule its playlist; a button its playlist or sequence. Copying offers
+  whichever of those the other side doesn't have, or has differently, following what
+  they need in turn. Each can be left out.
+- Copying a project or sequence while the layouts differ, without copying the layout
+  too, says so.
+- The kinds are now listed, and copied, in the order they depend on each other: audio
+  and pictures before projects and sequences.
+- Sequences are still read whole into memory to download them, as before. Large ones
+  may need streaming on a Pi.
 
 ### Success criteria
 - A sequence baked on the laptop plays the same on the Pi.
@@ -207,9 +234,29 @@ Each milestone below has success criteria. Don't start the next until they're me
 
 **Goal:** The whole show can be moved.
 
+**Status: done.**
+
 ### Tasks
 1. Copy playlists, schedules and buttons, matched by name.
 2. Offer to copy what each one depends on.
+
+### What was done
+- Playlists copy as they are, naming their sequences. A schedule refers to its
+  playlist by database ID, which differs on each side, so it's matched by the
+  playlist's name.
+- A button is added when it first connects to an LEDPlayr, and its ID comes from that
+  LEDPlayr's database, so only what it does is copied, to the button with the same ID
+  on the other side, and only if there is one. Saving a button through its existing
+  endpoint also saves its state, and a saved press plays its action, so a new
+  `PUT /api/button/{id}/action` sets only what it does.
+- Button IDs are per LEDPlayr, so button 1 here may not be the same device as button 1
+  there. Without something that identifies the device itself, there's no better match.
+- A sequence and a project also need the layout, which has the controllers. So
+  pushing a schedule to an empty LEDPlayr offers everything it takes to run it. A
+  layout that's there but different starts left out of what's offered, as it may have
+  been fixed on that side.
+- The Sync page has a "Choose all", and one for each kind. The dialog lists what will
+  be replaced and added by kind.
 
 ### Success criteria
 - Pushing a schedule from the laptop to an empty Pi gives a Pi that runs the show.

@@ -229,6 +229,70 @@
         }
       }
     },
+    "/api/button/{button}/action": {
+      "put": {
+        "tags": [
+          "Buttons"
+        ],
+        "summary": "Set what a button does",
+        "description": "Changes only its action, not its state, so it doesn't count as a press",
+        "operationId": "set_button_action",
+        "parameters": [
+          {
+            "name": "button",
+            "in": "path",
+            "description": "The ID of the button",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ButtonAction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The button's action was set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There's no such button",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/buttons": {
       "get": {
         "tags": [
@@ -1311,6 +1375,62 @@
         "responses": {
           "200": {
             "description": "The picture was deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/picture/{name}/files": {
+      "get": {
+        "tags": [
+          "Pictures"
+        ],
+        "summary": "List a picture's files",
+        "description": "`picture.json`, the sheets of frames, and the original, as they can be asked for\none at a time",
+        "operationId": "list_picture_files",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The picture",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The picture's files",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There's no picture of that name",
             "content": {
               "application/json": {
                 "schema": {
@@ -3129,6 +3249,59 @@
         }
       }
     },
+    "/api/sequence/{filename}/sync": {
+      "get": {
+        "tags": [
+          "Sequences"
+        ],
+        "summary": "What a sequence needs to be copied",
+        "description": "Its channel map, audio, and the project and layout it was baked from, for copying it\nto another LEDPlayr",
+        "operationId": "get_sequence_sync",
+        "parameters": [
+          {
+            "name": "filename",
+            "in": "path",
+            "description": "The sequence",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What it needs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SequenceSync"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The sequence wasn't found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/sequences": {
       "get": {
         "tags": [
@@ -3424,7 +3597,7 @@
           "Upload"
         ],
         "summary": "Upload files",
-        "description": "Accepts FSEQ sequences and audio files, and works out which is which.\n\nA sequence has to be for the layout that was imported, as there's no other\nway to tell which model each channel is for.",
+        "description": "Accepts FSEQ sequences and audio files, and works out which is which.\n\nA sequence has to be for the layout that was imported, as there's no other\nway to tell which model each channel is for. Another LEDPlayr copying a sequence\nsends a `sequence` field before it, a `SequenceSync` as JSON, saying which channels\nare which and what else it needs. A sequence that's playing can't be replaced.",
         "operationId": "file_upload",
         "requestBody": {
           "content": {
@@ -3449,6 +3622,16 @@
           },
           "400": {
             "description": "The file can't be used",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The sequence is playing",
             "content": {
               "application/json": {
                 "schema": {
@@ -3594,6 +3777,23 @@
           }
         }
       },
+      "ButtonAction": {
+        "type": "object",
+        "description": "What a button does",
+        "required": [
+          "action",
+          "action_target"
+        ],
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/Action"
+          },
+          "action_target": {
+            "type": "string",
+            "description": "The playlist or sequence it plays, if it plays one"
+          }
+        }
+      },
       "ChannelMap": {
         "type": "array",
         "items": {
@@ -3677,7 +3877,9 @@
         "required": [
           "kind",
           "name",
-          "difference"
+          "difference",
+          "here_needs",
+          "there_needs"
         ],
         "properties": {
           "difference": {
@@ -3688,6 +3890,13 @@
               "string",
               "null"
             ]
+          },
+          "here_needs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncRef"
+            },
+            "description": "What it uses here, and there. Copying it offers to copy these too."
           },
           "kind": {
             "$ref": "#/components/schemas/SyncKind"
@@ -3700,6 +3909,12 @@
               "string",
               "null"
             ]
+          },
+          "there_needs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncRef"
+            }
           }
         }
       },
@@ -5085,6 +5300,41 @@
           }
         }
       },
+      "SequenceSync": {
+        "type": "object",
+        "description": "What a sequence needs besides its file to be the same on another LEDPlayr. An\nupload can include it, as a field called `sequence` before the file.",
+        "properties": {
+          "audio_track": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "channel_map": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ChannelMap",
+                "description": "Which channels are which model's. Without one, an upload uses the imported\nlayout's."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "layout_fingerprint": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_project": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "SetDefaultAudio": {
         "type": "object",
         "required": [
@@ -5164,6 +5414,13 @@
           },
           "name": {
             "type": "string"
+          },
+          "needs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncRef"
+            },
+            "description": "What it uses, such as a sequence's audio"
           }
         }
       },
@@ -5174,9 +5431,9 @@
           "layout",
           "mesh",
           "scene",
-          "project",
-          "picture",
           "audio",
+          "picture",
+          "project",
           "sequence",
           "playlist",
           "schedule",
@@ -5204,7 +5461,7 @@
       },
       "SyncRef": {
         "type": "object",
-        "description": "One thing to copy",
+        "description": "One thing, by its kind and name",
         "required": [
           "kind",
           "name"

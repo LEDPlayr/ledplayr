@@ -104,6 +104,9 @@ import type {
   GetSequenceMetaErrors,
   GetSequenceMetaResponses,
   GetSequenceResponses,
+  GetSequenceSyncData,
+  GetSequenceSyncErrors,
+  GetSequenceSyncResponses,
   GetStatusData,
   GetStatusErrors,
   GetStatusResponses,
@@ -130,6 +133,9 @@ import type {
   ListMeshesData,
   ListMeshesErrors,
   ListMeshesResponses,
+  ListPictureFilesData,
+  ListPictureFilesErrors,
+  ListPictureFilesResponses,
   ListPicturesData,
   ListPicturesErrors,
   ListPicturesResponses,
@@ -187,6 +193,9 @@ import type {
   SaveProjectData,
   SaveProjectErrors,
   SaveProjectResponses,
+  SetButtonActionData,
+  SetButtonActionErrors,
+  SetButtonActionResponses,
   SetDefaultAudioDeviceData,
   SetDefaultAudioDeviceErrors,
   SetDefaultAudioDeviceResponses,
@@ -301,6 +310,25 @@ export const updateButton = <ThrowOnError extends boolean = false>(
       ...options.headers,
     },
   });
+
+/**
+ * Set what a button does
+ *
+ * Changes only its action, not its state, so it doesn't count as a press
+ */
+export const setButtonAction = <ThrowOnError extends boolean = false>(
+  options: Options<SetButtonActionData, ThrowOnError>,
+): RequestResult<SetButtonActionResponses, SetButtonActionErrors, ThrowOnError> =>
+  (options.client ?? client).put<SetButtonActionResponses, SetButtonActionErrors, ThrowOnError>(
+    {
+      url: "/api/button/{button}/action",
+      ...options,
+      headers: {
+        "Content-Type": "application/json",
+        ...options.headers,
+      },
+    },
+  );
 
 /**
  * List all buttons
@@ -670,6 +698,21 @@ export const savePicture = <ThrowOnError extends boolean = false>(
       ...options.headers,
     },
   });
+
+/**
+ * List a picture's files
+ *
+ * `picture.json`, the sheets of frames, and the original, as they can be asked for
+ * one at a time
+ */
+export const listPictureFiles = <ThrowOnError extends boolean = false>(
+  options: Options<ListPictureFilesData, ThrowOnError>,
+): RequestResult<ListPictureFilesResponses, ListPictureFilesErrors, ThrowOnError> =>
+  (options.client ?? client).get<
+    ListPictureFilesResponses,
+    ListPictureFilesErrors,
+    ThrowOnError
+  >({ url: "/api/picture/{name}/files", ...options });
 
 /**
  * Get one of a picture's files
@@ -1175,6 +1218,19 @@ export const getSequenceMeta = <ThrowOnError extends boolean = false>(
   );
 
 /**
+ * What a sequence needs to be copied
+ *
+ * Its channel map, audio, and the project and layout it was baked from, for copying it
+ * to another LEDPlayr
+ */
+export const getSequenceSync = <ThrowOnError extends boolean = false>(
+  options: Options<GetSequenceSyncData, ThrowOnError>,
+): RequestResult<GetSequenceSyncResponses, GetSequenceSyncErrors, ThrowOnError> =>
+  (options.client ?? client).get<GetSequenceSyncResponses, GetSequenceSyncErrors, ThrowOnError>(
+    { url: "/api/sequence/{filename}/sync", ...options },
+  );
+
+/**
  * List all sequences
  *
  * List all sequence files
@@ -1267,7 +1323,9 @@ export const getTestPattern = <ThrowOnError extends boolean = false>(
  * Accepts FSEQ sequences and audio files, and works out which is which.
  *
  * A sequence has to be for the layout that was imported, as there's no other
- * way to tell which model each channel is for.
+ * way to tell which model each channel is for. Another LEDPlayr copying a sequence
+ * sends a `sequence` field before it, a `SequenceSync` as JSON, saying which channels
+ * are which and what else it needs. A sequence that's playing can't be replaced.
  */
 export const fileUpload = <ThrowOnError extends boolean = false>(
   options: Options<FileUploadData, ThrowOnError>,

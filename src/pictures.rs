@@ -107,6 +107,26 @@ pub fn file_path(cfg: &Config, name: &str, file: &str) -> Result<PathBuf> {
     Ok(folder(cfg).join(name).join(file))
 }
 
+/// The files a picture has, by name, or `None` if there's no such picture
+pub fn files(cfg: &Config, name: &str) -> Result<Option<Vec<String>>> {
+    check_name(name)?;
+    let entries = match std::fs::read_dir(folder(cfg).join(name)) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e.into()),
+    };
+    let mut files = Vec::new();
+    for entry in entries {
+        if let Some(file) = entry?.file_name().to_str() {
+            if allowed(file) {
+                files.push(file.to_string());
+            }
+        }
+    }
+    files.sort();
+    Ok(Some(files))
+}
+
 /// The name of a picture's original, such as `original.gif`
 pub fn original(cfg: &Config, name: &str) -> Result<Option<String>> {
     check_name(name)?;

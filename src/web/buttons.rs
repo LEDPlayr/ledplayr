@@ -11,7 +11,7 @@ use crate::{
     button,
     db::{
         self,
-        models::{Button, NewButton},
+        models::{Action, Button, NewButton},
     },
     models::Status,
     state::State,
@@ -119,6 +119,49 @@ pub async fn update_button(
 ) -> Response {
     button::update_button(button_id, btn, state).await;
     APIError::Ok.into_response()
+}
+
+/// What a button does
+#[derive(serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
+pub struct ButtonAction {
+    pub action: Action,
+    /// The playlist or sequence it plays, if it plays one
+    pub action_target: String,
+}
+
+/// Set what a button does
+///
+/// Changes only its action, not its state, so it doesn't count as a press
+#[utoipa::path(
+    put,
+    path = "/api/button/{button}/action",
+    params(
+        ("button" = i32, Path, description = "The ID of the button")
+    ),
+    request_body(content = ButtonAction),
+    responses(
+        (status = 200, description = "The button's action was set", body = Status),
+        (status = 404, description = "There's no such button", body = Status),
+        (status = 500, description = "Something went wrong", body = Status)
+    ),
+    tag = "Buttons"
+)]
+pub async fn set_button_action(
+    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::Path(button_id): extract::Path<i32>,
+    Json(action): Json<ButtonAction>,
+) -> Response {
+    let mut state = state.lock();
+    match db::set_button_action(
+        &mut state.db_conn,
+        button_id,
+        action.action,
+        &action.action_target,
+    ) {
+        Ok(Some(())) => APIError::Ok.into_response(),
+        Ok(None) => APIError::NotFound(format!("Button {button_id}")).into_response(),
+        Err(e) => APIError::UnexpectedError(e).into_response(),
+    }
 }
 
 /// Delete a button

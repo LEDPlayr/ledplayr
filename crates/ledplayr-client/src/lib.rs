@@ -24,6 +24,47 @@ pub struct Server {
 /// Long enough for a Pi on Wi-Fi, short enough not to hang on an address that's wrong
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 
+/// One part of a form
+pub struct Part {
+    name: String,
+    filename: Option<String>,
+    body: Body,
+}
+
+enum Body {
+    Bytes(Vec<u8>),
+    File(std::path::PathBuf),
+}
+
+impl Part {
+    /// A file, read as it's sent
+    pub fn file(name: &str, filename: &str, path: &Path) -> Self {
+        Self {
+            name: name.into(),
+            filename: Some(filename.into()),
+            body: Body::File(path.into()),
+        }
+    }
+
+    /// A file that's already in memory
+    pub fn bytes(name: &str, filename: &str, data: Vec<u8>) -> Self {
+        Self {
+            name: name.into(),
+            filename: Some(filename.into()),
+            body: Body::Bytes(data),
+        }
+    }
+
+    /// A field that isn't a file
+    pub fn text(name: &str, value: String) -> Self {
+        Self {
+            name: name.into(),
+            filename: None,
+            body: Body::Bytes(value.into_bytes()),
+        }
+    }
+}
+
 pub struct Response {
     pub status: u16,
     pub body: Vec<u8>,
@@ -109,24 +150,59 @@ impl Server {
 
     /// Send a file as `/api/upload` expects
     pub fn upload(&self, file: &Path, name: &str) -> Result<Response> {
-        const BOUNDARY: &str = "ledplayr-import-8d1f0a2c";
-        let quoted = name.replace(['"', '\r', '\n'], "_");
-        let head = format!(
-            "--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"myfile\"; \
-             filename=\"{quoted}\"\r\nContent-Type: application/octet-stream\r\n\r\n"
-        );
-        let tail = format!("\r\n--{BOUNDARY}--\r\n");
-        let mut data = File::open(file)?;
-        let size = data.metadata()?.len();
-
-        self.request(
+        self.multipart(
             "POST",
             "/api/upload",
+            vec![Part::file("myfile", name, file)],
+        )
+    }
+
+    /// Send a form of several parts. Files are read as they're sent, so they can be
+    /// large.
+    pub fn multipart(&self, method: &str, path: &str, parts: Vec<Part>) -> Result<Response> {
+        const BOUNDARY: &str = "ledplayr-client-8d1f0a2c";
+        let quote = |s: &str| s.replace(['"', '\r', '\n'], "_");
+
+        let mut length = 0;
+        let mut sections = Vec::new();
+        for part in parts {
+            let filename = part
+                .filename
+                .map(|f| format!("; filename=\"{}\"", quote(&f)))
+                .unwrap_or_default();
+            let head = format!(
+                "--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"{}\"{filename}\r\n\
+                 Content-Type: application/octet-stream\r\n\r\n",
+                quote(&part.name)
+            );
+            let size = match &part.body {
+                Body::Bytes(b) => b.len() as u64,
+                Body::File(f) => std::fs::metadata(f)
+                    .with_context(|| format!("Couldn't read {f:?}"))?
+                    .len(),
+            };
+            length += head.len() as u64 + size + 2;
+            sections.push((head, part.body));
+        }
+        let tail = format!("--{BOUNDARY}--\r\n");
+        length += tail.len() as u64;
+
+        self.request(
+            method,
+            path,
             Some(&format!("multipart/form-data; boundary={BOUNDARY}")),
-            head.len() as u64 + size + tail.len() as u64,
+            length,
             |stream| {
-                stream.write_all(head.as_bytes())?;
-                io::copy(&mut data, stream)?;
+                for (head, body) in sections {
+                    stream.write_all(head.as_bytes())?;
+                    match body {
+                        Body::Bytes(b) => stream.write_all(&b)?,
+                        Body::File(f) => {
+                            io::copy(&mut File::open(f)?, stream)?;
+                        }
+                    }
+                    stream.write_all(b"\r\n")?;
+                }
                 stream.write_all(tail.as_bytes())
             },
         )
