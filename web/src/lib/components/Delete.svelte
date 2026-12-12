@@ -39,7 +39,9 @@
   };
 </script>
 
+<!-- Never submits a form it's in -->
 <button
+  type="button"
   class="btn btn-error {cls}"
   aria-label={aria_label}
   {disabled}
