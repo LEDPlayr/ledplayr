@@ -53,17 +53,17 @@ to each other have the same shape, they become one shape: in CHRISTMAS, K R beco
 single etc.
 
 CMUdict is a data file, not a package. Its licence allows it to be shipped with credit.
-xLights ships a copy, which is installed here. Gzipped, it's about 860 KB. It's served
-with the web interface and only fetched when lyrics are edited, never when a sequence
-bakes or plays.
+xLights ships a copy, which is installed here. Only each word's shapes are kept, not its
+sounds, which makes it 464 KB gzipped. It's served with the web interface and only
+fetched when lyrics are edited, never when a sequence bakes or plays.
 
-A word that isn't in the dictionary, such as "Bluey", is shown as unknown. You can give
-it a sounds-like spelling, such as "blue ee", and that's kept in the project. Until then,
+A word that isn't in the dictionary, such as "Chilli", is shown as unknown. You can give
+it a sounds-like spelling, such as "chilly", and that's kept in the project. Until then,
 its shapes are guessed from its letters.
 
 ### Timing
 
-A phrase's words are spread across it by how long each one is. You can then drag the
+A phrase's words are spread evenly across it, as xLights does. You can then drag the
 boundaries between words to fit the singing. A word's shapes are then spread across the
 word: most consonants are short, one frame, and the vowels share what's left. This is
 close to what xLights does. Dragging a word moves its shapes with it.
@@ -87,12 +87,12 @@ interface LyricsTrack {
   id: string;
   name: string;
   phrases: Phrase[];
-  /** Sounds-like spellings for words the dictionary doesn't know: "bluey" → "blue ee" */
+  /** Sounds-like spellings for words the dictionary doesn't know: "chilli" → "chilly" */
   spellings: Record<string, string>;
 }
 interface Phrase { start_frame: number; length_frames: number; text: string; words: Word[] }
-interface Word   { start_frame: number; length_frames: number; text: string; shapes: Shape[] }
-interface Shape  { start_frame: number; length_frames: number; shape: MouthShape }
+interface Word   { start_frame: number; length_frames: number; text: string; shapes: ShapeSpan[] }
+interface ShapeSpan { start_frame: number; length_frames: number; shape: MouthShape }
 ```
 
 The shapes are kept, not worked out again each time, so a bake never needs the
@@ -149,10 +149,17 @@ song that's already been fitted in xLights doesn't have to be fitted again.
 **Goal:** Given a phrase, the time it's sung over and the dictionary, work out its words
 and shapes.
 
+**Status:** Done, in `web/src/lib/lipSync.ts`. Santa's phrase gives xLights' 24 shapes in
+the same order, each within two frames of its timing. The dictionary in
+`web/static/cmudict` keeps each word's shapes rather than its sounds, which brings it from
+796 KB to 464 KB gzipped, under the pre-commit limit, without leaving out any words.
+`web/scripts/build-cmudict.py` builds it, and has to be run again if the shapes change. "Bluey" turned out to be in CMUdict, so "Chilli" is the unknown word in the
+tests. Nothing fetches the dictionary yet: milestone 2 will, when lyrics are edited.
+
 1. Add CMUdict to the web interface's static files, gzipped, with its licence. Load it
    when it's first needed, and unpack it with the browser's own `DecompressionStream`.
 2. Write the table from the dictionary's 39 sounds to the 10 shapes.
-3. Split a phrase into words, ignoring punctuation, and spread the words across it.
+3. Split a phrase into words, ignoring punctuation, and spread the words evenly across it.
 4. Look up each word and merge neighbouring sounds with the same shape. Use the
    project's spellings first, and guess from the letters for unknown words.
 5. Spread each word's shapes across it.
@@ -162,7 +169,7 @@ and shapes.
 - "Ho, Ho, Ho, Merry Christmas Everybody", using Santa's word timings from
   `coloured_house`, gives the same 24 shapes in the same order as xLights.
 - Their timings are within two frames of xLights'.
-- "Bluey" is reported as unknown, and "blue ee" gives it shapes.
+- "Chilli" is reported as unknown, and "chilly" gives it shapes.
 - The dictionary isn't fetched until lyrics are edited.
 
 ## Milestone 2 — Lyrics on the timeline
