@@ -15,6 +15,8 @@
     dimensionsOf,
     findEffect,
   } from "#lib/effects.js";
+  import { loadPictures, picturesLoaded } from "#lib/pictureEffect.js";
+  import { describeRepeats, repeatsOf } from "#lib/repeats.js";
   import { isImported } from "#lib/sequenceProject.js";
 
   interface Props {
@@ -33,6 +35,8 @@
     }) => void;
     /** Whether an effect has been chosen, so the clip can be saved */
     canSubmit: boolean;
+    /** How many lights each wire of the layer has, for effects that move along them */
+    lights?: number[];
   }
   let {
     scenes,
@@ -42,6 +46,7 @@
     projectName,
     onSave,
     canSubmit = $bindable(),
+    lights = [],
   }: Props = $props();
 
   // Deliberately captured once, not reactively: this form's whole state model
@@ -109,6 +114,30 @@
     return DIMENSIONS.filter((d) => d !== "any" || supported.includes(d));
   });
 
+  // A picture's length is only known once it's loaded
+  $effect(() => {
+    if (effectId === "picture" && typeof params.picture === "string" && params.picture)
+      void loadPictures([params.picture]);
+  });
+
+  /** How the clip repeats, and how long a perfect loop is */
+  const loop = $derived.by(() => {
+    void $picturesLoaded;
+    if (!effectId || !variant) return undefined;
+    return describeRepeats(
+      repeatsOf(effectId, dimension, params),
+      speed,
+      stepTimeMs,
+      dimension === "1d" ? lights : [],
+    );
+  });
+
+  /** The nearest length that's a whole number of loops */
+  function fitLoop() {
+    if (!loop?.frames) return;
+    lengthFrames = loop.frames * Math.max(1, Math.round(lengthFrames / loop.frames));
+  }
+
   function pickEffect(effect: EffectDefinition) {
     if (effect.id === effectId) return;
     effectId = effect.id;
@@ -173,6 +202,15 @@
       <input type="number" step="0.1" bind:value={speed} />
     </label>
   </div>
+
+  {#if tab === "effect" && loop}
+    <div class="flex items-center gap-2 text-sm opacity-80" aria-live="polite">
+      <span class="grow">{loop.text}</span>
+      {#if loop.frames && lengthFrames % loop.frames !== 0}
+        <button class="btn btn-xs" onclick={fitLoop}>Make the length loop</button>
+      {/if}
+    </div>
+  {/if}
 
   <div class="tabs tabs-box w-fit">
     <button class="tab" class:tab-active={tab === "effect"} onclick={() => (tab = "effect")}>

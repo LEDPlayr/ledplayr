@@ -7,7 +7,7 @@
   import PhTrashDuotone from "~icons/ph/trash-duotone";
 
   import ClipForm from "#lib/components/sequence/ClipForm.svelte";
-  import { resolveTarget } from "#lib/sequenceCompositor.js";
+  import { resolveTarget, targetNodeSets } from "#lib/sequenceCompositor.js";
 
   export interface ClipModalTarget {
     layerId: string;
@@ -100,6 +100,9 @@
             {currentFrame}
             {stepTimeMs}
             {projectName}
+            lights={layer
+              ? targetNodeSets(index, layer.target).map((nodes) => nodes.length)
+              : []}
             {onSave} />
         {/key}
       {/if}

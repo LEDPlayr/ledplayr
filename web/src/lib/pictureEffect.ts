@@ -58,7 +58,11 @@ export function picturesIn(project: SequenceProject): string[] {
 /** Fetch every picture a project shows. One that's changed on the server is fetched
  * again. */
 export async function loadProjectPictures(project: SequenceProject): Promise<void> {
-  const wanted = picturesIn(project);
+  await loadPictures(picturesIn(project));
+}
+
+/** Fetch some pictures by name, unless they're already here and the same */
+export async function loadPictures(wanted: string[]): Promise<void> {
   if (wanted.length === 0) return;
   const { data: pictures = [] } = await listPictures();
   await Promise.all(

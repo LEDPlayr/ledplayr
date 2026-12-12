@@ -40,16 +40,6 @@ window keeps showing its own preview. Opening the pop-out should hide the previe
 main window, and closing it should bring the preview back. Only one pop-out should open at a
 time.
 
-## Repeats every
-
-The clip form could say how long an effect takes to come back to where it started, in
-seconds and frames, so a clip can be made a length that loops perfectly. Each effect would
-work it out from its settings and the clip's speed: Stripes come round when every colour
-has passed, a Colour Wash when it's been through its palette. Effects that are random, like
-Twinkle and Sparkle, never repeat exactly, so they'd say so. When the time isn't a whole
-number of frames, it could suggest the shortest length that is, such as "4 times round is
-exactly 100 frames".
-
 ## Frame rate
 
 Every project is made at 25 ms a step, 40 frames a second, and it can't be changed. It could
