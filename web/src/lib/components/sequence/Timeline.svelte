@@ -8,6 +8,7 @@
     LayerTarget,
     SequenceProject,
   } from "#lib/sequenceProject.js";
+  import type { RulerUnits } from "#lib/timecode.js";
 
   import PhArrowDown from "~icons/ph/arrow-down";
   import PhArrowUp from "~icons/ph/arrow-up";
@@ -20,6 +21,7 @@
     effectName,
     isImported,
   } from "#lib/sequenceProject.js";
+  import { formatTime, rulerMarks } from "#lib/timecode.js";
   import { newId } from "#lib/utils.js";
   import AudioClipModal from "./AudioClipModal.svelte";
   import AudioWaveform from "./AudioWaveform.svelte";
@@ -41,6 +43,8 @@
     onSelectClip: (layerId: string, clip: Clip) => void;
     pxPerFrame?: number;
     snap?: boolean;
+    /** What the ruler counts in */
+    units?: RulerUnits;
   }
   let {
     project = $bindable(),
@@ -52,6 +56,7 @@
     onSelectClip,
     pxPerFrame = 4,
     snap = false,
+    units = "frames",
   }: Props = $props();
 
   const BLEND_MODES: BlendMode[] = ["normal", "screen", "darken", "lighten", "multiply", "add"];
@@ -134,6 +139,13 @@
 
   function snapFrame(frame: number): number {
     return snap ? Math.round(frame / SNAP_FRAMES) * SNAP_FRAMES : frame;
+  }
+
+  /** The frame under the pointer, while it's over the timeline */
+  let hoverFrame: number | undefined = $state();
+  function trackHover(event: PointerEvent) {
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    hoverFrame = Math.max(0, Math.round((event.clientX - rect.left) / pxPerFrame));
   }
 
   function handleSeek(event: MouseEvent) {
@@ -412,16 +424,9 @@
     project.audio_clips = project.audio_clips.filter((c) => c.id !== clipId);
   }
 
-  const RULER_STEP_FRAMES = 20;
-
   const total = $derived(computeTotalFrames(project));
 
-  const rulerMarks = $derived(
-    Array.from(
-      { length: Math.ceil(total / RULER_STEP_FRAMES) + 1 },
-      (_, i) => i * RULER_STEP_FRAMES,
-    ),
-  );
+  const marks = $derived(rulerMarks(total, pxPerFrame, project.step_time_ms, units));
 
   const timelineWidth = $derived(total * pxPerFrame);
 </script>
@@ -582,16 +587,33 @@
   </div>
   <div class="min-w-0 grow overflow-x-auto">
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div style="width: {timelineWidth}px;" class="relative cursor-pointer" onclick={handleSeek}>
+    <div
+      style="width: {timelineWidth}px;"
+      class="relative cursor-pointer"
+      onclick={handleSeek}
+      onpointermove={trackHover}
+      onpointerleave={() => (hoverFrame = undefined)}>
       <div class="border-base-300 relative flex h-6 border-b text-xs">
-        {#each rulerMarks as frame (frame)}
+        {#each marks as mark (mark.frame)}
           <div
-            class="border-base-300 absolute top-0 h-full border-l pl-1"
-            style="left: {frame * pxPerFrame}px;">
-            {frame}
+            class="border-base-300 absolute top-0 h-full border-l pl-1 whitespace-nowrap"
+            style="left: {mark.frame * pxPerFrame}px;">
+            {mark.label}
           </div>
         {/each}
       </div>
+
+      {#if hoverFrame !== undefined}
+        <!-- Where the pointer is, in frames and time -->
+        <div
+          class="border-base-content/40 pointer-events-none absolute inset-y-0 z-20 border-l border-dashed"
+          style="left: {hoverFrame * pxPerFrame}px;">
+          <span
+            class="bg-base-content text-base-100 absolute top-0 left-1 rounded-sm px-1 text-xs whitespace-nowrap">
+            {hoverFrame} · {formatTime(hoverFrame, project.step_time_ms)}
+          </span>
+        </div>
+      {/if}
 
       <div
         class="bg-base-200 border-base-300 relative border-b"

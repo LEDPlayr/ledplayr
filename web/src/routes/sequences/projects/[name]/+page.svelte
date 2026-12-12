@@ -3,6 +3,7 @@
   import type { Layout, Mesh, Scene } from "#lib/client/index.js";
   import type { ClipModalTarget } from "#lib/components/sequence/ClipModal.svelte";
   import type { Clip, ClipEffect, SequenceProject } from "#lib/sequenceProject.js";
+  import type { RulerUnits } from "#lib/timecode.js";
 
   import PhArrowLeft from "~icons/ph/arrow-left";
   import PhArrowSquareOutDuotone from "~icons/ph/arrow-square-out-duotone";
@@ -42,6 +43,7 @@
     totalFrames,
   } from "#lib/sequenceProject.js";
   import { createPreviewChannel, patterns } from "#lib/stores.js";
+  import { formatTime } from "#lib/timecode.js";
   import { newId, notify } from "#lib/utils.js";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -59,6 +61,7 @@
   let mediaFiles: string[] = $state([]);
 
   let currentFrame = $state(0);
+  let rulerUnits: RulerUnits = $state("frames");
 
   const usualRate = $derived(FRAME_RATES.some((r) => r.stepTimeMs === project?.step_time_ms));
 
@@ -617,7 +620,9 @@
             Play
           {/if}
         </button>
-        <span class="text-sm text-gray-500">Frame {currentFrame}</span>
+        <span class="text-sm text-gray-500 tabular-nums">
+          Frame {currentFrame} · {formatTime(currentFrame, project.step_time_ms)}
+        </span>
 
         <label class="select select-sm w-auto">
           <span class="label">Frame rate</span>
@@ -650,6 +655,15 @@
           <input type="checkbox" bind:checked={snapEnabled} class="toggle toggle-sm" />
         </label>
 
+        <label class="flex items-center gap-2 text-sm" title="Count the ruler in seconds">
+          Seconds
+          <input
+            type="checkbox"
+            checked={rulerUnits === "seconds"}
+            onchange={(e) => (rulerUnits = e.currentTarget.checked ? "seconds" : "frames")}
+            class="toggle toggle-sm" />
+        </label>
+
         <span class="text-base-content/60 ml-auto text-sm">
           {project.audio_clips.length > 0
             ? `${project.audio_clips.length} audio clip${project.audio_clips.length === 1 ? "" : "s"}`
@@ -666,6 +680,7 @@
         {currentFrame}
         {pxPerFrame}
         snap={snapEnabled}
+        units={rulerUnits}
         onSeek={seek}
         onRequestAddClip={requestAddClip}
         onSelectClip={requestEditClip} />
