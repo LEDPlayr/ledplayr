@@ -29,8 +29,8 @@
   import DeleteModel from "#lib/components/layout/DeleteModel.svelte";
   import DrawingEditor from "#lib/components/layout/DrawingEditor.svelte";
   import GroupEditor from "#lib/components/layout/GroupEditor.svelte";
-  import HouseSettings from "#lib/components/layout/HouseSettings.svelte";
   import LayoutView from "#lib/components/layout/LayoutView.svelte";
+  import MeshSettings from "#lib/components/layout/MeshSettings.svelte";
   import ShapeSettings from "#lib/components/layout/ShapeSettings.svelte";
   import Panel from "#lib/components/Panel.svelte";
   import { distancesBetween, loadLayout, submodelNodes } from "#lib/layout.js";
@@ -841,8 +841,8 @@
           {/if}
         </Panel>
 
-        <Panel title="House" collapsible open={meshes.length === 0}>
-          <HouseSettings {meshes} onChange={loadMeshes} />
+        <Panel title="Meshes" collapsible open={meshes.length === 0}>
+          <MeshSettings {meshes} onChange={loadMeshes} />
         </Panel>
       </div>
     </div>

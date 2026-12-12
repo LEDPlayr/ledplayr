@@ -85,7 +85,7 @@ describe("describeDifference", () => {
 describe("countOf", () => {
   it("counts in words", () => {
     expect(countOf("scene", 4)).toBe("4 scenes");
-    expect(countOf("mesh", 1)).toBe("1 house model");
+    expect(countOf("mesh", 1)).toBe("1 mesh");
     expect(countOf("audio", 2)).toBe("2 audio files");
     expect(countOf("layout", 1)).toBe("the layout");
   });

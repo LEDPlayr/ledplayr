@@ -3,7 +3,7 @@ import type { Compared, SyncKind } from "#lib/client/index.js";
 /** What each kind is called, in the order they're shown */
 const kindNames: Record<SyncKind, [one: string, many: string]> = {
   layout: ["Layout", "Layout"],
-  mesh: ["House model", "House models"],
+  mesh: ["Mesh", "Meshes"],
   scene: ["Scene", "Scenes"],
   audio: ["Audio file", "Audio files"],
   picture: ["Picture", "Pictures"],

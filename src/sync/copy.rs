@@ -86,11 +86,11 @@ fn copy_layout(from: &Server, to: &Server) -> Result<()> {
 }
 
 fn copy_mesh(from: &Server, to: &Server, name: &str) -> Result<()> {
-    let meshes: Vec<Value> = from.get("/api/meshes")?.expect("list the house models")?;
+    let meshes: Vec<Value> = from.get("/api/meshes")?.expect("list the meshes")?;
     let row = meshes
         .into_iter()
         .find(|m| m["name"] == name)
-        .with_context(|| format!("There's no house model called {name}"))?;
+        .with_context(|| format!("There's no mesh called {name}"))?;
 
     let temp = download(from, &format!("/api/mesh/{}", escape(name)))?;
     to.upload(temp.path(), name)?.expect::<Value>("upload it")?;

@@ -10,7 +10,10 @@
   import { meshVersion } from "#lib/stores.js";
   import { notify } from "#lib/utils.js";
 
-  /** The 3D model of the house. Changes are saved straight away, not with the layout. */
+  /**
+   * The house, and anything else around the lights, as 3D meshes. Changes are saved
+   * straight away, not with the layout.
+   */
   interface Props {
     meshes: Mesh[];
     /** Called after anything changes, to load the meshes again */
@@ -42,11 +45,17 @@
     return !error;
   }
 
-  /** Add a house, or replace one and keep where it was put */
+  /** Add a mesh, or replace one and keep where it was put */
   async function choose(input: HTMLInputElement, replacing?: Mesh) {
     const file = input.files?.[0];
     input.value = "";
     if (!file || busy) return;
+    // A file with the same name replaces that mesh, so keep where it was put
+    const named = meshes.find((m) => m.name === file.name);
+    if (!replacing && named) {
+      if (!confirm(`Replace ${file.name}? It keeps where it was put.`)) return;
+      replacing = named;
+    }
     busy = true;
     try {
       if (!(await upload(file))) return;
@@ -77,7 +86,8 @@
   }
 
   async function remove(mesh: Mesh) {
-    if (!confirm(`Remove ${mesh.name}? Tracing needs a house to click on.`)) return;
+    const last = meshes.length === 1 ? " Tracing needs something to click on." : "";
+    if (!confirm(`Remove ${mesh.name}?${last}`)) return;
     await delMesh({ path: { mesh: mesh.name } });
     await onChange();
   }
@@ -92,12 +102,12 @@
 
 <div class="flex flex-col gap-3">
   <p class="text-sm opacity-70">
-    A 3D model of the house, as a .glb file, to put the lights on and trace along. Changes to it
-    are saved straight away.
+    The house, and anything else around the lights, as .glb files to put the lights on and trace
+    along. Changes are saved straight away.
   </p>
 
   {#each meshes as mesh (mesh.name)}
-    <div class="flex flex-col gap-2">
+    <div class="border-base-300 flex flex-col gap-2 border-b pb-3">
       <span class="truncate font-semibold" title={mesh.name}>{mesh.name}</span>
       {#each [{ part: "pos", title: "Position (m)", step: 0.01 }, { part: "rot", title: "Turned (°)", step: 1 }, { part: "scale", title: "Scale", step: 0.01 }] as const as { part, title, step } (part)}
         <fieldset class="fieldset py-0">
@@ -110,7 +120,7 @@
                 <input
                   type="number"
                   {step}
-                  aria-label={`House ${title} ${axis}`}
+                  aria-label={`${mesh.name} ${title} ${axis}`}
                   value={shown(mesh, field)}
                   onchange={(e) => set(mesh, field, e.currentTarget)} />
               </label>
@@ -126,7 +136,7 @@
           min="0.1"
           max="5"
           step="0.1"
-          aria-label="House gamma"
+          aria-label={`${mesh.name} gamma`}
           value={shown(mesh, "gamma")}
           onchange={(e) => set(mesh, "gamma", e.currentTarget)} />
         <span class="label">1 shows the colours as they are. More darkens them.</span>
@@ -148,16 +158,15 @@
         </button>
       </div>
     </div>
-  {:else}
-    <label class={["btn btn-sm", busy && "btn-disabled"]}>
-      <PhUploadSimple />
-      {busy ? "Uploading..." : "Add a house"}
-      <input
-        type="file"
-        accept=".glb,.gltf"
-        class="hidden"
-        aria-label="Add a house"
-        onchange={(e) => choose(e.currentTarget)} />
-    </label>
   {/each}
+  <label class={["btn btn-sm", busy && "btn-disabled"]}>
+    <PhUploadSimple />
+    {busy ? "Uploading..." : meshes.length === 0 ? "Add the house" : "Add another mesh"}
+    <input
+      type="file"
+      accept=".glb,.gltf"
+      class="hidden"
+      aria-label="Add a mesh"
+      onchange={(e) => choose(e.currentTarget)} />
+  </label>
 </div>
