@@ -153,11 +153,13 @@ For later, once the three milestones are done.
   playlist, or any sequence once. The same control is on the Test Lights page, the
   Playlists page has **Play**, and the sequence editor has **Bake and play**, which plays
   the project on the lights and stays in the editor.
-- **A live view.** The house lit as it is now, by playing the same sequence in step with
-  the player. It's a lot to send to a phone, so "Compress frames sent to the sequence
-  editor" in the backlog would come first.
 
 ## Not in this plan
+
+- **A live view.** The house lit as it should be now, by playing the same sequence in
+  step with the player. Dropped: it can only show what's meant to be playing, not what
+  the lights are doing, and the page already says what's playing and which controllers
+  can't be reached.
 
 - **Checking controllers while nothing is playing.** DDP doesn't answer, so the only way
   to know a controller is there is to send to it. Some controllers have their own web
