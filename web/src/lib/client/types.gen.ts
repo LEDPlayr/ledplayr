@@ -229,6 +229,11 @@ export type Layout = {
 };
 
 export type Mesh = {
+  /**
+   * The power the house's colours are raised to: 1 shows them as they are, and more
+   * than 1 darkens the middle tones
+   */
+  gamma: number;
   id: number;
   name: string;
   pos_x: number;
@@ -277,6 +282,10 @@ export type NewButton = {
 };
 
 export type NewMesh = {
+  /**
+   * Left out by older LEDPlayrs, which show the house's colours as they are
+   */
+  gamma?: number;
   name: string;
   pos_x: number;
   pos_y: number;

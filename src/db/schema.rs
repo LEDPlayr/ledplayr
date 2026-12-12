@@ -37,6 +37,7 @@ diesel::table! {
         rot_x -> Float,
         rot_y -> Float,
         rot_z -> Float,
+        gamma -> Float,
     }
 }
 

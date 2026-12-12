@@ -1,0 +1,1 @@
+ALTER TABLE meshes DROP COLUMN gamma;

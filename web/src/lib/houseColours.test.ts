@@ -1,20 +1,21 @@
-import { Group, Mesh, MeshStandardMaterial, ShaderChunk } from "three";
+import { Group, Mesh, MeshStandardMaterial } from "three";
 import { describe, expect, it } from "vitest";
 
-import { DEEPEN, deepenColours } from "#lib/houseColours.js";
+import { GAMMA, useGamma } from "#lib/houseColours.js";
 
-describe("deepenColours", () => {
-  it("decodes the house's colours once more, after its texture", () => {
+describe("useGamma", () => {
+  it("raises the house's colours to the gamma, after its texture", () => {
     const material = new MeshStandardMaterial();
-    const scene = new Group().add(new Mesh(undefined, material));
-    deepenColours(scene);
-    deepenColours(scene);
-    const shader = { fragmentShader: "a\n#include <map_fragment>\nb" };
+    const gamma = { value: 2.2 };
+    useGamma(new Group().add(new Mesh(undefined, material)), gamma);
+    const shader = {
+      uniforms: {} as Record<string, unknown>,
+      fragmentShader: "a\nvoid main() {\n#include <map_fragment>\nb",
+    };
     material.onBeforeCompile(shader as never, undefined as never);
-    expect(shader.fragmentShader).toBe(`a\n#include <map_fragment>\n${DEEPEN}\nb`);
-  });
-
-  it("uses a function three's shaders have", () => {
-    expect(ShaderChunk.colorspace_pars_fragment).toContain("vec4 sRGBTransferEOTF(");
+    expect(shader.fragmentShader).toBe(
+      `a\nuniform float houseGamma;\nvoid main() {\n#include <map_fragment>\n${GAMMA}\nb`,
+    );
+    expect(shader.uniforms.houseGamma).toBe(gamma);
   });
 });

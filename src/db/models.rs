@@ -64,6 +64,9 @@ pub struct Mesh {
     pub rot_x: f32,
     pub rot_y: f32,
     pub rot_z: f32,
+    /// The power the house's colours are raised to: 1 shows them as they are, and more
+    /// than 1 darkens the middle tones
+    pub gamma: f32,
 }
 
 #[derive(Insertable, PartialEq, Debug, AsChangeset, Deserialize, ToSchema)]
@@ -80,6 +83,13 @@ pub struct NewMesh {
     pub rot_x: f32,
     pub rot_y: f32,
     pub rot_z: f32,
+    /// Left out by older LEDPlayrs, which show the house's colours as they are
+    #[serde(default = "plain_gamma")]
+    pub gamma: f32,
+}
+
+fn plain_gamma() -> f32 {
+    1.0
 }
 
 #[derive(Queryable, Selectable, Identifiable, PartialEq, Debug)]

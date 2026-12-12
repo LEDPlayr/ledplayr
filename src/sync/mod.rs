@@ -298,7 +298,7 @@ fn read_rows(state: &Arc<Mutex<State>>) -> Result<Rows> {
         .map(|m| {
             let row = json!([
                 m.scale_x, m.scale_y, m.scale_z, m.pos_x, m.pos_y, m.pos_z, m.rot_x, m.rot_y,
-                m.rot_z
+                m.rot_z, m.gamma
             ]);
             (m.name, row)
         })

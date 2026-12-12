@@ -31,6 +31,7 @@
     scale_x: 1,
     scale_y: 1,
     scale_z: 1,
+    gamma: 1,
   };
 
   const settings = ({ id: _, ...mesh }: Mesh): NewMesh => mesh;
@@ -66,7 +67,7 @@
     const value = field.startsWith("rot")
       ? MathUtils.degToRad(input.valueAsNumber)
       : input.valueAsNumber;
-    if (!Number.isFinite(value)) return;
+    if (!Number.isFinite(value) || (field === "gamma" && value <= 0)) return;
     const { error } = await updateMesh({
       path: { mesh: mesh.name },
       body: { ...settings(mesh), [field]: value },
@@ -117,6 +118,19 @@
           </div>
         </fieldset>
       {/each}
+      <label class="fieldset py-0">
+        <span class="fieldset-legend">Gamma</span>
+        <input
+          type="number"
+          class="input input-sm"
+          min="0.1"
+          max="5"
+          step="0.1"
+          aria-label="House gamma"
+          value={shown(mesh, "gamma")}
+          onchange={(e) => set(mesh, "gamma", e.currentTarget)} />
+        <span class="label">1 shows the colours as they are. More darkens them.</span>
+      </label>
       <div class="grid grid-cols-2 gap-2">
         <label class={["btn btn-sm", busy && "btn-disabled"]}>
           <PhUploadSimple />

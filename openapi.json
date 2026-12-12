@@ -4202,9 +4202,15 @@
           "pos_z",
           "rot_x",
           "rot_y",
-          "rot_z"
+          "rot_z",
+          "gamma"
         ],
         "properties": {
+          "gamma": {
+            "type": "number",
+            "format": "float",
+            "description": "The power the house's colours are raised to: 1 shows them as they are, and more\nthan 1 darkens the middle tones"
+          },
           "id": {
             "type": "integer",
             "format": "int32"
@@ -4378,6 +4384,11 @@
           "rot_z"
         ],
         "properties": {
+          "gamma": {
+            "type": "number",
+            "format": "float",
+            "description": "Left out by older LEDPlayrs, which show the house's colours as they are"
+          },
           "name": {
             "type": "string"
           },

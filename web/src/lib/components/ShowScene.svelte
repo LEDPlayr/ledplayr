@@ -3,6 +3,7 @@
   import type { Group, PerspectiveCamera } from "three";
   import type { OrbitControls as ThreeOrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
   import type { Mesh } from "#lib/client/index.js";
+  import type { Gamma } from "#lib/houseColours.js";
   import type { DisplayNode } from "#lib/layout.js";
   import type { CamPos } from "#lib/types.js";
 
@@ -24,7 +25,7 @@
   } from "three";
 
   import { dracoLoader } from "#lib/draco.js";
-  import { deepenColours } from "#lib/houseColours.js";
+  import { useGamma } from "#lib/houseColours.js";
   import { meshVersion } from "#lib/stores.js";
 
   /**
@@ -48,6 +49,20 @@
   const { nodes, meshes = [], light = 3, orbit = true, onPick, children }: Props = $props();
 
   const { dom, invalidate, renderer, scene } = useThrelte();
+
+  /** Each house's gamma, kept so a change shows without loading the house again */
+  // Read by the shader, not by Svelte, so it doesn't need to be reactive
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  const gammas = new Map<string, Gamma>();
+  const gammaOf = (name: string) => {
+    let gamma = gammas.get(name);
+    if (!gamma) gammas.set(name, (gamma = { value: 1 }));
+    return gamma;
+  };
+  $effect(() => {
+    for (const m of meshes) gammaOf(m.name).value = m.gamma;
+    invalidate();
+  });
   let cam: PerspectiveCamera | undefined = $state();
   let controls: ThreeOrbitControls | undefined = $state();
   let house: Group | undefined = $state();
@@ -262,7 +277,7 @@
       position={[m.pos_x, m.pos_y, m.pos_z]}
       rotation={[m.rot_x, m.rot_y, m.rot_z]}
       dracoLoader={dracoLoader()}
-      onload={(gltf) => deepenColours(gltf.scene)} />
+      onload={(gltf) => useGamma(gltf.scene, gammaOf(m.name))} />
   {/each}
 </T.Group>
 
