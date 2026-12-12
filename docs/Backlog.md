@@ -13,12 +13,6 @@ those first.
 The column of layer names takes up almost the whole width, which leaves no room for the
 timeline.
 
-## Compress frames sent to the sequence editor
-
-Imported clips fetch every frame they show, uncompressed: about 6 KB a frame for the local
-layout, or 40 MB for a three-minute song at 25 ms. That's fine on a home network, but slow
-from a Pi over Wi-Fi. LED frames compress very well, so sending them gzipped would help.
-
 ## Lip sync
 
 A face whose mouth follows the words of a song by itself, as xLights' Faces effect does.

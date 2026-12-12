@@ -1687,6 +1687,7 @@ dependencies = [
  "diesel-derive-enum",
  "diesel_migrations",
  "dotenvy",
+ "flate2",
  "futures-core",
  "futures-util",
  "image",

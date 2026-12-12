@@ -1,10 +1,10 @@
-use std::{collections::HashMap, sync::Arc};
+use std::{collections::HashMap, io::Write, sync::Arc};
 
 use anyhow::Context;
 use axum::{
     body::Bytes,
     extract,
-    http::{header, HeaderName},
+    http::{header, HeaderMap, HeaderName},
     response::{IntoResponse, Response},
     Json,
 };
@@ -221,21 +221,42 @@ pub async fn get_sequence_frames(
     extract::State(state): extract::State<Arc<Mutex<State>>>,
     extract::Path(filename): extract::Path<String>,
     extract::Query(range): extract::Query<FrameRange>,
+    headers: HeaderMap,
 ) -> Response {
-    match frames(&state, &filename, range) {
-        Ok((data, revision)) => (
-            [
-                (header::CONTENT_TYPE, "application/octet-stream".to_string()),
-                (
-                    HeaderName::from_static("x-layout-revision"),
-                    revision.to_string(),
-                ),
-            ],
-            data,
-        )
-            .into_response(),
-        Err(e) => e.into_response(),
-    }
+    let (data, revision) = match frames(&state, &filename, range) {
+        Ok(frames) => frames,
+        Err(e) => return e.into_response(),
+    };
+
+    // Lights that don't change from one frame to the next compress very well, which
+    // matters most when the editor fetches a whole song from a Pi over Wi-Fi
+    let gzip = headers
+        .get(header::ACCEPT_ENCODING)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.split(',').any(|e| e.trim().starts_with("gzip")));
+    let (data, encoding) = if gzip {
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        match encoder.write_all(&data).and_then(|()| encoder.finish()) {
+            Ok(compressed) => (compressed, "gzip"),
+            Err(e) => return APIError::UnexpectedError(e.into()).into_response(),
+        }
+    } else {
+        (data, "identity")
+    };
+
+    (
+        [
+            (header::CONTENT_TYPE, "application/octet-stream".to_string()),
+            (
+                HeaderName::from_static("x-layout-revision"),
+                revision.to_string(),
+            ),
+            (header::CONTENT_ENCODING, encoding.to_string()),
+            (header::VARY, "accept-encoding".to_string()),
+        ],
+        data,
+    )
+        .into_response()
 }
 
 fn frames(
