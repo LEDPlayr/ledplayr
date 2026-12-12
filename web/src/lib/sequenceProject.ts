@@ -1,7 +1,9 @@
 import type { Color, Pattern } from "#lib/client/index.js";
 import type { Dimension } from "#lib/effects.js";
+import type { LyricsTrack } from "#lib/lipSync.js";
 
 import { DIMENSION_LABELS, dimensionsOf, findEffect } from "#lib/effects.js";
+import { lyricsEnd, retimeTrack } from "#lib/lipSync.js";
 import { newId } from "#lib/utils.js";
 
 export type BlendMode = "normal" | "screen" | "darken" | "lighten" | "multiply" | "add";
@@ -228,6 +230,8 @@ export interface SequenceProject {
   step_time_ms: number;
   duration_frames: number;
   audio_clips: AudioClip[];
+  /** The words of the song, for faces to sing: see docs/LipSync.md */
+  lyrics: LyricsTrack[];
   layers: Layer[];
 }
 
@@ -260,6 +264,7 @@ export function totalFrames(project: SequenceProject): number {
     project.duration_frames,
     ...project.layers.flatMap((l) => l.clips.map((c) => c.start_frame + c.length_frames)),
     ...project.audio_clips.map((c) => c.start_frame + c.length_frames),
+    ...project.lyrics.map(lyricsEnd),
   );
 }
 
@@ -291,6 +296,9 @@ export function normalizeProject(raw: unknown): SequenceProject {
         ]
       : [];
   }
+
+  // Projects from before lip sync
+  if (!Array.isArray(project.lyrics)) project.lyrics = [];
 
   for (const layer of project.layers ?? []) {
     for (const clip of layer.clips) {
@@ -335,6 +343,7 @@ export function changeFrameRate(project: SequenceProject, stepTimeMs: number): S
     step_time_ms: stepTimeMs,
     duration_frames: at(project.duration_frames),
     audio_clips: project.audio_clips.map(moved),
+    lyrics: project.lyrics.map((track) => retimeTrack(track, at)),
     layers: project.layers.map((layer) => ({
       ...layer,
       clips: layer.clips.map((clip) => {

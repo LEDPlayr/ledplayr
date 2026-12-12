@@ -4,15 +4,23 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   guessSounds,
+  lyricsEnd,
+  moveBoundary,
   parseDictionary,
   phraseAt,
+  respell,
+  retimeTrack,
   shapesFor,
   shapesOf,
+  shiftPhrase,
   spreadEvenly,
   unknownWords,
   wordAt,
   wordsIn,
 } from "#lib/lipSync.js";
+
+let ids = 0;
+vi.mock("#lib/utils.js", () => ({ newId: () => `id-${ids++}` }));
 
 const dictionary = parseDictionary(
   gunzipSync(readFileSync("static/cmudict/cmudict.txt.gz")).toString("utf8"),
@@ -247,6 +255,74 @@ describe("loading the dictionary", () => {
       expect(names((await loadDictionary()).get("HO") ?? [])).toEqual(["etc", "O"]);
     } finally {
       vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("editing lyrics", () => {
+  const santa = () =>
+    phraseAt(
+      "Ho, Ho, Ho, Merry Christmas Everybody",
+      { start_frame: 110, length_frames: 101 },
+      dictionary,
+    );
+
+  it("drags the words to Santa's timings, giving the same shapes as fitting them directly", () => {
+    const phrase = santa();
+    // xLights' word starts, in 50 ms frames
+    [127, 144, 160, 177, 194].forEach((frame, i) => moveBoundary(phrase, i, frame, dictionary));
+    const direct = SANTA.words.flatMap(
+      ([text, from, to]) => wordAt(text, span(from, to), dictionary).shapes,
+    );
+    expect(phrase.words.flatMap((w) => w.shapes)).toEqual(direct);
+    expect(names(phrase.words.flatMap((w) => w.shapes))).toEqual(
+      SANTA.shapes.map(([shape]) => shape),
+    );
+  });
+
+  it("keeps each word at least a frame long", () => {
+    const phrase = santa();
+    moveBoundary(phrase, 0, 0, dictionary);
+    expect(phrase.words[0]).toMatchObject({ start_frame: 110, length_frames: 1 });
+    moveBoundary(phrase, 0, 1000, dictionary);
+    expect(phrase.words[1].length_frames).toBe(1);
+  });
+
+  it("moves a phrase with its words and shapes", () => {
+    const phrase = santa();
+    shiftPhrase(phrase, -10);
+    expect(phrase.start_frame).toBe(100);
+    expect(phrase.words[0].start_frame).toBe(100);
+    expect(phrase.words[0].shapes[0].start_frame).toBe(100);
+  });
+
+  it("works out a word's shapes again everywhere when it's respelled", () => {
+    const track = {
+      id: "t",
+      name: "Chilli",
+      spellings: {},
+      phrases: [
+        phraseAt("Chilli chilli", { start_frame: 0, length_frames: 20 }, dictionary),
+        phraseAt("Hot chilli", { start_frame: 30, length_frames: 20 }, dictionary),
+      ],
+    };
+    respell(track, "CHILLI", "chilly", dictionary);
+    expect(track.spellings).toEqual({ chilli: "chilly" });
+    const chillis = track.phrases.flatMap((p) => p.words).filter((w) => w.text !== "Hot");
+    for (const w of chillis) expect(names(w.shapes)).toEqual(["etc", "AI", "L", "E"]);
+    respell(track, "chilli", " ", dictionary);
+    expect(track.spellings).toEqual({});
+    expect(lyricsEnd(track)).toBe(50);
+  });
+
+  it("keeps the times when the frame rate changes", () => {
+    const track = { id: "t", name: "Santa", spellings: {}, phrases: [santa()] };
+    const doubled = retimeTrack(track, (f) => f * 2);
+    expect(doubled.phrases[0]).toMatchObject({ start_frame: 220, length_frames: 202 });
+    const halved = retimeTrack(track, (f) => Math.round(f / 4));
+    for (const w of halved.phrases[0].words) {
+      expect(w.length_frames).toBeGreaterThan(0);
+      expect(w.shapes.every((s) => s.length_frames > 0)).toBe(true);
     }
   });
 });

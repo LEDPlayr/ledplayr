@@ -168,6 +168,7 @@ test("a twinkle over a solid crossfades from it", () => {
     step_time_ms: 25,
     duration_frames: 400,
     audio_clips: [],
+    lyrics: [],
     layers: ["solid", "twinkle"].map((effect, i) => ({
       id: `l${i}`,
       target: { type: "all" },

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Layout } from "#lib/client/index.js";
+  import type { Dictionary, LyricsTrack, Phrase, Timed } from "#lib/lipSync.js";
   import type {
     AudioClip,
     BlendMode,
@@ -13,18 +14,25 @@
   import PhArrowDown from "~icons/ph/arrow-down";
   import PhArrowUp from "~icons/ph/arrow-up";
   import PhGearDuotone from "~icons/ph/gear-duotone";
+  import PhMicrophoneStageDuotone from "~icons/ph/microphone-stage-duotone";
   import PhPlusDuotone from "~icons/ph/plus-duotone";
   import PhTrashDuotone from "~icons/ph/trash-duotone";
+  import PhUploadSimpleDuotone from "~icons/ph/upload-simple-duotone";
 
+  import { loadDictionary, phraseAt, respell } from "#lib/lipSync.js";
+  import { importLyrics } from "#lib/lyricsImport.js";
   import {
     totalFrames as computeTotalFrames,
     effectName,
     isImported,
   } from "#lib/sequenceProject.js";
   import { formatTime, rulerMarks, snapTo } from "#lib/timecode.js";
-  import { newId } from "#lib/utils.js";
+  import { newId, notify } from "#lib/utils.js";
   import AudioClipModal from "./AudioClipModal.svelte";
   import AudioWaveform from "./AudioWaveform.svelte";
+  import LyricsLane, { LYRICS_ROW_HEIGHT_PX } from "./LyricsLane.svelte";
+  import PhraseModal from "./PhraseModal.svelte";
+  import WordModal from "./WordModal.svelte";
 
   /**
    * The sequence editor's whole layer stack, flat and project-wide (no
@@ -422,6 +430,92 @@
     project.audio_clips = project.audio_clips.filter((c) => c.id !== clipId);
   }
 
+  // --- lyrics: see docs/LipSync.md ---
+
+  /** The pronouncing dictionary, loaded once there are lyrics to edit */
+  let dictionary: Dictionary | undefined = $state();
+
+  async function useDictionary(): Promise<Dictionary | undefined> {
+    try {
+      dictionary ??= await loadDictionary();
+    } catch (e) {
+      notify(e instanceof Error ? e.message : String(e), "error", 8000);
+    }
+    return dictionary;
+  }
+
+  $effect(() => {
+    if (project.lyrics.length > 0 && !dictionary) void useDictionary();
+  });
+
+  function addLyrics() {
+    const name = `Singer ${project.lyrics.length + 1}`;
+    project.lyrics = [...project.lyrics, { id: newId(), name, phrases: [], spellings: {} }];
+  }
+
+  function removeLyrics(id: string) {
+    project.lyrics = project.lyrics.filter((t) => t.id !== id);
+  }
+
+  /** Lyrics from an xLights sequence or timing file */
+  async function importLyricsFrom(input: HTMLInputElement) {
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+    const words = await useDictionary();
+    if (!words) return;
+    const found = importLyrics(await file.text(), project.step_time_ms, words);
+    if (found.length === 0) {
+      notify(
+        `There are no lyrics in ${file.name}. xLights keeps them in a timing track with rows for phrases and words.`,
+        "warning",
+        8000,
+      );
+      return;
+    }
+    project.lyrics = [...project.lyrics, ...found];
+    notify(`Imported ${found.map((t) => t.name).join(", ")}`, "success");
+  }
+
+  /** The phrase being added or changed, if any */
+  let phraseModal: { track: LyricsTrack; phrase: Phrase | undefined } | undefined = $state();
+  /** The word whose shapes are being looked at, if any */
+  let wordModal: { track: LyricsTrack; word: string } | undefined = $state();
+
+  /** A new phrase goes at the playhead, for up to two seconds */
+  function newPhraseSpan(track: LyricsTrack): Timed {
+    const start = currentFrame;
+    const next = Math.min(
+      Infinity,
+      ...track.phrases.map((p) => p.start_frame).filter((f) => f > start),
+    );
+    const twoSeconds = Math.round(2000 / project.step_time_ms);
+    return {
+      start_frame: start,
+      length_frames: Math.max(1, Math.min(twoSeconds, next - start)),
+    };
+  }
+
+  async function savePhrase(text: string, span: Timed) {
+    const modal = phraseModal;
+    const words = await useDictionary();
+    if (!modal || !words) return;
+    const { track, phrase } = modal;
+    const made = phraseAt(text, span, words, track.spellings, phrase?.id);
+    const kept = track.phrases.filter((p) => p.id !== made.id);
+    track.phrases = [...kept, made].sort((a, b) => a.start_frame - b.start_frame);
+    phraseModal = undefined;
+  }
+
+  function deletePhrase() {
+    const modal = phraseModal;
+    if (modal?.phrase) {
+      const id = modal.phrase.id;
+      modal.track.phrases = modal.track.phrases.filter((p) => p.id !== id);
+    }
+    phraseModal = undefined;
+  }
+
   const total = $derived(computeTotalFrames(project));
 
   const marks = $derived(rulerMarks(total, pxPerFrame, project.step_time_ms, units));
@@ -449,6 +543,52 @@
         <PhPlusDuotone />
       </button>
     </div>
+
+    {#each project.lyrics as track, index (track.id)}
+      <div
+        class="bg-base-200/50 border-base-300 flex items-center gap-1 border-b px-2 text-xs"
+        style="height: {LYRICS_ROW_HEIGHT_PX}px;">
+        <PhMicrophoneStageDuotone class="shrink-0 opacity-60" />
+        <span class="grow truncate font-semibold" title={track.name}>{track.name}</span>
+        <button
+          popovertarget="lyrics-popover-{track.id}"
+          style="anchor-name:--lyrics-anchor-{track.id}"
+          class="btn btn-ghost btn-xs"
+          aria-label="Edit {track.name}">
+          <PhGearDuotone />
+        </button>
+        <button
+          class="btn btn-ghost btn-xs"
+          aria-label="Add phrase to {track.name}"
+          onclick={() => (phraseModal = { track, phrase: undefined })}>
+          <PhPlusDuotone />
+        </button>
+      </div>
+      <!-- Like the layer popover below: no display utilities on the popover itself -->
+      <div
+        popover
+        id="lyrics-popover-{track.id}"
+        class="dropdown rounded-box bg-base-100 border-base-300 w-72 max-w-[calc(100vw-1rem)] border p-3 text-sm shadow-sm"
+        style="position-anchor:--lyrics-anchor-{track.id};">
+        <div class="flex flex-col gap-2">
+          <label class="input input-sm w-full">
+            <span class="label">Name</span>
+            <input type="text" bind:value={project.lyrics[index].name} />
+          </label>
+          <p class="text-xs opacity-70">
+            Drag a phrase to move it, or its ends to change how long it is. Drag the lines
+            between words to fit them to the singing. Click a word to see how it's sung.
+          </p>
+          <button
+            class="btn btn-sm btn-error btn-soft"
+            onclick={() => {
+              if (confirm(`Remove ${track.name}, and all its words?`)) removeLyrics(track.id);
+            }}>
+            <PhTrashDuotone /> Remove
+          </button>
+        </div>
+      </div>
+    {/each}
 
     {#each project.layers as layer, index (layer.id)}
       <div
@@ -604,6 +744,24 @@
       <PhPlusDuotone />
       Add Layer
     </button>
+    <div class="mt-1 grid gap-1 sm:grid-cols-2">
+      <button class="btn btn-sm" onclick={addLyrics}>
+        <PhMicrophoneStageDuotone />
+        Add Lyrics
+      </button>
+      <label
+        class="btn btn-sm"
+        title="From an xLights sequence (.xsq) or timing file (.xtiming)">
+        <PhUploadSimpleDuotone />
+        Import Lyrics
+        <input
+          type="file"
+          accept=".xsq,.xtiming"
+          class="hidden"
+          aria-label="Import lyrics"
+          onchange={(e) => importLyricsFrom(e.currentTarget)} />
+      </label>
+    </div>
   </div>
   <div class="min-w-0 grow overflow-x-auto">
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -676,6 +834,20 @@
         {/each}
       </div>
 
+      {#each project.lyrics as track, index (track.id)}
+        <LyricsLane
+          bind:track={project.lyrics[index]}
+          {pxPerFrame}
+          {snapFrame}
+          {dictionary}
+          onEditPhrase={(phrase) => (phraseModal = { track: project.lyrics[index], phrase })}
+          onEditWord={async (phrase, i) => {
+            if (await useDictionary()) {
+              wordModal = { track: project.lyrics[index], word: phrase.words[i].text };
+            }
+          }} />
+      {/each}
+
       {#each project.layers as layer (layer.id)}
         <div
           class="bg-base-100 border-base-300 relative border-b"
@@ -719,6 +891,30 @@
     </div>
   </div>
 </div>
+
+{#if phraseModal}
+  <PhraseModal
+    phrase={phraseModal.phrase}
+    others={phraseModal.track.phrases.filter((p) => p.id !== phraseModal?.phrase?.id)}
+    stepTimeMs={project.step_time_ms}
+    defaultSpan={newPhraseSpan(phraseModal.track)}
+    onSave={savePhrase}
+    onDelete={deletePhrase}
+    onClose={() => (phraseModal = undefined)} />
+{/if}
+
+{#if wordModal && dictionary}
+  <WordModal
+    word={wordModal.word}
+    {dictionary}
+    spellings={wordModal.track.spellings}
+    onSave={(spelling) => {
+      if (wordModal && dictionary)
+        respell(wordModal.track, wordModal.word, spelling, dictionary);
+      wordModal = undefined;
+    }}
+    onClose={() => (wordModal = undefined)} />
+{/if}
 
 {#if audioModal}
   <AudioClipModal

@@ -3,14 +3,16 @@
  * See docs/LipSync.md.
  */
 
+import { newId } from "#lib/utils.js";
+
 /** Papagayo's mouth shapes, which xLights' faces use too */
-type MouthShape = "AI" | "E" | "O" | "U" | "WQ" | "MBP" | "FV" | "L" | "etc" | "rest";
+export type MouthShape = "AI" | "E" | "O" | "U" | "WQ" | "MBP" | "FV" | "L" | "etc" | "rest";
 
 export interface Timed {
   start_frame: number;
   length_frames: number;
 }
-interface ShapeSpan extends Timed {
+export interface ShapeSpan extends Timed {
   shape: MouthShape;
 }
 export interface Word extends Timed {
@@ -18,8 +20,18 @@ export interface Word extends Timed {
   shapes: ShapeSpan[];
 }
 export interface Phrase extends Timed {
+  id: string;
   text: string;
   words: Word[];
+}
+
+/** The words of a song for one singer, as a lane on the timeline */
+export interface LyricsTrack {
+  id: string;
+  name: string;
+  phrases: Phrase[];
+  /** Sounds-like spellings for words the dictionary doesn't know: "chilli" → "chilly" */
+  spellings: Record<string, string>;
 }
 
 /** A mouth shape, and whether it's held because it has a vowel in it */
@@ -104,7 +116,7 @@ export function wordsIn(text: string): string[] {
 }
 
 /** How a word is looked up, in the dictionary and in a track's spellings */
-const keyOf = (word: string) => word.toLowerCase();
+export const keyOf = (word: string) => word.toLowerCase();
 
 /** A word's shapes, and whether they're known or only guessed from its letters */
 export function shapesOf(
@@ -286,15 +298,103 @@ export function phraseAt(
   span: Timed,
   dictionary: Dictionary,
   spellings: Record<string, string> = {},
+  id: string = newId(),
 ): Phrase {
   const words = wordsIn(text);
   const spans = spreadEvenly(span.start_frame, span.length_frames, words.length);
   return {
+    id,
     text,
     ...span,
     words: words
       .map((w, i) => wordAt(w, spans[i], dictionary, spellings))
       .filter((w) => w.length_frames > 0),
+  };
+}
+
+/**
+ * Move the boundary between a phrase's word and the one after it, as near to `frame` as
+ * leaves each at least a frame. Both words' shapes are spread again.
+ */
+export function moveBoundary(
+  phrase: Phrase,
+  index: number,
+  frame: number,
+  dictionary: Dictionary,
+  spellings: Record<string, string> = {},
+) {
+  const [before, after] = [phrase.words[index], phrase.words[index + 1]];
+  if (!before || !after) return;
+  const end = after.start_frame + after.length_frames;
+  const at = Math.max(before.start_frame + 1, Math.min(end - 1, Math.round(frame)));
+  phrase.words[index] = wordAt(
+    before.text,
+    { start_frame: before.start_frame, length_frames: at - before.start_frame },
+    dictionary,
+    spellings,
+  );
+  phrase.words[index + 1] = wordAt(
+    after.text,
+    { start_frame: at, length_frames: end - at },
+    dictionary,
+    spellings,
+  );
+}
+
+/** Move a phrase, with its words and shapes, by some frames */
+export function shiftPhrase(phrase: Phrase, frames: number) {
+  phrase.start_frame += frames;
+  for (const word of phrase.words) {
+    word.start_frame += frames;
+    for (const shape of word.shapes) shape.start_frame += frames;
+  }
+}
+
+/** Give a word a sounds-like spelling, or take it away, and work out its shapes again everywhere */
+export function respell(
+  track: LyricsTrack,
+  word: string,
+  spelling: string,
+  dictionary: Dictionary,
+) {
+  const key = keyOf(word);
+  if (wordsIn(spelling).length > 0) track.spellings[key] = spelling.trim();
+  else delete track.spellings[key];
+  for (const phrase of track.phrases) {
+    phrase.words = phrase.words.map((w) =>
+      keyOf(w.text) === key ? wordAt(w.text, w, dictionary, track.spellings) : w,
+    );
+  }
+}
+
+/** Where a track's lyrics end */
+export function lyricsEnd(track: LyricsTrack): number {
+  return Math.max(0, ...track.phrases.map((p) => p.start_frame + p.length_frames));
+}
+
+/**
+ * A track with every frame number changed, as when the frame rate changes. Words and
+ * shapes that end up with no frames are left out.
+ */
+export function retimeTrack(track: LyricsTrack, at: (frame: number) => number): LyricsTrack {
+  const moved = <T extends Timed>(t: T): T => {
+    const start = at(t.start_frame);
+    return {
+      ...t,
+      start_frame: start,
+      length_frames: at(t.start_frame + t.length_frames) - start,
+    };
+  };
+  return {
+    ...track,
+    phrases: track.phrases.map(moved).map((phrase) => ({
+      ...phrase,
+      length_frames: Math.max(1, phrase.length_frames),
+      words: phrase.words
+        .map(moved)
+        .filter((w) => w.length_frames > 0)
+        .map((w) => ({ ...w, shapes: w.shapes.map(moved).filter((s) => s.length_frames > 0) })),
+    })),
   };
 }
 

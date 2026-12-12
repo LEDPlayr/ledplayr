@@ -50,6 +50,7 @@ const project = (layers: Layer[], step_time_ms = 25): SequenceProject => ({
   step_time_ms,
   duration_frames: 10,
   audio_clips: [],
+  lyrics: [],
   layers,
 });
 const shown = (p: SequenceProject, frame: number) =>

@@ -57,6 +57,7 @@
         step_time_ms: newStepTimeMs,
         duration_frames: 0,
         audio_clips: [],
+        lyrics: [],
         layers: [],
       },
     });

@@ -16,6 +16,8 @@ export default [
       "**/.DS_Store",
       "**/node_modules",
       "build",
+      // A copy of three's Draco decoder, kept as it is
+      "static/draco",
       ".svelte-kit",
       "package",
       "**/.env",

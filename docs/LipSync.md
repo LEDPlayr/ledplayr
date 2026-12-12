@@ -90,7 +90,7 @@ interface LyricsTrack {
   /** Sounds-like spellings for words the dictionary doesn't know: "chilli" → "chilly" */
   spellings: Record<string, string>;
 }
-interface Phrase { start_frame: number; length_frames: number; text: string; words: Word[] }
+interface Phrase { id: string; start_frame: number; length_frames: number; text: string; words: Word[] }
 interface Word   { start_frame: number; length_frames: number; text: string; shapes: ShapeSpan[] }
 interface ShapeSpan { start_frame: number; length_frames: number; shape: MouthShape }
 ```
@@ -175,6 +175,16 @@ tests. Nothing fetches the dictionary yet: milestone 2 will, when lyrics are edi
 ## Milestone 2 — Lyrics on the timeline
 
 **Goal:** Type and fit the words of a song in the sequence editor.
+
+**Status:** Done. Lyrics lanes sit under the audio, with a phrase strip, a word strip and a
+shape strip. Phrases are added at the playhead in a dialog, and dragged or resized on the
+timeline. Resizing one spreads its words evenly again. Clicking a word shows its shapes
+and takes a spelling. Unknown words are underlined. Importing `coloured_house.xsq` gives
+Santa's track exactly. Typing the phrase and dragging the word boundaries to Santa's
+timings gives the same 24 shapes. Both were checked in the browser, along with saving,
+reopening and dragging with a finger. The importer reads the XML itself, because there's
+no DOM in the tests and no package to add. Phrases have an `id`, so they can be dragged
+and edited.
 
 1. Add `lyrics` to projects, with loading for older projects that don't have it.
 2. Show each lyrics track as a lane under the audio, with phrases, words and shapes in
