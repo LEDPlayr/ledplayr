@@ -279,11 +279,6 @@
   </Panel>
 
   <Panel title="Audio Files">
-    {#snippet headerRight()}
-      <button class="btn btn-sm" onclick={openUpload}>
-        <PhUploadSimple /> Upload
-      </button>
-    {/snippet}
     {#if mediaFiles.length > 0}
       <ul class="flex flex-col">
         {#each mediaFiles as file (file)}
@@ -301,7 +296,8 @@
       <p class="opacity-60">No audio files yet.</p>
     {/if}
     <p class="mt-2 text-sm opacity-60">
-      MP3, WAV or FLAC. A sequence's audio plays with it on the player.
+      MP3, WAV or FLAC, uploaded with the sequences. A sequence's audio plays with it on the
+      player.
     </p>
   </Panel>
 </div>
