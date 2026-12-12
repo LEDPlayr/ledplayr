@@ -46,7 +46,8 @@ Each page that keeps a list of things creates and edits them differently:
 - **Sequences:** edited in place in the list, each with its own Save.
 - **Controllers:** a list with **New controller**, and a "New Controller" or "Edit
   Controller" panel after it.
-- **Buttons:** only listed; they're made when they're first pressed.
+- **Buttons:** only listed. They appear when the button receiver reports them, and
+  can't be changed here.
 - **Clips** in the sequence editor: a dialog.
 
 One way for all of them would be easier to learn: the list first, with a **New** button,
