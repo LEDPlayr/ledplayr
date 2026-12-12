@@ -1,0 +1,11 @@
+[package]
+name = "ledplayr-client"
+version = "0.5.0"
+edition = "2021"
+description = "Talks to another LEDPlayr through its public API"
+
+[dependencies]
+anyhow = "1.0.105"
+memchr = "2"
+serde = "1.0.229"
+serde_json = "1.0.154"

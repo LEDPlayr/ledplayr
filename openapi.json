@@ -3164,6 +3164,111 @@
         }
       }
     },
+    "/api/sync/compare": {
+      "get": {
+        "tags": [
+          "Sync"
+        ],
+        "summary": "Compare with another LEDPlayr",
+        "description": "Asks the other LEDPlayr what it has, and says what's the same, what's different and\nwhat's only on one side. Nothing is changed on either.",
+        "operationId": "compare",
+        "parameters": [
+          {
+            "name": "with",
+            "in": "query",
+            "description": "The other LEDPlayr's address, like `192.168.1.20` or `ledplayr.local:3000`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "How the two differ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comparison"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The address isn't valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The two are different versions of LEDPlayr",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The other LEDPlayr couldn't be reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sync/manifest": {
+      "get": {
+        "tags": [
+          "Sync"
+        ],
+        "summary": "Everything this LEDPlayr has",
+        "description": "Every file and setting that can be synced, with a hash of each, so that another\nLEDPlayr can tell what's different. The first call reads every file, so it can be\nslow.",
+        "operationId": "get_manifest",
+        "responses": {
+          "200": {
+            "description": "Everything this LEDPlayr has",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncManifest"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/system": {
       "get": {
         "tags": [
@@ -3494,6 +3599,62 @@
           }
         }
       },
+      "Compared": {
+        "type": "object",
+        "description": "One thing, as it is on each side",
+        "required": [
+          "kind",
+          "name",
+          "difference"
+        ],
+        "properties": {
+          "difference": {
+            "$ref": "#/components/schemas/Difference"
+          },
+          "here_modified": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SyncKind"
+          },
+          "name": {
+            "type": "string"
+          },
+          "there_modified": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "Comparison": {
+        "type": "object",
+        "description": "How this LEDPlayr differs from another",
+        "required": [
+          "address",
+          "version",
+          "items"
+        ],
+        "properties": {
+          "address": {
+            "type": "string",
+            "description": "The other LEDPlayr, as `host:port`"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Compared"
+            }
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
       "Controller": {
         "type": "object",
         "required": [
@@ -3525,6 +3686,15 @@
             "description": "What's connected, in data order"
           }
         }
+      },
+      "Difference": {
+        "type": "string",
+        "enum": [
+          "same",
+          "different",
+          "only_here",
+          "only_there"
+        ]
       },
       "FileUpload": {
         "type": "object",
@@ -4824,6 +4994,68 @@
             }
           }
         ]
+      },
+      "SyncItem": {
+        "type": "object",
+        "description": "One thing, and a hash of what it is",
+        "required": [
+          "kind",
+          "name",
+          "hash"
+        ],
+        "properties": {
+          "hash": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SyncKind"
+          },
+          "modified": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When its file last changed, if it's a file"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "SyncKind": {
+        "type": "string",
+        "description": "The kinds of thing that can be synced, in the order they're shown",
+        "enum": [
+          "layout",
+          "mesh",
+          "scene",
+          "project",
+          "picture",
+          "audio",
+          "sequence",
+          "playlist",
+          "schedule",
+          "button"
+        ]
+      },
+      "SyncManifest": {
+        "type": "object",
+        "description": "Everything an LEDPlayr has",
+        "required": [
+          "version",
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncItem"
+            }
+          },
+          "version": {
+            "type": "string"
+          }
+        }
       },
       "System": {
         "type": "object",

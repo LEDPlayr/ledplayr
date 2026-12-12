@@ -18,7 +18,7 @@ use crate::{
     state::State,
     web::{
         buttons, config, files, layout, logs, media, meshes, pictures, player, playlists, projects,
-        scenes, schedules, sequences, system, testing, upload,
+        scenes, schedules, sequences, sync, system, testing, upload,
     },
 };
 
@@ -107,6 +107,8 @@ pub async fn run_server(state: Arc<Mutex<State>>, cancel: CancellationToken) {
                 .delete(schedules::del_schedule),
         )
         .route("/api/system", get(system::get_system))
+        .route("/api/sync/manifest", get(sync::get_manifest))
+        .route("/api/sync/compare", get(sync::compare))
         .route("/api/player", get(player::get_status))
         .route("/api/player/now", get(player::get_now_playing))
         .route("/api/player/attention", get(player::get_attention))

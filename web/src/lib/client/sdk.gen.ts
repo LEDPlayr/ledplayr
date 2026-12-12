@@ -9,6 +9,9 @@ import type {
   BakeSequenceData,
   BakeSequenceErrors,
   BakeSequenceResponses,
+  CompareData,
+  CompareErrors,
+  CompareResponses,
   ConnectBluetoothDeviceData,
   ConnectBluetoothDeviceErrors,
   ConnectBluetoothDeviceResponses,
@@ -63,6 +66,9 @@ import type {
   GetLogData,
   GetLogErrors,
   GetLogResponses,
+  GetManifestData,
+  GetManifestErrors,
+  GetManifestResponses,
   GetMediaData,
   GetMediaErrors,
   GetMediaResponses,
@@ -1175,6 +1181,35 @@ export const listSequences = <ThrowOnError extends boolean = false>(
 ): RequestResult<ListSequencesResponses, ListSequencesErrors, ThrowOnError> =>
   (options?.client ?? client).get<ListSequencesResponses, ListSequencesErrors, ThrowOnError>({
     url: "/api/sequences",
+    ...options,
+  });
+
+/**
+ * Compare with another LEDPlayr
+ *
+ * Asks the other LEDPlayr what it has, and says what's the same, what's different and
+ * what's only on one side. Nothing is changed on either.
+ */
+export const compare = <ThrowOnError extends boolean = false>(
+  options: Options<CompareData, ThrowOnError>,
+): RequestResult<CompareResponses, CompareErrors, ThrowOnError> =>
+  (options.client ?? client).get<CompareResponses, CompareErrors, ThrowOnError>({
+    url: "/api/sync/compare",
+    ...options,
+  });
+
+/**
+ * Everything this LEDPlayr has
+ *
+ * Every file and setting that can be synced, with a hash of each, so that another
+ * LEDPlayr can tell what's different. The first call reads every file, so it can be
+ * slow.
+ */
+export const getManifest = <ThrowOnError extends boolean = false>(
+  options?: Options<GetManifestData, ThrowOnError>,
+): RequestResult<GetManifestResponses, GetManifestErrors, ThrowOnError> =>
+  (options?.client ?? client).get<GetManifestResponses, GetManifestErrors, ThrowOnError>({
+    url: "/api/sync/manifest",
     ...options,
   });
 

@@ -16,6 +16,7 @@ mod scenes;
 mod schedules;
 mod sequences;
 mod stored_file;
+mod sync;
 mod system;
 mod testing;
 mod upload;

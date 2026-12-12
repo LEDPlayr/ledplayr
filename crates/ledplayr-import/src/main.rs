@@ -10,7 +10,7 @@ use serde::de::DeserializeOwned;
 
 use convert::{Options, Source};
 
-mod client;
+use ledplayr_client as client;
 mod collect;
 mod convert;
 mod fpp;

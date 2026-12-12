@@ -1,10 +1,12 @@
-//! Talks to LEDPlayr's public API, over plain HTTP/1.1
+//! Talks to LEDPlayr's public API, over plain HTTP/1.1. The importer uses it, and so does
+//! one LEDPlayr syncing with another.
 
 use std::{
     fs::File,
     io::{self, Read, Write},
-    net::TcpStream,
+    net::{TcpStream, ToSocketAddrs},
     path::Path,
+    time::Duration,
 };
 
 use anyhow::{bail, Context, Result};
@@ -14,7 +16,13 @@ use serde_json::Value;
 pub struct Server {
     /// `host:port`
     address: String,
+    /// How long to wait for an answer. Some, such as a sync's comparison, have to read
+    /// every file first.
+    timeout: Duration,
 }
+
+/// Long enough for a Pi on Wi-Fi, short enough not to hang on an address that's wrong
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub struct Response {
     pub status: u16,
@@ -67,7 +75,21 @@ impl Server {
         } else {
             format!("{host}:80")
         };
-        Ok(Self { address })
+        Ok(Self {
+            address,
+            timeout: Duration::from_secs(600),
+        })
+    }
+
+    /// Gives up waiting for an answer after `timeout`
+    pub fn with_timeout(mut self, timeout: Duration) -> Self {
+        self.timeout = timeout;
+        self
+    }
+
+    /// `host:port`
+    pub fn address(&self) -> &str {
+        &self.address
     }
 
     pub fn get(&self, path: &str) -> Result<Response> {
@@ -119,7 +141,9 @@ impl Server {
         body: impl FnOnce(&mut TcpStream) -> io::Result<()>,
     ) -> Result<Response> {
         let fail = || format!("Couldn't reach LEDPlayr at {}", self.address);
-        let mut stream = TcpStream::connect(&self.address).with_context(fail)?;
+        let mut stream = self.connect().with_context(fail)?;
+        stream.set_read_timeout(Some(self.timeout))?;
+        stream.set_write_timeout(Some(self.timeout))?;
 
         let mut head = format!(
             "{method} {path} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\nContent-Length: {length}\r\n",
@@ -136,6 +160,20 @@ impl Server {
         let mut reply = Vec::new();
         stream.read_to_end(&mut reply).with_context(fail)?;
         parse_response(&reply)
+    }
+}
+
+impl Server {
+    /// Tries each address the name stands for, giving up on each after a few seconds
+    fn connect(&self) -> io::Result<TcpStream> {
+        let mut last = io::Error::new(io::ErrorKind::NotFound, "The name wasn't found");
+        for address in self.address.to_socket_addrs()? {
+            match TcpStream::connect_timeout(&address, CONNECT_TIMEOUT) {
+                Ok(stream) => return Ok(stream),
+                Err(e) => last = e,
+            }
+        }
+        Err(last)
     }
 }
 

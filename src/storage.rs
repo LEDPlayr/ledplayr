@@ -174,7 +174,7 @@ pub fn del_file(cfg: &Config, filename: &str, st: StorageType) -> Result<()> {
     }
 }
 
-fn layout_path(cfg: &Config) -> PathBuf {
+pub fn layout_path(cfg: &Config) -> PathBuf {
     Path::new(&cfg.storage).join("layout.json")
 }
 

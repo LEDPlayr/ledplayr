@@ -9,6 +9,7 @@ anyhow = "1.0.105"
 axum = "0.8.9"
 clap = "4.6.10"
 diesel = { version = "2.4.1", features = ["sqlite"] }
+ledplayr-client = { path = "../ledplayr-client" }
 ledplayr-fseq = { path = "../ledplayr-fseq" }
 ledplayr-layout = { path = "../ledplayr-layout" }
 memchr = "2"

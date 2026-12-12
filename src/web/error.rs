@@ -9,6 +9,8 @@ pub enum APIError {
     BadRequest(String),
     Forbidden(String),
     Conflict(String),
+    /// Another server, such as one being synced with, couldn't be reached or failed
+    BadGateway(String),
     UnexpectedError(anyhow::Error),
 }
 
@@ -52,6 +54,14 @@ impl IntoResponse for APIError {
                 .into_response(),
             APIError::Conflict(e) => (
                 StatusCode::CONFLICT,
+                Json(Status {
+                    status: "error".into(),
+                    error: Some(e),
+                }),
+            )
+                .into_response(),
+            APIError::BadGateway(e) => (
+                StatusCode::BAD_GATEWAY,
                 Json(Status {
                     status: "error".into(),
                     error: Some(e),

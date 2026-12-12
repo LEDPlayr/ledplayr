@@ -88,6 +88,29 @@ export type Color = {
   r: number;
 };
 
+/**
+ * One thing, as it is on each side
+ */
+export type Compared = {
+  difference: Difference;
+  here_modified?: string | null;
+  kind: SyncKind;
+  name: string;
+  there_modified?: string | null;
+};
+
+/**
+ * How this LEDPlayr differs from another
+ */
+export type Comparison = {
+  /**
+   * The other LEDPlayr, as `host:port`
+   */
+  address: string;
+  items: Array<Compared>;
+  version: string;
+};
+
 export type Controller = {
   address: string;
   enabled: boolean;
@@ -98,6 +121,15 @@ export type Controller = {
    */
   wiring: Array<WiringEntry>;
 };
+
+export const Difference = {
+  SAME: "same",
+  DIFFERENT: "different",
+  ONLY_HERE: "only_here",
+  ONLY_THERE: "only_there",
+} as const;
+
+export type Difference = (typeof Difference)[keyof typeof Difference];
 
 export type FileUpload = {
   /**
@@ -576,6 +608,48 @@ export type Status = {
 export type Submodel = Selection & {
   id: string;
   name: string;
+};
+
+/**
+ * One thing, and a hash of what it is
+ */
+export type SyncItem = {
+  hash: string;
+  kind: SyncKind;
+  /**
+   * When its file last changed, if it's a file
+   */
+  modified?: string | null;
+  name: string;
+};
+
+/**
+ * The kinds of thing that can be synced, in the order they're shown
+ */
+export const SyncKind = {
+  LAYOUT: "layout",
+  MESH: "mesh",
+  SCENE: "scene",
+  PROJECT: "project",
+  PICTURE: "picture",
+  AUDIO: "audio",
+  SEQUENCE: "sequence",
+  PLAYLIST: "playlist",
+  SCHEDULE: "schedule",
+  BUTTON: "button",
+} as const;
+
+/**
+ * The kinds of thing that can be synced, in the order they're shown
+ */
+export type SyncKind = (typeof SyncKind)[keyof typeof SyncKind];
+
+/**
+ * Everything an LEDPlayr has
+ */
+export type SyncManifest = {
+  items: Array<SyncItem>;
+  version: string;
 };
 
 /**
@@ -2672,6 +2746,73 @@ export type ListSequencesResponses = {
 };
 
 export type ListSequencesResponse = ListSequencesResponses[keyof ListSequencesResponses];
+
+export type CompareData = {
+  body?: never;
+  path?: never;
+  query: {
+    /**
+     * The other LEDPlayr's address, like `192.168.1.20` or `ledplayr.local:3000`
+     */
+    with: string;
+  };
+  url: "/api/sync/compare";
+};
+
+export type CompareErrors = {
+  /**
+   * The address isn't valid
+   */
+  400: Status;
+  /**
+   * The two are different versions of LEDPlayr
+   */
+  409: Status;
+  /**
+   * Something went wrong
+   */
+  500: Status;
+  /**
+   * The other LEDPlayr couldn't be reached
+   */
+  502: Status;
+};
+
+export type CompareError = CompareErrors[keyof CompareErrors];
+
+export type CompareResponses = {
+  /**
+   * How the two differ
+   */
+  200: Comparison;
+};
+
+export type CompareResponse = CompareResponses[keyof CompareResponses];
+
+export type GetManifestData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/sync/manifest";
+};
+
+export type GetManifestErrors = {
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type GetManifestError = GetManifestErrors[keyof GetManifestErrors];
+
+export type GetManifestResponses = {
+  /**
+   * Everything this LEDPlayr has
+   */
+  200: SyncManifest;
+};
+
+export type GetManifestResponse = GetManifestResponses[keyof GetManifestResponses];
 
 export type GetSystemData = {
   body?: never;

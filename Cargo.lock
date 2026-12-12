@@ -1690,6 +1690,7 @@ dependencies = [
  "futures-core",
  "futures-util",
  "image",
+ "ledplayr-client",
  "ledplayr-fseq",
  "ledplayr-layout",
  "mime_guess",
@@ -1720,6 +1721,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ledplayr-client"
+version = "0.5.0"
+dependencies = [
+ "anyhow",
+ "memchr",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ledplayr-fseq"
 version = "0.5.0"
 dependencies = [
@@ -1739,6 +1750,7 @@ dependencies = [
  "axum",
  "clap",
  "diesel",
+ "ledplayr-client",
  "ledplayr-fseq",
  "ledplayr-layout",
  "memchr",

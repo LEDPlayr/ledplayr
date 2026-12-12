@@ -23,17 +23,18 @@ is merged.
 | Kind | Stored as | Identified by | Depends on |
 |---|---|---|---|
 | Layout: models, controllers, groups | `layout.json` | One per instance | Nothing |
-| House | Meshes | ID | Nothing |
-| Cameras | Scenes | ID | House, for where it points |
+| House | A mesh file and a database row of its scale, position and rotation | File name | Nothing |
+| Cameras | Scenes, in the database | Name | Nothing |
 | Projects (in the sequence editor) | Files | Name | Layout IDs, audio, cameras, pictures |
 | Sequences | FSEQ file and database row, with its channel map | Name | Audio |
 | Audio | Files | Name | Nothing |
-| Pictures | A folder each: frames, a description and the original | Name | Nothing |
+| Pictures | A folder each: frames, `picture.json` and the original | Folder name | Nothing |
 | Playlists | Database | Name | Sequences |
 | Schedules | Database | Name | Playlists |
-| Buttons | Database | Name | Playlists or sequences |
+| Buttons | Database | The button's hardware ID | Playlists or sequences |
 
 Settings that belong to the device aren't synced: time zone, Bluetooth and audio output.
+Neither is a button's battery or state, only what it does: its action and target.
 
 The layout is copied whole. Projects and sequences refer to models by ID, and both
 instances start from the same layout, so the IDs match on both sides as long as the
@@ -93,7 +94,7 @@ a different version:
 ### Safety
 
 - **Versions.** Both sides must run exactly the same version of LEDPlayr. Features
-  aren't tracked separately, so there's no partial compatibility. Check `/api/system`
+  aren't tracked separately, so there's no partial compatibility. Check the version
   first, and refuse with a message naming both versions if they differ.
 - **Playing.** Don't replace a sequence while it's playing. The player already uses a
   new layout the next time it starts.
@@ -115,6 +116,8 @@ Each milestone below has success criteria. Don't start the next until they're me
 
 **Goal:** See how two instances differ, without changing either.
 
+**Status: done.**
+
 ### Tasks
 1. Check the table above against the code: every kind of data, how it's identified, and
    which endpoints read and write it. Note anything missing.
@@ -123,6 +126,25 @@ Each milestone below has success criteria. Don't start the next until they're me
    another.
 4. Add the Sync page, with an address box and the list of differences. Remember
    addresses that have been used.
+
+### What was done
+- The table above was corrected: the house and cameras are identified by name, not
+  database ID, and cameras don't depend on the house. Storage also has an `other`
+  folder, which nothing uses yet, so it isn't synced.
+- Instead of a hash on every list endpoint, there's one `GET /api/sync/manifest`
+  listing everything with its hash and when its file last changed. One request is
+  simpler for the other side, and the list endpoints stay as they are.
+- Hashes are FNV-1a 64, as the layout's fingerprint uses, of what an item *is* rather
+  than where it's stored: database IDs are left out, and a schedule names its playlist.
+  The layout leaves out its revision. A sequence includes its audio, project, channel
+  map and layout fingerprint as well as its file. File hashes are kept until the file's
+  length or modified time changes, so only the first comparison reads every file.
+- The importer's HTTP client moved to its own crate, `ledplayr-client`, with connect
+  and read timeouts, and the server uses it.
+- `GET /api/sync/compare?with=<address>` fetches the other's manifest and compares.
+  The version check uses the manifest's version rather than `/api/system`. An address
+  without a port gets 3000.
+- The Sync page, under System, remembers the last five addresses that worked.
 
 ### Success criteria
 - Two copies of the same instance show everything as "Same".
