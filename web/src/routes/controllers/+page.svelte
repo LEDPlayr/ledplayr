@@ -4,13 +4,12 @@
   import PhArrowDown from "~icons/ph/arrow-down";
   import PhArrowUp from "~icons/ph/arrow-up";
   import PhDotsSixVertical from "~icons/ph/dots-six-vertical";
-  import PhFloppyDiskDuotone from "~icons/ph/floppy-disk-duotone";
   import PhNotePencilDuotone from "~icons/ph/note-pencil-duotone";
   import PhPlusDuotone from "~icons/ph/plus-duotone";
 
   import { onMount } from "svelte";
 
-  import Delete from "#lib/components/Delete.svelte";
+  import FormDialog from "#lib/components/FormDialog.svelte";
   import Panel from "#lib/components/Panel.svelte";
   import { loadLayout, updateLayout } from "#lib/layout.js";
   import { newId, notify } from "#lib/utils.js";
@@ -20,6 +19,11 @@
 
   let layout: Layout | undefined = $state.raw();
   let draft: Controller | undefined = $state();
+  let dialogOpen = $state(false);
+  // Closing the dialog, however it's closed, drops what was in it
+  $effect(() => {
+    if (!dialogOpen) draft = undefined;
+  });
   let modelToAdd = $state("");
   let lightsToSkip = $state(1);
 
@@ -99,7 +103,18 @@
       ? structuredClone(controller)
       : { id: newId(), name: "", address: "", enabled: true, wiring: [] };
     modelToAdd = "";
+    dialogOpen = true;
   }
+
+  const ADDRESS = /^\d{1,3}(\.\d{1,3}){3}$/;
+  const addressOk = $derived(!draft?.address || ADDRESS.test(draft.address.trim()));
+  const nameTaken = $derived(
+    !!draft &&
+      !!layout?.controllers.some((c) => c.id !== draft?.id && c.name === draft?.name.trim()),
+  );
+  const canSave = $derived(
+    !!draft?.name.trim() && !!draft.address.trim() && addressOk && !nameTaken,
+  );
 
   function addModel() {
     if (!draft || !modelToAdd) return;
@@ -121,40 +136,31 @@
   /** Position of the wiring entry being dragged */
   let dragging: number | undefined = $state();
 
-  async function save() {
-    if (!layout || !draft) return;
-
-    const controller = { ...$state.snapshot(draft), name: draft.name.trim() };
-    if (!controller.name) {
-      notify("The controller needs a name", "error");
-      return;
-    }
-    if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(controller.address)) {
-      notify("The address should look like 192.168.1.10", "error");
-      return;
-    }
-
+  async function save(): Promise<boolean> {
+    if (!layout || !draft) return false;
+    const controller = {
+      ...$state.snapshot(draft),
+      name: draft.name.trim(),
+      address: draft.address.trim(),
+    };
     const saved = await updateLayout(layout, (l) => {
       const existing = l.controllers.findIndex((c) => c.id === controller.id);
       if (existing >= 0) l.controllers[existing] = controller;
       else l.controllers.push(controller);
     });
-    if (saved) {
-      layout = saved;
-      draft = undefined;
-      notify("Saved. Restart the player to use the change.", "success");
-    }
+    if (!saved) return false;
+    layout = saved;
+    notify("Saved. Restart the player to use the change.", "success");
+    return true;
   }
 
-  async function remove(id: string) {
-    if (!layout) return;
+  async function remove() {
+    if (!layout || !draft) return;
+    const id = draft.id;
     const saved = await updateLayout(layout, (l) => {
       l.controllers = l.controllers.filter((c) => c.id !== id);
     });
-    if (saved) {
-      layout = saved;
-      if (draft?.id === id) draft = undefined;
-    }
+    if (saved) layout = saved;
   }
 </script>
 
@@ -167,12 +173,13 @@
 
   {#if layout}
     <Panel title="Controllers">
-      <div class="flex flex-col gap-3">
-        <button class="btn btn-primary btn-sm w-fit" onclick={() => edit()}>
+      {#snippet headerRight()}
+        <button class="btn btn-primary btn-sm" onclick={() => edit()}>
           <PhPlusDuotone />
-          New Controller
+          New controller
         </button>
-
+      {/snippet}
+      <div class="flex flex-col gap-3">
         {#if unwired.length > 0}
           <div role="alert" class="alert alert-warning">
             <span>Not wired to a controller: {unwired.map((m) => m.name).join(", ")}</span>
@@ -180,64 +187,90 @@
         {/if}
 
         {#if layout.controllers.length > 0}
-          <div class="overflow-x-auto">
-            <table class="table">
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>IP Address</th>
-                  <th>Enabled</th>
-                  <th>Wiring</th>
-                  <th>Lights</th>
-                  <th></th>
+          <table class="table">
+            <thead class="hidden sm:table-header-group">
+              <tr>
+                <th>Name</th>
+                <th>Address</th>
+                <th>On</th>
+                <th>Wiring</th>
+                <th>Lights</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody class="grid grid-cols-1 gap-2 sm:table-row-group">
+              {#each layout.controllers as c (c.id)}
+                <tr
+                  class="hover:bg-base-300 card mb-4 flex flex-col border sm:table-row sm:border-none"
+                  data-testid="controller-row">
+                  <td class="flex flex-row font-semibold sm:table-cell">
+                    <span class="grow sm:hidden">Name:</span>
+                    {c.name}
+                  </td>
+                  <td class="flex flex-row tabular-nums sm:table-cell">
+                    <span class="grow font-semibold sm:hidden">Address:</span>
+                    {c.address}
+                  </td>
+                  <td class="flex flex-row sm:table-cell">
+                    <span class="grow font-semibold sm:hidden">On:</span>
+                    {c.enabled ? "Yes" : "No"}
+                  </td>
+                  <td class="flex flex-row gap-4 sm:table-cell">
+                    <span class="grow font-semibold sm:hidden">Wiring:</span>
+                    <span class="text-right sm:text-left">
+                      {c.wiring.map(entryName).join(" → ") || "Nothing"}
+                    </span>
+                  </td>
+                  <td class="flex flex-row tabular-nums sm:table-cell">
+                    <span class="grow font-semibold sm:hidden">Lights:</span>
+                    {totalLights(c)}
+                  </td>
+                  <td class="sm:table-cell sm:w-16">
+                    <button
+                      class="btn btn-sm w-full sm:w-auto"
+                      aria-label={`Edit ${c.name}`}
+                      onclick={() => edit(c)}>
+                      <PhNotePencilDuotone /> <span class="sm:hidden">Edit</span>
+                    </button>
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {#each layout.controllers as c (c.id)}
-                  <tr class={draft?.id === c.id ? "bg-primary/10" : "hover:bg-base-300"}>
-                    <td class="font-semibold">{c.name}</td>
-                    <td>{c.address}</td>
-                    <td>{c.enabled ? "Yes" : "No"}</td>
-                    <td>{c.wiring.map(entryName).join(" → ") || "Nothing"}</td>
-                    <td>{totalLights(c)}</td>
-                    <td>
-                      <div class="flex justify-end gap-1">
-                        <button
-                          class="btn btn-ghost btn-xs"
-                          aria-label={`Edit ${c.name}`}
-                          onclick={() => edit(c)}>
-                          <PhNotePencilDuotone />
-                        </button>
-                        <Delete
-                          showText={false}
-                          class="btn-xs"
-                          aria-label={`Delete ${c.name}`}
-                          callback={() => remove(c.id)} />
-                      </div>
-                    </td>
-                  </tr>
-                {/each}
-              </tbody>
-            </table>
-          </div>
+              {/each}
+            </tbody>
+          </table>
         {:else}
           <p class="text-gray-500">No controllers yet.</p>
         {/if}
       </div>
     </Panel>
 
-    {#if draft}
-      <Panel title={isNew ? "New Controller" : "Edit Controller"}>
-        <div class="flex max-w-xl flex-col gap-3">
+    <FormDialog
+      bind:open={dialogOpen}
+      wide
+      title={isNew
+        ? "New Controller"
+        : `Edit ${layout.controllers.find((c) => c.id === draft?.id)?.name ?? ""}`}
+      {canSave}
+      onSave={save}
+      onDelete={isNew ? undefined : remove}>
+      {#if draft}
+        <div class="flex flex-col gap-3">
           <label class="input w-full">
             <span class="label">Name</span>
-            <input type="text" bind:value={draft.name} placeholder="Front door" />
+            <input type="text" bind:value={draft.name} placeholder="Front door" required />
           </label>
+          {#if nameTaken}
+            <p class="text-error text-sm">
+              There's already a controller called {draft.name.trim()}.
+            </p>
+          {/if}
 
           <label class="input w-full">
             <span class="label">IP Address</span>
-            <input type="text" bind:value={draft.address} placeholder="192.168.1.10" />
+            <input type="text" bind:value={draft.address} placeholder="192.168.1.10" required />
           </label>
+          {#if !addressOk}
+            <p class="text-error text-sm">The address should look like 192.168.1.10.</p>
+          {/if}
 
           <label class="label">
             Enabled
@@ -289,6 +322,7 @@
                     {/if}
                   </span>
                   <button
+                    type="button"
                     class="btn btn-ghost btn-xs"
                     aria-label="Move up"
                     disabled={i === 0}
@@ -296,6 +330,7 @@
                     <PhArrowUp />
                   </button>
                   <button
+                    type="button"
                     class="btn btn-ghost btn-xs"
                     aria-label="Move down"
                     disabled={i === draft.wiring.length - 1}
@@ -303,6 +338,7 @@
                     <PhArrowDown />
                   </button>
                   <button
+                    type="button"
                     class="btn btn-ghost btn-xs"
                     aria-label="Remove"
                     onclick={() => draft?.wiring.splice(i, 1)}>
@@ -323,7 +359,11 @@
                 {/each}
               </select>
             </label>
-            <button class="btn btn-sm join-item" disabled={!modelToAdd} onclick={addModel}>
+            <button
+              type="button"
+              class="btn btn-sm join-item"
+              disabled={!modelToAdd}
+              onclick={addModel}>
               <PhPlusDuotone />
               Add
             </button>
@@ -334,27 +374,13 @@
               <span class="label">Lights to skip</span>
               <input type="number" min="1" step="1" bind:value={lightsToSkip} />
             </label>
-            <button class="btn btn-sm join-item" onclick={addSkip}>
+            <button type="button" class="btn btn-sm join-item" onclick={addSkip}>
               <PhPlusDuotone />
               Add
             </button>
           </div>
-
-          <div class="flex gap-2">
-            <button class="btn btn-primary btn-sm" onclick={save}>
-              <PhFloppyDiskDuotone />
-              Save
-            </button>
-            <button
-              class="btn btn-ghost btn-sm"
-              onclick={() => {
-                draft = undefined;
-              }}>
-              Cancel
-            </button>
-          </div>
         </div>
-      </Panel>
-    {/if}
+      {/if}
+    </FormDialog>
   {/if}
 </div>
