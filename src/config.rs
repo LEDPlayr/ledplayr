@@ -41,7 +41,7 @@ pub struct Config {
     pub web: Option<WebConfig>,
     pub log: Option<LogConfig>,
     pub scheduler: Option<SchedulerConfig>,
-    /// Serial ports that buttons are heard through. See docs/ButtonProtocol.md.
+    /// Serial ports that buttons are heard through. See docs/internals/ButtonProtocol.md.
     pub receivers: Option<Vec<ReceiverConfig>>,
     /// Replaced by `receivers`. Only read to say so.
     pub buttons: Option<toml::Value>,

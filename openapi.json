@@ -6,7 +6,7 @@
     "license": {
       "name": ""
     },
-    "version": "0.5.0"
+    "version": "1.0.0"
   },
   "paths": {
     "/api/button": {
@@ -365,7 +365,7 @@
           "Buttons"
         ],
         "summary": "A message from a button",
-        "description": "For buttons on the network. The body is a message as in docs/ButtonProtocol.md. A press\nis answered with its acknowledgement, a status report with 204, or 403 if it's refused.",
+        "description": "For buttons on the network. The body is a message as in docs/internals/ButtonProtocol.md. A press\nis answered with its acknowledgement, a status report with 204, or 403 if it's refused.",
         "operationId": "button_message",
         "requestBody": {
           "content": {
@@ -3887,7 +3887,7 @@
       },
       "Button": {
         "type": "object",
-        "description": "A button, which tells LEDPlayr when it's pressed. See docs/ButtonProtocol.md.",
+        "description": "A button, which tells LEDPlayr when it's pressed. See docs/internals/ButtonProtocol.md.",
         "required": [
           "id",
           "name",

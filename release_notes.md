@@ -108,7 +108,7 @@ made in xLights can still be brought over, once, and carried on with in LEDPlayr
 
 ### Buttons
 
-- Buttons follow [the button protocol](docs/ButtonProtocol.md), version 1, through a
+- Buttons follow [the button protocol](docs/internals/ButtonProtocol.md), version 1, through a
   serial receiver or over HTTP.
 - A receiver can carry many buttons.
 - Short, double and long presses can each do something different.
@@ -167,7 +167,7 @@ and the storage folder first.
 - **Buttons have to be set up again.** Buttons from 0.5 are removed. Rename each
   `[[buttons]]` section in the config to `[[receivers]]` and give it a `name`, then add
   the buttons on the Buttons page, and update their firmware to
-  [the button protocol](docs/ButtonProtocol.md).
+  [the button protocol](docs/internals/ButtonProtocol.md).
 - **The API has changed.** The FPP-style endpoints are replaced by LEDPlayr's own. See
   `/rapidoc` on your LEDPlayr.
 - Two LEDPlayrs can only sync when they're the same version, so upgrade them together.

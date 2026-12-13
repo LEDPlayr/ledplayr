@@ -102,7 +102,7 @@ pub async fn list_receivers(extract::State(state): extract::State<Arc<Mutex<Stat
 
 /// A message from a button
 ///
-/// For buttons on the network. The body is a message as in docs/ButtonProtocol.md. A press
+/// For buttons on the network. The body is a message as in docs/internals/ButtonProtocol.md. A press
 /// is answered with its acknowledgement, a status report with 204, or 403 if it's refused.
 #[utoipa::path(
     post,

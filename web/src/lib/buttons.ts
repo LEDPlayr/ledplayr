@@ -1,11 +1,11 @@
 /**
  * Buttons on the Buttons page: what each kind of press does, and how long since a button
- * was heard from. The protocol buttons speak is in docs/ButtonProtocol.md.
+ * was heard from. The protocol buttons speak is in docs/internals/ButtonProtocol.md.
  */
 import type { Action, Button, ButtonSettings, PressKind } from "#lib/client/index.js";
 
 export const PROTOCOL_URL =
-  "https://github.com/LEDPlayr/ledplayr/blob/main/docs/ButtonProtocol.md";
+  "https://github.com/LEDPlayr/ledplayr/blob/main/docs/internals/ButtonProtocol.md";
 
 export const PRESS_KINDS: { kind: PressKind; label: string }[] = [
   { kind: "short", label: "Press" },

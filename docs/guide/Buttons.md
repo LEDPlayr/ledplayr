@@ -12,7 +12,7 @@ A button reaches LEDPlayr in one of two ways:
   itself.
 
 The button's firmware isn't part of LEDPlayr. What it sends and receives is in the
-[button protocol](../ButtonProtocol.md).
+[button protocol](../internals/ButtonProtocol.md).
 
 ## Adding a receiver
 

@@ -359,7 +359,7 @@ export const listButtons = <ThrowOnError extends boolean = false>(
 /**
  * A message from a button
  *
- * For buttons on the network. The body is a message as in docs/ButtonProtocol.md. A press
+ * For buttons on the network. The body is a message as in docs/internals/ButtonProtocol.md. A press
  * is answered with its acknowledgement, a status report with 204, or 403 if it's refused.
  */
 export const buttonMessage = <ThrowOnError extends boolean = false>(

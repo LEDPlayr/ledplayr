@@ -23,7 +23,7 @@ See the [documentation](docs/README.md) for setting up a show, troubleshooting, 
 * Scheduling of sequences
 	* By date, day of the week, and time period
 * Playing a sequence or playlist from the WebUI, or from buttons
-	* By serial, such as through a radio receiver, or over HTTP. See the [button protocol](docs/ButtonProtocol.md)
+	* By serial, such as through a radio receiver, or over HTTP. See the [button protocol](docs/internals/ButtonProtocol.md)
 * Syncing the layout, sequences, playlists, schedules, pictures and the rest between LEDPlayrs
 * Display of logs in the WebUI
 * Dark mode

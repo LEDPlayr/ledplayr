@@ -19,7 +19,6 @@ isn't right.
   baking, playlists and schedules.
 - [Syncing](guide/Sync.md): building on one LEDPlayr and playing on another.
 - [Buttons](guide/Buttons.md): receivers, adding buttons, and what they do.
-- [Button protocol](ButtonProtocol.md): what button firmware sends and receives.
 - [Troubleshooting](guide/Troubleshooting.md): what each "needs attention" message
   means, and what to do when the lights don't do what you expect.
 
@@ -37,3 +36,5 @@ For anyone changing LEDPlayr, or wanting to know why it works the way it does.
 - [Syncing](internals/Sync.md): manifests, comparing and copying.
 - [The player](internals/Player.md): the scheduler, playing sequences, sending to
   controllers, and what needs attention.
+- [The button protocol](internals/ButtonProtocol.md): what button firmware sends and
+  receives.

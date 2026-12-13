@@ -28,7 +28,7 @@ database migrations, and starts four tasks:
 | Task | |
 |---|---|
 | `router::run_server` | The web server: the API under `/api`, the web app for everything else, and the API docs at `/rapidoc` |
-| `button::listen` | Opens each receiver's serial port, and keeps trying the ones that won't open. See [The button protocol](../ButtonProtocol.md). |
+| `button::listen` | Opens each receiver's serial port, and keeps trying the ones that won't open. See [The button protocol](ButtonProtocol.md). |
 | `player::controller` | Takes requests to play, test or stop, and passes them on, stopping what's running first |
 | `player::start_scheduler` | Runs one thing at a time: the scheduler, a playlist, a sequence or a test. See [The player](Player.md). |
 

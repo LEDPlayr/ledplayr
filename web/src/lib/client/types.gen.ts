@@ -81,7 +81,7 @@ export type BluetoothDevice = {
 };
 
 /**
- * A button, which tells LEDPlayr when it's pressed. See docs/ButtonProtocol.md.
+ * A button, which tells LEDPlayr when it's pressed. See docs/internals/ButtonProtocol.md.
  */
 export type Button = {
   /**

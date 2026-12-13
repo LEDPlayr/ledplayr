@@ -1,5 +1,5 @@
 //! Buttons, which tell LEDPlayr when they're pressed, through a receiver on a serial port or
-//! over HTTP. The protocol is in docs/ButtonProtocol.md.
+//! over HTTP. The protocol is in docs/internals/ButtonProtocol.md.
 
 use std::{io, sync::Arc, time::Duration};
 
@@ -376,7 +376,7 @@ pub async fn listen(state: Arc<Mutex<State>>, cancel: CancellationToken) {
     };
     if old {
         tracing::warn!(
-            "[[buttons]] in the config isn't used any more. Buttons are heard through [[receivers]]: see docs/ButtonProtocol.md"
+            "[[buttons]] in the config isn't used any more. Buttons are heard through [[receivers]]: see docs/internals/ButtonProtocol.md"
         );
     }
 

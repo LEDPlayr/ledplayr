@@ -33,7 +33,7 @@ pub enum PressKind {
     Long,
 }
 
-/// A button, which tells LEDPlayr when it's pressed. See docs/ButtonProtocol.md.
+/// A button, which tells LEDPlayr when it's pressed. See docs/internals/ButtonProtocol.md.
 #[derive(Queryable, Selectable, Identifiable, PartialEq, Debug, Serialize, ToSchema)]
 #[diesel(table_name = schema::buttons)]
 #[diesel(check_for_backend(diesel::sqlite::Sqlite))]

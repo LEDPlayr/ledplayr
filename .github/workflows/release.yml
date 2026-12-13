@@ -45,6 +45,14 @@ jobs:
               working-directory: ./web
               run: pnpm run build
 
+            # The aarch64 build runs in cross's container, which installs these from
+            # Cross.toml. The x86_64 build runs on the runner itself, so it needs them here.
+            - name: Install system libraries
+              if: matrix.platform.target == 'x86_64-unknown-linux-gnu'
+              run: |
+                  sudo apt-get update
+                  sudo apt-get install --assume-yes pkg-config libsqlite3-dev libdbus-1-dev libasound2-dev
+
             - name: Build binary
               uses: houseabsolute/actions-rust-cross@v0
               with:
