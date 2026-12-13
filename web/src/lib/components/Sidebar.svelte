@@ -47,6 +47,7 @@
         <li><a href={resolve("/sync")}>Sync</a></li>
         <li><a href={resolve("/logs")}>Logs</a></li>
         <li><a href={resolve("/about")}>About</a></li>
+        <li><a href={resolve("/release-notes")}>Release Notes</a></li>
         <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
         <li>
           <a rel="external" target="_blank" href="/rapidoc">

@@ -2,7 +2,7 @@
   import PhGithubLogoBold from "~icons/ph/github-logo-bold";
 
   import { sysInfo } from "#lib/stores.js";
-  import { asset } from "$app/paths";
+  import { asset, resolve } from "$app/paths";
 </script>
 
 <svelte:head>
@@ -19,6 +19,7 @@
         <p>{$sysInfo?.os ?? "OS Unknown"}</p>
         <p>{$sysInfo?.kernel ?? "Kernel Unknown"}</p>
       </div>
+      <a class="btn" href={resolve("/release-notes")}>Release Notes</a>
       <a
         class="btn btn-primary"
         rel="external"
