@@ -20,7 +20,8 @@ LEDPlayr is a lightweight sequencer, player and scheduler for LED light shows
 * Playlists with multiple sequences
 * Scheduling of sequences
 	* By date, day of the week, and time period
-* Playing a sequence or playlist from the WebUI, or from buttons connected by serial
+* Playing a sequence or playlist from the WebUI, or from buttons
+	* By serial, such as through a radio receiver, or over HTTP. See the [button protocol](docs/ButtonProtocol.md)
 * Syncing the layout, sequences, playlists, schedules, pictures and the rest between LEDPlayrs
 * Display of logs in the WebUI
 * Dark mode
@@ -106,9 +107,9 @@ max_files = 3 # Optional, default is unlimited
 [audio] # Optional
 default_device = "Speakers" # Optional. Choosing one on the Settings page lasts until LEDPlayr restarts
 
-[[buttons]] # Optional, one for each button connected by serial
-id = 1 # The button's id on the Buttons page, which says what it does
-device = "/dev/ttyUSB0" # Required
+[[receivers]] # Optional, one for each serial port that buttons are heard through
+name = "Garden" # Required, shown on the Buttons page, where buttons are added to it
+device = "/dev/serial/by-id/usb-..." # Required
 baudrate = 9600 # Optional, defaults to 9600
 ```
 

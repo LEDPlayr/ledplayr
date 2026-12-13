@@ -41,7 +41,10 @@ pub struct Config {
     pub web: Option<WebConfig>,
     pub log: Option<LogConfig>,
     pub scheduler: Option<SchedulerConfig>,
-    pub buttons: Option<Vec<ButtonConfig>>,
+    /// Serial ports that buttons are heard through. See docs/ButtonProtocol.md.
+    pub receivers: Option<Vec<ReceiverConfig>>,
+    /// Replaced by `receivers`. Only read to say so.
+    pub buttons: Option<toml::Value>,
     pub bluetooth: Option<BluetoothConfig>,
     pub audio: Option<AudioConfig>,
 }
@@ -65,9 +68,11 @@ pub struct SchedulerConfig {
     pub auto_start: Option<bool>,
 }
 
+/// A serial port that passes on messages from buttons, such as from a radio
 #[derive(Debug, Deserialize, Clone)]
-pub struct ButtonConfig {
-    pub id: i32,
+pub struct ReceiverConfig {
+    /// Shown on the Buttons page, and what buttons are added to
+    pub name: String,
     pub device: String,
     pub baudrate: Option<u32>,
 }

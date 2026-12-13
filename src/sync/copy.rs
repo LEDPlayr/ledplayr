@@ -214,14 +214,23 @@ fn copy_schedule(from: &Server, to: &Server, name: &str) -> Result<()> {
 fn copy_button(from: &Server, to: &Server, name: &str) -> Result<()> {
     let path = format!("/api/button/{}", escape(name));
     let button: Value = from.get(&path)?.expect("read it")?;
-    let action = serde_json::json!({
-        "action": button["action"],
-        "action_target": button["action_target"],
-    });
-    let saved = to.put_json(&format!("{path}/action"), &action)?;
-    if saved.status == 404 {
-        bail!("There's no such button there. A button is added when it first connects.");
-    }
-    saved.expect::<Value>("save it")?;
+    // Its settings and key, so the same hardware works with either
+    let fields = [
+        "name",
+        "key",
+        "receiver",
+        "short_action",
+        "short_target",
+        "double_action",
+        "double_target",
+        "long_action",
+        "long_target",
+    ];
+    let put: serde_json::Map<String, Value> = fields
+        .into_iter()
+        .map(|f| (f.to_string(), button[f].clone()))
+        .collect();
+    to.put_json(&path, &Value::Object(put))?
+        .expect::<Value>("save it")?;
     Ok(())
 }

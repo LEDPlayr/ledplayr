@@ -98,6 +98,7 @@ async fn main() -> Result<()> {
         player_status: PlayerStatus::Stopped,
         playing: None,
         unreachable: Default::default(),
+        buttons: Default::default(),
     }));
 
     tracker.spawn(button::listen(state.clone(), cancel.clone()));

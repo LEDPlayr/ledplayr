@@ -1,4 +1,7 @@
-use std::{collections::HashMap, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    time::Duration,
+};
 
 use chrono::{DateTime, Local};
 use diesel::SqliteConnection;
@@ -19,6 +22,17 @@ pub struct State {
     pub playing: Option<Playing>,
     /// Controllers the player couldn't send to the last time it tried, by their ID
     pub unreachable: HashMap<String, Unreachable>,
+    /// What's known about buttons that isn't kept in the database
+    pub buttons: Buttons,
+}
+
+/// What's known about buttons that isn't kept in the database
+#[derive(Debug, Default)]
+pub struct Buttons {
+    /// The receivers whose port is open, by name
+    pub open: HashSet<String>,
+    /// Each button's last press, by its id: its `seq`, and when it arrived
+    pub presses: HashMap<i32, (u16, Instant)>,
 }
 
 /// Why a controller couldn't be sent to, and since when

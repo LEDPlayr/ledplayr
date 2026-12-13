@@ -94,9 +94,10 @@ pub async fn get_attention(extract::State(state): extract::State<Arc<Mutex<State
         for playlist in db::get_playlists(&mut state.db_conn)? {
             playlists.extend(db::get_playlist(&mut state.db_conn, playlist.name)?);
         }
-        Ok((layout, schedules, playlists))
+        let buttons = db::get_buttons(&mut state.db_conn)?;
+        Ok((layout, schedules, playlists, buttons))
     };
-    let (layout, schedules, playlists) = match facts() {
+    let (layout, schedules, playlists, buttons) = match facts() {
         Ok(facts) => facts,
         Err(e) => return APIError::UnexpectedError(e).into_response(),
     };
@@ -117,6 +118,7 @@ pub async fn get_attention(extract::State(state): extract::State<Arc<Mutex<State
         playlists: &playlists,
         unreachable: &state.unreachable,
         exists: &exists,
+        buttons: &buttons,
     }))
     .into_response()
 }

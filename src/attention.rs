@@ -8,7 +8,7 @@ use serde::Serialize;
 use utoipa::ToSchema;
 
 use crate::{
-    db::models::{PlaylistAndSeq, Schedule, Sequence},
+    db::models::{Button, PlaylistAndSeq, Schedule, Sequence},
     models::PlayerStatus,
     schedule,
     state::Unreachable,
@@ -33,6 +33,8 @@ pub enum ProblemKind {
     OutOfDate,
     /// A sequence's file, or its audio, is missing
     MissingFile,
+    /// A button's battery is running out
+    LowBattery,
 }
 
 /// One thing that needs attention
@@ -56,7 +58,11 @@ pub struct Facts<'a> {
     pub unreachable: &'a HashMap<String, Unreachable>,
     /// Whether a sequence file, or a media file when `media` is set, is there
     pub exists: &'a dyn Fn(&str, bool) -> bool,
+    pub buttons: &'a [Button],
 }
+
+/// A button's battery below this percentage needs changing, as the Buttons page shows
+const LOW_BATTERY: f32 = 20.0;
 
 fn problem(kind: ProblemKind, message: String, link: Option<&str>) -> Problem {
     Problem {
@@ -117,7 +123,36 @@ pub fn check(facts: &Facts) -> Vec<Problem> {
     }
 
     check_playlists(facts, now, &mut problems);
+    check_buttons(facts, &mut problems);
     problems
+}
+
+/// Buttons whose batteries are running out, together
+fn check_buttons(facts: &Facts, problems: &mut Vec<Problem>) {
+    let low: Vec<String> = facts
+        .buttons
+        .iter()
+        .filter_map(|b| {
+            let battery = b.battery.filter(|b| *b < LOW_BATTERY)?;
+            let name = if b.name.is_empty() {
+                format!("Button {}", b.id)
+            } else {
+                b.name.clone()
+            };
+            Some(format!("{name} ({}%)", battery.round()))
+        })
+        .collect();
+    if !low.is_empty() {
+        problems.push(problem(
+            ProblemKind::LowBattery,
+            format!(
+                "{} {} low on battery.",
+                list(&low),
+                if low.len() == 1 { "is" } else { "are" }
+            ),
+            Some("/buttons"),
+        ));
+    }
 }
 
 fn check_layout(facts: &Facts, layout: &Layout, problems: &mut Vec<Problem>) {
@@ -432,6 +467,7 @@ mod tests {
         playlists: Vec<PlaylistAndSeq>,
         unreachable: HashMap<String, Unreachable>,
         missing: Vec<&'static str>,
+        buttons: Vec<Button>,
     }
 
     impl World {
@@ -450,6 +486,7 @@ mod tests {
                 playlists,
                 unreachable: HashMap::new(),
                 missing: Vec::new(),
+                buttons: Vec::new(),
             }
         }
 
@@ -463,11 +500,58 @@ mod tests {
                 playlists: &self.playlists,
                 unreachable: &self.unreachable,
                 exists: &exists,
+                buttons: &self.buttons,
             })
             .into_iter()
             .map(|p| (p.kind, p.message))
             .collect()
         }
+    }
+
+    fn button(id: i32, name: &str, battery: Option<f32>) -> Button {
+        use crate::db::models::Action;
+        Button {
+            id,
+            name: name.into(),
+            key: String::new(),
+            receiver: None,
+            short_action: Action::NoAction,
+            short_target: String::new(),
+            double_action: Action::NoAction,
+            double_target: String::new(),
+            long_action: Action::NoAction,
+            long_target: String::new(),
+            battery,
+            error: String::new(),
+            last_heard: Some(0),
+            last_pressed: None,
+        }
+    }
+
+    #[test]
+    fn low_batteries_are_said_together() {
+        let mut world = World::new();
+        world.buttons = vec![
+            button(1, "Gate", Some(12.4)),
+            button(2, "Porch", Some(80.0)),
+            button(3, "", None),
+            button(4, "", Some(5.0)),
+        ];
+        assert_eq!(
+            world.check(),
+            [(
+                ProblemKind::LowBattery,
+                "Gate (12%) and Button 4 (5%) are low on battery.".into()
+            )]
+        );
+        world.buttons.truncate(2);
+        assert_eq!(
+            world.check(),
+            [(
+                ProblemKind::LowBattery,
+                "Gate (12%) is low on battery.".into()
+            )]
+        );
     }
 
     #[test]

@@ -9,6 +9,9 @@ import type {
   BakeSequenceData,
   BakeSequenceErrors,
   BakeSequenceResponses,
+  ButtonMessageData,
+  ButtonMessageErrors,
+  ButtonMessageResponses,
   CompareData,
   CompareErrors,
   CompareResponses,
@@ -148,6 +151,8 @@ import type {
   ListProjectsData,
   ListProjectsErrors,
   ListProjectsResponses,
+  ListReceiversData,
+  ListReceiversResponses,
   ListScenesData,
   ListScenesErrors,
   ListScenesResponses,
@@ -162,6 +167,9 @@ import type {
   ListTimezonesResponses,
   NewButtonData,
   NewButtonErrors,
+  NewButtonKeyData,
+  NewButtonKeyErrors,
+  NewButtonKeyResponses,
   NewButtonResponses,
   NewMeshData,
   NewMeshErrors,
@@ -193,9 +201,6 @@ import type {
   SaveProjectData,
   SaveProjectErrors,
   SaveProjectResponses,
-  SetButtonActionData,
-  SetButtonActionErrors,
-  SetButtonActionResponses,
   SetDefaultAudioDeviceData,
   SetDefaultAudioDeviceErrors,
   SetDefaultAudioDeviceResponses,
@@ -208,6 +213,9 @@ import type {
   StopData,
   StopErrors,
   StopResponses,
+  TryPressData,
+  TryPressErrors,
+  TryPressResponses,
   UpdateButtonData,
   UpdateButtonErrors,
   UpdateButtonResponses,
@@ -252,9 +260,9 @@ export type Options<
 };
 
 /**
- * New button
+ * Add a button
  *
- * Create a new button
+ * Gives it the next free ID and a new key, for its firmware
  */
 export const newButton = <ThrowOnError extends boolean = false>(
   options: Options<NewButtonData, ThrowOnError>,
@@ -270,8 +278,6 @@ export const newButton = <ThrowOnError extends boolean = false>(
 
 /**
  * Delete a button
- *
- * Delete the given button
  */
 export const delButton = <ThrowOnError extends boolean = false>(
   options: Options<DelButtonData, ThrowOnError>,
@@ -283,8 +289,6 @@ export const delButton = <ThrowOnError extends boolean = false>(
 
 /**
  * Get a button
- *
- * Get a single button
  */
 export const getButton = <ThrowOnError extends boolean = false>(
   options: Options<GetButtonData, ThrowOnError>,
@@ -295,9 +299,9 @@ export const getButton = <ThrowOnError extends boolean = false>(
   });
 
 /**
- * Update a button
+ * Change a button, or add it with this ID
  *
- * Update the given button
+ * Its key is kept unless one is given. Sync uses this to copy a button with its key.
  */
 export const updateButton = <ThrowOnError extends boolean = false>(
   options: Options<UpdateButtonData, ThrowOnError>,
@@ -312,34 +316,74 @@ export const updateButton = <ThrowOnError extends boolean = false>(
   });
 
 /**
- * Set what a button does
+ * Give a button a new key
  *
- * Changes only its action, not its state, so it doesn't count as a press
+ * The old key stops working at once
  */
-export const setButtonAction = <ThrowOnError extends boolean = false>(
-  options: Options<SetButtonActionData, ThrowOnError>,
-): RequestResult<SetButtonActionResponses, SetButtonActionErrors, ThrowOnError> =>
-  (options.client ?? client).put<SetButtonActionResponses, SetButtonActionErrors, ThrowOnError>(
-    {
-      url: "/api/button/{button}/action",
-      ...options,
-      headers: {
-        "Content-Type": "application/json",
-        ...options.headers,
-      },
+export const newButtonKey = <ThrowOnError extends boolean = false>(
+  options: Options<NewButtonKeyData, ThrowOnError>,
+): RequestResult<NewButtonKeyResponses, NewButtonKeyErrors, ThrowOnError> =>
+  (options.client ?? client).post<NewButtonKeyResponses, NewButtonKeyErrors, ThrowOnError>({
+    url: "/api/button/{button}/key",
+    ...options,
+  });
+
+/**
+ * Try a press
+ *
+ * Does what a kind of press does, as if the button had been pressed
+ */
+export const tryPress = <ThrowOnError extends boolean = false>(
+  options: Options<TryPressData, ThrowOnError>,
+): RequestResult<TryPressResponses, TryPressErrors, ThrowOnError> =>
+  (options.client ?? client).post<TryPressResponses, TryPressErrors, ThrowOnError>({
+    url: "/api/button/{button}/press",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
     },
-  );
+  });
 
 /**
  * List all buttons
- *
- * List all remote buttons
  */
 export const listButtons = <ThrowOnError extends boolean = false>(
   options?: Options<ListButtonsData, ThrowOnError>,
 ): RequestResult<ListButtonsResponses, ListButtonsErrors, ThrowOnError> =>
   (options?.client ?? client).get<ListButtonsResponses, ListButtonsErrors, ThrowOnError>({
     url: "/api/buttons",
+    ...options,
+  });
+
+/**
+ * A message from a button
+ *
+ * For buttons on the network. The body is a message as in docs/ButtonProtocol.md. A press
+ * is answered with its acknowledgement, a status report with 204, or 403 if it's refused.
+ */
+export const buttonMessage = <ThrowOnError extends boolean = false>(
+  options: Options<ButtonMessageData, ThrowOnError>,
+): RequestResult<ButtonMessageResponses, ButtonMessageErrors, ThrowOnError> =>
+  (options.client ?? client).post<ButtonMessageResponses, ButtonMessageErrors, ThrowOnError>({
+    url: "/api/buttons/message",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * List receivers
+ *
+ * The serial ports buttons are heard through, from the config, and whether each is open
+ */
+export const listReceivers = <ThrowOnError extends boolean = false>(
+  options?: Options<ListReceiversData, ThrowOnError>,
+): RequestResult<ListReceiversResponses, unknown, ThrowOnError> =>
+  (options?.client ?? client).get<ListReceiversResponses, unknown, ThrowOnError>({
+    url: "/api/buttons/receivers",
     ...options,
   });
 

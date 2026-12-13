@@ -4,6 +4,30 @@ export type ClientOptions = {
   baseUrl: `${string}://${string}` | (string & {});
 };
 
+/**
+ * The answer to a press
+ */
+export type Ack = {
+  button: number;
+  /**
+   * Whether the press did something
+   */
+  done: boolean;
+  /**
+   * `unknown` when the press was refused
+   */
+  error?: string | null;
+  seq: number;
+  /**
+   * Always `ack`
+   */
+  type: string;
+  v: number;
+};
+
+/**
+ * What pressing a button does
+ */
 export const Action = {
   NO_ACTION: "no_action",
   SCHEDULE: "schedule",
@@ -12,6 +36,9 @@ export const Action = {
   STOP: "stop",
 } as const;
 
+/**
+ * What pressing a button does
+ */
 export type Action = (typeof Action)[keyof typeof Action];
 
 export type AudioDevice = {
@@ -53,27 +80,65 @@ export type BluetoothDevice = {
   name?: string | null;
 };
 
+/**
+ * A button, which tells LEDPlayr when it's pressed. See docs/ButtonProtocol.md.
+ */
 export type Button = {
-  action: Action;
-  action_target: string;
-  battery: number;
+  /**
+   * The percentage left, from its last status report, if it's on a battery
+   */
+  battery?: number | null;
+  double_action: Action;
+  double_target: string;
+  /**
+   * What's wrong, from its last status report, or empty
+   */
   error: string;
+  /**
+   * From 1 to 65535, given out when it's added
+   */
   id: number;
-  input: boolean;
-  last: number;
-  now: number;
-  status: string;
+  /**
+   * Sent with every message, to show it's this button
+   */
+  key: string;
+  /**
+   * When it was last heard from, in Unix seconds
+   */
+  last_heard?: number | null;
+  /**
+   * When it was last pressed, in Unix seconds
+   */
+  last_pressed?: number | null;
+  long_action: Action;
+  long_target: string;
+  name: string;
+  /**
+   * The receiver it's heard through, or none for HTTP
+   */
+  receiver?: string | null;
+  short_action: Action;
+  /**
+   * The playlist or sequence a short press plays, if it plays one
+   */
+  short_target: string;
 };
 
 /**
- * What a button does
+ * A button's settings: what it's called, where it's heard, and what it does
  */
-export type ButtonAction = {
-  action: Action;
+export type ButtonSettings = {
+  double_action: Action;
+  double_target: string;
+  long_action: Action;
+  long_target: string;
+  name: string;
   /**
-   * The playlist or sequence it plays, if it plays one
+   * The receiver it's heard through, or none for HTTP
    */
-  action_target: string;
+  receiver?: string | null;
+  short_action: Action;
+  short_target: string;
 };
 
 /**
@@ -268,17 +333,6 @@ export type Model = {
    */
   strands: Array<number>;
   submodels: Array<Submodel>;
-};
-
-export type NewButton = {
-  action?: Action | null;
-  action_target?: string | null;
-  battery: number;
-  error: string;
-  input: boolean;
-  last: number;
-  now?: number | null;
-  status: string;
 };
 
 export type NewMesh = {
@@ -501,6 +555,20 @@ export type PlaylistEntry = {
 };
 
 /**
+ * How a button was pressed. The button decides, as only it knows the timing.
+ */
+export const PressKind = {
+  SHORT: "short",
+  DOUBLE: "double",
+  LONG: "long",
+} as const;
+
+/**
+ * How a button was pressed. The button decides, as only it knows the timing.
+ */
+export type PressKind = (typeof PressKind)[keyof typeof PressKind];
+
+/**
  * One thing that needs attention
  */
 export type Problem = {
@@ -524,6 +592,7 @@ export const ProblemKind = {
   EMPTY_PLAYLIST: "empty_playlist",
   OUT_OF_DATE: "out_of_date",
   MISSING_FILE: "missing_file",
+  LOW_BATTERY: "low_battery",
 } as const;
 
 /**
@@ -564,6 +633,28 @@ export type ProjectSummary = {
    * Milliseconds a frame, 25 if the project doesn't say
    */
   step_time_ms: number;
+};
+
+/**
+ * A button's settings, and its key if it's being given one
+ */
+export type PutButton = ButtonSettings & {
+  /**
+   * Left out to keep its key, or give a new button a new one
+   */
+  key?: string | null;
+};
+
+/**
+ * A serial port that buttons are heard through, from the config
+ */
+export type Receiver = {
+  device: string;
+  name: string;
+  /**
+   * Whether its port is open now
+   */
+  open: boolean;
 };
 
 export type Scene = {
@@ -809,6 +900,23 @@ export type TimeAndTimezone = {
 };
 
 /**
+ * What came of trying a press
+ */
+export type Tried = {
+  /**
+   * Whether it did something
+   */
+  done: boolean;
+};
+
+/**
+ * Trying a press from the UI
+ */
+export type TryPress = {
+  kind?: PressKind;
+};
+
+/**
  * A time a schedule will start a show
  */
 export type UpcomingShow = {
@@ -839,17 +947,13 @@ export type WiringEntry =
     };
 
 export type NewButtonData = {
-  body: NewButton;
+  body: ButtonSettings;
   path?: never;
   query?: never;
   url: "/api/button";
 };
 
 export type NewButtonErrors = {
-  /**
-   * Incomplete button supplied
-   */
-  422: Status;
   /**
    * Something went wrong
    */
@@ -860,9 +964,9 @@ export type NewButtonError = NewButtonErrors[keyof NewButtonErrors];
 
 export type NewButtonResponses = {
   /**
-   * The button was created
+   * The button that was added
    */
-  201: Status;
+  201: Button;
 };
 
 export type NewButtonResponse = NewButtonResponses[keyof NewButtonResponses];
@@ -936,7 +1040,7 @@ export type GetButtonResponses = {
 export type GetButtonResponse = GetButtonResponses[keyof GetButtonResponses];
 
 export type UpdateButtonData = {
-  body: NewButton;
+  body: PutButton;
   path: {
     /**
      * The ID of the button
@@ -949,9 +1053,9 @@ export type UpdateButtonData = {
 
 export type UpdateButtonErrors = {
   /**
-   * Incomplete button supplied
+   * The ID or key isn't allowed
    */
-  422: Status;
+  400: Status;
   /**
    * Something went wrong
    */
@@ -962,15 +1066,15 @@ export type UpdateButtonError = UpdateButtonErrors[keyof UpdateButtonErrors];
 
 export type UpdateButtonResponses = {
   /**
-   * The requested button was updated
+   * The button as it is now
    */
-  200: Status;
+  200: Button;
 };
 
 export type UpdateButtonResponse = UpdateButtonResponses[keyof UpdateButtonResponses];
 
-export type SetButtonActionData = {
-  body: ButtonAction;
+export type NewButtonKeyData = {
+  body?: never;
   path: {
     /**
      * The ID of the button
@@ -978,10 +1082,10 @@ export type SetButtonActionData = {
     button: number;
   };
   query?: never;
-  url: "/api/button/{button}/action";
+  url: "/api/button/{button}/key";
 };
 
-export type SetButtonActionErrors = {
+export type NewButtonKeyErrors = {
   /**
    * There's no such button
    */
@@ -992,16 +1096,46 @@ export type SetButtonActionErrors = {
   500: Status;
 };
 
-export type SetButtonActionError = SetButtonActionErrors[keyof SetButtonActionErrors];
+export type NewButtonKeyError = NewButtonKeyErrors[keyof NewButtonKeyErrors];
 
-export type SetButtonActionResponses = {
+export type NewButtonKeyResponses = {
   /**
-   * The button's action was set
+   * The button, with its new key
    */
-  200: Status;
+  200: Button;
 };
 
-export type SetButtonActionResponse = SetButtonActionResponses[keyof SetButtonActionResponses];
+export type NewButtonKeyResponse = NewButtonKeyResponses[keyof NewButtonKeyResponses];
+
+export type TryPressData = {
+  body: TryPress;
+  path: {
+    /**
+     * The ID of the button
+     */
+    button: number;
+  };
+  query?: never;
+  url: "/api/button/{button}/press";
+};
+
+export type TryPressErrors = {
+  /**
+   * There's no such button
+   */
+  404: Status;
+};
+
+export type TryPressError = TryPressErrors[keyof TryPressErrors];
+
+export type TryPressResponses = {
+  /**
+   * Whether it did something
+   */
+  200: Tried;
+};
+
+export type TryPressResponse = TryPressResponses[keyof TryPressResponses];
 
 export type ListButtonsData = {
   body?: never;
@@ -1027,6 +1161,55 @@ export type ListButtonsResponses = {
 };
 
 export type ListButtonsResponse = ListButtonsResponses[keyof ListButtonsResponses];
+
+export type ButtonMessageData = {
+  body: string;
+  path?: never;
+  query?: never;
+  url: "/api/buttons/message";
+};
+
+export type ButtonMessageErrors = {
+  /**
+   * The message couldn't be read
+   */
+  400: Status;
+  /**
+   * The status report was refused
+   */
+  403: Status;
+};
+
+export type ButtonMessageError = ButtonMessageErrors[keyof ButtonMessageErrors];
+
+export type ButtonMessageResponses = {
+  /**
+   * A press's acknowledgement
+   */
+  200: Ack;
+  /**
+   * The status report was taken
+   */
+  204: void;
+};
+
+export type ButtonMessageResponse = ButtonMessageResponses[keyof ButtonMessageResponses];
+
+export type ListReceiversData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/buttons/receivers";
+};
+
+export type ListReceiversResponses = {
+  /**
+   * The receivers
+   */
+  200: Array<Receiver>;
+};
+
+export type ListReceiversResponse = ListReceiversResponses[keyof ListReceiversResponses];
 
 export type SetDefaultAudioDeviceData = {
   body: SetDefaultAudio;

@@ -1,19 +1,24 @@
 // @generated automatically by Diesel CLI.
 
 diesel::table! {
-    use diesel::sql_types::{Integer, Text, Float, Bool};
+    use diesel::sql_types::{Integer, Text, Float, BigInt, Nullable};
     use crate::db::models::ActionMapping;
 
     buttons (id) {
         id -> Integer,
-        status -> Text,
+        name -> Text,
+        key -> Text,
+        receiver -> Nullable<Text>,
+        short_action -> ActionMapping,
+        short_target -> Text,
+        double_action -> ActionMapping,
+        double_target -> Text,
+        long_action -> ActionMapping,
+        long_target -> Text,
+        battery -> Nullable<Float>,
         error -> Text,
-        battery -> Float,
-        input -> Bool,
-        last -> Integer,
-        now -> Integer,
-        action -> ActionMapping,
-        action_target -> Text,
+        last_heard -> Nullable<BigInt>,
+        last_pressed -> Nullable<BigInt>,
     }
 }
 

@@ -176,11 +176,11 @@ pub async fn run_server(state: Arc<Mutex<State>>, cancel: CancellationToken) {
                 .delete(scenes::del_scene),
         )
         .route("/api/buttons", get(buttons::list_buttons))
-        .route(
-            "/api/button/{button}/action",
-            axum::routing::put(buttons::set_button_action),
-        )
+        .route("/api/buttons/receivers", get(buttons::list_receivers))
+        .route("/api/buttons/message", post(buttons::button_message))
         .route("/api/button", post(buttons::new_button))
+        .route("/api/button/{button}/key", post(buttons::new_button_key))
+        .route("/api/button/{button}/press", post(buttons::try_press))
         .route(
             "/api/button/{button}",
             get(buttons::get_button)

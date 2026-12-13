@@ -14,14 +14,14 @@
         "tags": [
           "Buttons"
         ],
-        "summary": "New button",
-        "description": "Create a new button",
+        "summary": "Add a button",
+        "description": "Gives it the next free ID and a new key, for its firmware",
         "operationId": "new_button",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/NewButton"
+                "$ref": "#/components/schemas/ButtonSettings"
               }
             }
           },
@@ -29,21 +29,11 @@
         },
         "responses": {
           "201": {
-            "description": "The button was created",
+            "description": "The button that was added",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Status"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Incomplete button supplied",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Status"
+                  "$ref": "#/components/schemas/Button"
                 }
               }
             }
@@ -67,7 +57,6 @@
           "Buttons"
         ],
         "summary": "Get a button",
-        "description": "Get a single button",
         "operationId": "get_button",
         "parameters": [
           {
@@ -118,8 +107,8 @@
         "tags": [
           "Buttons"
         ],
-        "summary": "Update a button",
-        "description": "Update the given button",
+        "summary": "Change a button, or add it with this ID",
+        "description": "Its key is kept unless one is given. Sync uses this to copy a button with its key.",
         "operationId": "update_button",
         "parameters": [
           {
@@ -137,7 +126,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/NewButton"
+                "$ref": "#/components/schemas/PutButton"
               }
             }
           },
@@ -145,17 +134,17 @@
         },
         "responses": {
           "200": {
-            "description": "The requested button was updated",
+            "description": "The button as it is now",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Status"
+                  "$ref": "#/components/schemas/Button"
                 }
               }
             }
           },
-          "422": {
-            "description": "Incomplete button supplied",
+          "400": {
+            "description": "The ID or key isn't allowed",
             "content": {
               "application/json": {
                 "schema": {
@@ -181,7 +170,6 @@
           "Buttons"
         ],
         "summary": "Delete a button",
-        "description": "Delete the given button",
         "operationId": "del_button",
         "parameters": [
           {
@@ -229,14 +217,14 @@
         }
       }
     },
-    "/api/button/{button}/action": {
-      "put": {
+    "/api/button/{button}/key": {
+      "post": {
         "tags": [
           "Buttons"
         ],
-        "summary": "Set what a button does",
-        "description": "Changes only its action, not its state, so it doesn't count as a press",
-        "operationId": "set_button_action",
+        "summary": "Give a button a new key",
+        "description": "The old key stops working at once",
+        "operationId": "new_button_key",
         "parameters": [
           {
             "name": "button",
@@ -249,23 +237,13 @@
             }
           }
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ButtonAction"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
-            "description": "The button's action was set",
+            "description": "The button, with its new key",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Status"
+                  "$ref": "#/components/schemas/Button"
                 }
               }
             }
@@ -293,13 +271,66 @@
         }
       }
     },
+    "/api/button/{button}/press": {
+      "post": {
+        "tags": [
+          "Buttons"
+        ],
+        "summary": "Try a press",
+        "description": "Does what a kind of press does, as if the button had been pressed",
+        "operationId": "try_press",
+        "parameters": [
+          {
+            "name": "button",
+            "in": "path",
+            "description": "The ID of the button",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TryPress"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Whether it did something",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tried"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There's no such button",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/buttons": {
       "get": {
         "tags": [
           "Buttons"
         ],
         "summary": "List all buttons",
-        "description": "List all remote buttons",
         "operationId": "list_buttons",
         "responses": {
           "200": {
@@ -321,6 +352,86 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buttons/message": {
+      "post": {
+        "tags": [
+          "Buttons"
+        ],
+        "summary": "A message from a button",
+        "description": "For buttons on the network. The body is a message as in docs/ButtonProtocol.md. A press\nis answered with its acknowledgement, a status report with 204, or 403 if it's refused.",
+        "operationId": "button_message",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "A press's acknowledgement",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ack"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "The status report was taken"
+          },
+          "400": {
+            "description": "The message couldn't be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The status report was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buttons/receivers": {
+      "get": {
+        "tags": [
+          "Buttons"
+        ],
+        "summary": "List receivers",
+        "description": "The serial ports buttons are heard through, from the config, and whether each is open",
+        "operationId": "list_receivers",
+        "responses": {
+          "200": {
+            "description": "The receivers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Receiver"
+                  }
                 }
               }
             }
@@ -3656,8 +3767,52 @@
   },
   "components": {
     "schemas": {
+      "Ack": {
+        "type": "object",
+        "description": "The answer to a press",
+        "required": [
+          "v",
+          "button",
+          "type",
+          "seq",
+          "done"
+        ],
+        "properties": {
+          "button": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "done": {
+            "type": "boolean",
+            "description": "Whether the press did something"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`unknown` when the press was refused"
+          },
+          "seq": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "type": {
+            "type": "string",
+            "description": "Always `ack`"
+          },
+          "v": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
       "Action": {
         "type": "string",
+        "description": "What pressing a button does",
         "enum": [
           "no_action",
           "schedule",
@@ -3732,65 +3887,128 @@
       },
       "Button": {
         "type": "object",
+        "description": "A button, which tells LEDPlayr when it's pressed. See docs/ButtonProtocol.md.",
         "required": [
           "id",
-          "status",
-          "error",
-          "battery",
-          "input",
-          "last",
-          "now",
-          "action",
-          "action_target"
+          "name",
+          "key",
+          "short_action",
+          "short_target",
+          "double_action",
+          "double_target",
+          "long_action",
+          "long_target",
+          "error"
         ],
         "properties": {
-          "action": {
+          "battery": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float",
+            "description": "The percentage left, from its last status report, if it's on a battery"
+          },
+          "double_action": {
             "$ref": "#/components/schemas/Action"
           },
-          "action_target": {
+          "double_target": {
             "type": "string"
-          },
-          "battery": {
-            "type": "number",
-            "format": "float"
           },
           "error": {
-            "type": "string"
+            "type": "string",
+            "description": "What's wrong, from its last status report, or empty"
           },
           "id": {
             "type": "integer",
-            "format": "int32"
+            "format": "int32",
+            "description": "From 1 to 65535, given out when it's added"
           },
-          "input": {
-            "type": "boolean"
+          "key": {
+            "type": "string",
+            "description": "Sent with every message, to show it's this button"
           },
-          "last": {
-            "type": "integer",
-            "format": "int32"
+          "last_heard": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When it was last heard from, in Unix seconds"
           },
-          "now": {
-            "type": "integer",
-            "format": "int32"
+          "last_pressed": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When it was last pressed, in Unix seconds"
           },
-          "status": {
+          "long_action": {
+            "$ref": "#/components/schemas/Action"
+          },
+          "long_target": {
             "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "receiver": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The receiver it's heard through, or none for HTTP"
+          },
+          "short_action": {
+            "$ref": "#/components/schemas/Action"
+          },
+          "short_target": {
+            "type": "string",
+            "description": "The playlist or sequence a short press plays, if it plays one"
           }
         }
       },
-      "ButtonAction": {
+      "ButtonSettings": {
         "type": "object",
-        "description": "What a button does",
+        "description": "A button's settings: what it's called, where it's heard, and what it does",
         "required": [
-          "action",
-          "action_target"
+          "name",
+          "short_action",
+          "short_target",
+          "double_action",
+          "double_target",
+          "long_action",
+          "long_target"
         ],
         "properties": {
-          "action": {
+          "double_action": {
             "$ref": "#/components/schemas/Action"
           },
-          "action_target": {
-            "type": "string",
-            "description": "The playlist or sequence it plays, if it plays one"
+          "double_target": {
+            "type": "string"
+          },
+          "long_action": {
+            "$ref": "#/components/schemas/Action"
+          },
+          "long_target": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "receiver": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The receiver it's heard through, or none for HTTP"
+          },
+          "short_action": {
+            "$ref": "#/components/schemas/Action"
+          },
+          "short_target": {
+            "type": "string"
           }
         }
       },
@@ -4314,58 +4532,6 @@
             "items": {
               "$ref": "#/components/schemas/Submodel"
             }
-          }
-        }
-      },
-      "NewButton": {
-        "type": "object",
-        "required": [
-          "status",
-          "error",
-          "battery",
-          "input",
-          "last"
-        ],
-        "properties": {
-          "action": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/Action"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "action_target": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "battery": {
-            "type": "number",
-            "format": "float"
-          },
-          "error": {
-            "type": "string"
-          },
-          "input": {
-            "type": "boolean"
-          },
-          "last": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "now": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32"
-          },
-          "status": {
-            "type": "string"
           }
         }
       },
@@ -4908,6 +5074,15 @@
           }
         }
       },
+      "PressKind": {
+        "type": "string",
+        "description": "How a button was pressed. The button decides, as only it knows the timing.",
+        "enum": [
+          "short",
+          "double",
+          "long"
+        ]
+      },
       "Problem": {
         "type": "object",
         "description": "One thing that needs attention",
@@ -4944,7 +5119,8 @@
           "unwired",
           "empty_playlist",
           "out_of_date",
-          "missing_file"
+          "missing_file",
+          "low_battery"
         ]
       },
       "ProjectDocument": {
@@ -4989,6 +5165,47 @@
             "description": "Milliseconds a frame, 25 if the project doesn't say",
             "example": 25,
             "minimum": 0
+          }
+        }
+      },
+      "PutButton": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ButtonSettings"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Left out to keep its key, or give a new button a new one"
+              }
+            }
+          }
+        ],
+        "description": "A button's settings, and its key if it's being given one"
+      },
+      "Receiver": {
+        "type": "object",
+        "description": "A serial port that buttons are heard through, from the config",
+        "required": [
+          "name",
+          "device",
+          "open"
+        ],
+        "properties": {
+          "device": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "open": {
+            "type": "boolean",
+            "description": "Whether its port is open now"
           }
         }
       },
@@ -5658,6 +5875,28 @@
           "timezone": {
             "type": "string",
             "description": "Current server timezone name (e.g., \"Europe/London\")"
+          }
+        }
+      },
+      "Tried": {
+        "type": "object",
+        "description": "What came of trying a press",
+        "required": [
+          "done"
+        ],
+        "properties": {
+          "done": {
+            "type": "boolean",
+            "description": "Whether it did something"
+          }
+        }
+      },
+      "TryPress": {
+        "type": "object",
+        "description": "Trying a press from the UI",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/PressKind"
           }
         }
       },

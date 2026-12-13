@@ -22,7 +22,13 @@ use utoipa::ToSchema;
 pub mod copy;
 
 use crate::{
-    built_info, config::Config, db, db::models::Action, state::State, storage, storage::StorageType,
+    built_info,
+    config::Config,
+    db,
+    db::models::{Action, PressKind},
+    state::State,
+    storage,
+    storage::StorageType,
 };
 
 /// The kinds of thing that can be synced, in the order they're shown
@@ -389,12 +395,23 @@ fn read_rows(state: &Arc<Mutex<State>>) -> Result<Rows> {
     }
 
     for b in db::get_buttons(conn)? {
-        let row = json!([b.action, b.action_target]);
-        let needs = match b.action {
-            Action::Playlist => vec![SyncRef::new(SyncKind::Playlist, &b.action_target)],
-            Action::Sequence => vec![SyncRef::new(SyncKind::Sequence, &b.action_target)],
-            _ => Vec::new(),
-        };
+        // Its settings and key, but not how it is, which changes as it's used
+        let row = json!([
+            b.name,
+            b.key,
+            b.receiver,
+            [b.short_action, b.short_target],
+            [b.double_action, b.double_target],
+            [b.long_action, b.long_target],
+        ]);
+        let needs = [PressKind::Short, PressKind::Double, PressKind::Long]
+            .into_iter()
+            .filter_map(|kind| match b.action(kind) {
+                (Action::Playlist, target) => Some(SyncRef::new(SyncKind::Playlist, target)),
+                (Action::Sequence, target) => Some(SyncRef::new(SyncKind::Sequence, target)),
+                _ => None,
+            })
+            .collect();
         others.push((SyncKind::Button, b.id.to_string(), row, needs));
     }
 

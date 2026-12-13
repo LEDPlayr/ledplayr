@@ -479,68 +479,127 @@ pub fn del_mesh(conn: &mut SqliteConnection, mesh: String) -> Result<Option<()>>
 }
 
 pub fn get_buttons(conn: &mut SqliteConnection) -> Result<Vec<Button>> {
-    buttons::table.load::<Button>(conn).map_err(|e| anyhow!(e))
+    buttons::table
+        .order(buttons::id)
+        .load::<Button>(conn)
+        .map_err(|e| anyhow!(e))
 }
 
 pub fn get_button(conn: &mut SqliteConnection, id: i32) -> Result<Option<Button>> {
-    match buttons::table
-        .filter(buttons::id.eq(id))
+    buttons::table
+        .find(id)
         .select(Button::as_select())
         .first(conn)
-    {
-        Ok(m) => Ok(Some(m)),
-        Err(NotFound) => Ok(None),
-        Err(e) => Err(anyhow!(e)),
-    }
+        .optional()
+        .map_err(|e| anyhow!(e))
 }
 
-pub fn new_button(conn: &mut SqliteConnection, button: NewButton) -> Result<()> {
-    match diesel::insert_into(buttons::table)
-        .values(&button)
-        .execute(conn)
-    {
-        Ok(_) => Ok(()),
-        Err(e) => Err(anyhow!(e)),
-    }
+/// The highest id a button can have, as it's sent as 16 bits
+pub const MAX_BUTTON_ID: i32 = 65535;
+
+/// Adds a button with the next free id and the given key
+pub fn add_button(
+    conn: &mut SqliteConnection,
+    settings: &ButtonSettings,
+    key: &str,
+) -> Result<Button> {
+    conn.transaction(|conn| {
+        let taken: Vec<i32> = buttons::table
+            .select(buttons::id)
+            .order(buttons::id)
+            .load(conn)?;
+        // The first gap, or after the last
+        let id = taken
+            .iter()
+            .zip(1..)
+            .find(|(t, n)| *t != n)
+            .map_or(taken.len() as i32 + 1, |(_, n)| n);
+        if id > MAX_BUTTON_ID {
+            bail!("There are already {MAX_BUTTON_ID} buttons");
+        }
+        diesel::insert_into(buttons::table)
+            .values((buttons::id.eq(id), buttons::key.eq(key), settings))
+            .execute(conn)?;
+        get_button(conn, id)?.context("The button wasn't added")
+    })
 }
 
-pub fn update_button(conn: &mut SqliteConnection, id: i32, button: NewButton) -> Result<()> {
-    match diesel::update(buttons::table)
-        .set(&button)
-        .filter(buttons::id.eq(id))
-        .execute(conn)
-    {
-        Ok(_) => Ok(()),
-        Err(e) => Err(anyhow!(e)),
-    }
-}
-
-/// Sets only what a button does, leaving its state alone
-pub fn set_button_action(
+/// Changes a button's settings, or adds it with this id if there isn't one. A new button
+/// without a key gets `new_key`; an existing one keeps its key unless it's given one.
+pub fn put_button(
     conn: &mut SqliteConnection,
     id: i32,
-    action: Action,
-    target: &str,
-) -> Result<Option<()>> {
-    let changed = diesel::update(buttons::table)
-        .set((
-            buttons::action.eq(action),
-            buttons::action_target.eq(target),
-        ))
-        .filter(buttons::id.eq(id))
+    settings: &ButtonSettings,
+    key: Option<&str>,
+    new_key: impl FnOnce() -> String,
+) -> Result<Button> {
+    if !(1..=MAX_BUTTON_ID).contains(&id) {
+        bail!("A button's id is from 1 to {MAX_BUTTON_ID}");
+    }
+    conn.transaction(|conn| {
+        if get_button(conn, id)?.is_some() {
+            diesel::update(buttons::table.find(id))
+                .set(settings)
+                .execute(conn)?;
+            if let Some(key) = key {
+                diesel::update(buttons::table.find(id))
+                    .set(buttons::key.eq(key))
+                    .execute(conn)?;
+            }
+        } else {
+            let key = key.map_or_else(new_key, str::to_string);
+            diesel::insert_into(buttons::table)
+                .values((buttons::id.eq(id), buttons::key.eq(key), settings))
+                .execute(conn)?;
+        }
+        get_button(conn, id)?.context("The button wasn't saved")
+    })
+}
+
+/// Gives a button a new key, so the old one stops working
+pub fn set_button_key(conn: &mut SqliteConnection, id: i32, key: &str) -> Result<Option<Button>> {
+    diesel::update(buttons::table.find(id))
+        .set(buttons::key.eq(key))
         .execute(conn)?;
-    Ok((changed > 0).then_some(()))
+    get_button(conn, id)
+}
+
+/// Keeps a button's status report, and that it's been heard from
+pub fn set_button_status(
+    conn: &mut SqliteConnection,
+    id: i32,
+    battery: Option<f32>,
+    error: &str,
+    now: i64,
+) -> Result<()> {
+    diesel::update(buttons::table.find(id))
+        .set((
+            buttons::battery.eq(battery),
+            buttons::error.eq(error),
+            buttons::last_heard.eq(now),
+        ))
+        .execute(conn)?;
+    Ok(())
+}
+
+/// Notes that a button has been heard from, and pressed if it was
+pub fn button_heard(conn: &mut SqliteConnection, id: i32, pressed: bool, now: i64) -> Result<()> {
+    let button = buttons::table.find(id);
+    if pressed {
+        diesel::update(button)
+            .set((buttons::last_heard.eq(now), buttons::last_pressed.eq(now)))
+            .execute(conn)?;
+    } else {
+        diesel::update(button)
+            .set(buttons::last_heard.eq(now))
+            .execute(conn)?;
+    }
+    Ok(())
 }
 
 pub fn del_button(conn: &mut SqliteConnection, id: i32) -> Result<Option<()>> {
-    match diesel::delete(buttons::table)
-        .filter(buttons::id.eq(id))
-        .execute(conn)
-    {
-        Ok(_) => Ok(Some(())),
-        Err(NotFound) => Ok(None),
-        Err(e) => Err(anyhow!(e)),
-    }
+    let deleted = diesel::delete(buttons::table.find(id)).execute(conn)?;
+    Ok((deleted > 0).then_some(()))
 }
 
 #[cfg(test)]

@@ -95,8 +95,7 @@ as they're in the config. Like everything else Sync sends, the keys go over plai
 **Status:** Done. `docs/ButtonProtocol.md` settles what the draft left open: `seq` is
 required, the serial line is 8N1, a press is resent after about a second up to 5 times,
 status comes at least every 5 minutes and a button is marked after 15 minutes without
-one, and HTTP answers `200` with the ack, `204`, `403` or `400`. It isn't linked from the
-README yet, as the README describes buttons as they are until milestone 2.
+one, and HTTP answers `200` with the ack, `204`, `403` or `400`.
 
 1. Write `docs/ButtonProtocol.md` from the draft, with examples of each message.
 
@@ -107,6 +106,14 @@ README yet, as the README describes buttons as they are until milestone 2.
 ### Milestone 2 — LEDPlayr speaks it
 
 **Goal:** Presses and status arrive by serial or HTTP, and do the right thing.
+
+**Status:** Done, in `src/button.rs` and `src/web/buttons.rs`. The old buttons table is
+dropped rather than converted, as old buttons have no key. Keys come from
+`/dev/urandom`. The button's `PUT` adds or changes a button, with its key if one's given,
+which is how Sync copies one. Tests drive a receiver over an in-memory stream with good,
+bad, too long and resent lines, wrong keys and the wrong receiver, and check the port
+closing ends it so it's opened again. In the browser, a fake receiver made with `socat`
+passed presses on, got acks back, and kept going past a bad line.
 
 1. Parse version 1 messages from serial and from `POST /api/buttons/message`.
 2. Fire the action for the kind of press, on a press only, and acknowledge every press,
@@ -135,6 +142,16 @@ README yet, as the README describes buttons as they are until milestone 2.
 ### Milestone 3 — The Buttons page
 
 **Goal:** Set buttons up, and see how they are, from the UI.
+
+**Status:** Done. The page groups buttons
+by receiver, then HTTP, then any receivers that have gone from the config, and asks every
+5 seconds how they are. Adding a button keeps the dialog open to show its id and key.
+Copying falls back to selecting the key, as browsers only copy on HTTPS. Trying a press
+saves the dialog first, so what's tried is what's shown. Checked in the browser, on a
+phone width too. Buttons under 20% battery are listed together under "needs attention" on
+the home page. Pushed to a second LEDPlayr, a button arrived with its key, receiver and
+actions but not its battery or when it was heard, the same key worked there, and the two
+then compared the same.
 
 1. Show each receiver from the config, and whether its port is open.
 2. List each button under its receiver, or under HTTP, with its name, what it does, when

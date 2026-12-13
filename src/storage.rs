@@ -211,6 +211,7 @@ mod tests {
             web: None,
             scheduler: None,
             buttons: None,
+            receivers: None,
             bluetooth: None,
             log: None,
             audio: None,
