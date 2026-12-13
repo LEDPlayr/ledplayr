@@ -1677,7 +1677,7 @@ checksum = "7a79a3332a6609480d7d0c9eab957bca6b455b91bb84e66d19f5ff66294b85b8"
 
 [[package]]
 name = "ledplayr"
-version = "0.5.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -1730,7 +1730,7 @@ dependencies = [
 
 [[package]]
 name = "ledplayr-client"
-version = "0.5.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "serde",
@@ -1740,7 +1740,7 @@ dependencies = [
 
 [[package]]
 name = "ledplayr-fseq"
-version = "0.5.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "byteorder",
@@ -1752,7 +1752,7 @@ dependencies = [
 
 [[package]]
 name = "ledplayr-import"
-version = "0.5.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -1771,7 +1771,7 @@ dependencies = [
 
 [[package]]
 name = "ledplayr-layout"
-version = "0.5.0"
+version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
