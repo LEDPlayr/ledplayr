@@ -60,6 +60,17 @@ This writes a converted copy and doesn't change the original. Check the summary,
 
 `--scale` is the size of one unit of the old 3D view in metres, which depends on how your layout was drawn. To work it out, divide the real size of one of your props by its size in the old view.
 
+## Meshes
+A mesh, such as a 3D scan of your house, sits behind your models in the layout and the sequence editor. Add one under Meshes on the Layout page. It must be glTF (`.glb` or `.gltf`), which most scanning apps and 3D tools can export.
+
+Scans are often very large, so compress one before adding it:
+
+```bash
+pnpx @gltf-transform/cli optimize house.glb house-small.glb --compress draco --texture-compress webp
+```
+
+This took a scan from 138 MB to 4 MB without a visible difference. If the colours come out lighter or darker than before, change the mesh's gamma on the Layout page.
+
 ## How to run
 Create the required configuration files and directories. None of the directories have fixed values but below are recommended paths and a sample `systemd` unit file.
 

@@ -2,13 +2,6 @@
 
 Ideas to come back to. Larger pieces of work have their own plan in this directory.
 
-## Compress the house mesh
-
-The local one is 138 MB, so it takes a while to appear, especially from a Pi. Waiting for a
-newer scan of the house, which has to wait until the Christmas lights are down so they
-aren't in it. Most of a scan's size is usually its textures, so try resizing
-those first.
-
 ## Lip sync
 
 Has its own plan: `docs/LipSync.md`.
