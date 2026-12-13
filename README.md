@@ -5,17 +5,23 @@
 LEDPlayr is a lightweight sequencer, player and scheduler for LED light shows
 
 ## What is supported?
-* A built-in sequence editor
+* A built-in sequence editor, which also works on phones
 	* 1D, 2D and 3D effects, including effects that react to audio
 	* Works on whole models, parts of models and groups of models
+	* Pictures and animated GIFs, projected onto the lights from a camera
+	* Lip sync: lyrics on the timeline, turned into mouth shapes, and a Face effect that sings them
 * Creating models from shapes, or drawing them on squared paper in layers, and arranging them in 3D
+	* With 3D meshes, such as a scan of your house, behind them. See [Meshes](#meshes)
 * Moving an existing show over from xLights
 	* See [Moving from xLights](#moving-from-xlights)
-* Playing audio alongside sequences
+	* Lyrics can be imported from an xLights sequence, and xLights' faces uploaded as pictures
+* Playing audio alongside sequences, including through Bluetooth speakers
 * Controllers that support DDP, such as WLED
 * Playlists with multiple sequences
 * Scheduling of sequences
 	* By date, day of the week, and time period
+* Playing a sequence or playlist from the WebUI, or from buttons connected by serial
+* Syncing the layout, sequences, playlists, schedules, pictures and the rest between LEDPlayrs
 * Display of logs in the WebUI
 * Dark mode
 * Ability to test models
@@ -26,7 +32,7 @@ LEDPlayr is a lightweight sequencer, player and scheduler for LED light shows
 * Playing video
 
 ## But FPP exists!
-It does and it has a LOT more features. LEDPlayr was born out of my frustration downloading a near 800MB docker image onto a storage and memory constrained RaspberryPi 3B and also my desire to learn rust. Those may not be particularly good reasons but we are where we are and I learnt a lot along the way 😀 Hopefully someone else find use in my efforts.
+It does and it has a LOT more features. LEDPlayr was born out of my frustration downloading a near 800MB docker image onto a storage and memory constrained RaspberryPi 3B and also my desire to learn rust. Those may not be particularly good reasons but we are where we are and I learnt a lot along the way 😀 Hopefully someone else finds use in my efforts.
 
 ## (Somewhat) Planned Features
 Most of what I need is included. Below is a list of what I may include if I find time / have the need for it.
@@ -92,10 +98,18 @@ port = 80 # Optional, defaults to 3000
 
 [log] # Optional, defaults to no file logging
 directory = "/usr/local/share/ledplayr/storage" # Required
-prefix = "ledplay." # Optionsl, defaults to ""
+prefix = "ledplay." # Optional, defaults to ""
 period = "hour" # Optional, log rotate period - defaults to never
                 # options are "minute", "hour", "day", "never"
 max_files = 3 # Optional, default is unlimited
+
+[audio] # Optional
+default_device = "Speakers" # Optional. Choosing one on the Settings page lasts until LEDPlayr restarts
+
+[[buttons]] # Optional, one for each button connected by serial
+id = 1 # The button's id on the Buttons page, which says what it does
+device = "/dev/ttyUSB0" # Required
+baudrate = 9600 # Optional, defaults to 9600
 ```
 
 ### Systemd
