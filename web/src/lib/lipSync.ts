@@ -1,6 +1,6 @@
 /**
  * Lip sync: words into mouth shapes, and shapes spread across the time they're sung.
- * See docs/LipSync.md.
+ * See docs/internals/LipSync.md.
  */
 
 import { newId } from "#lib/utils.js";

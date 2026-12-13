@@ -1,0 +1,170 @@
+# Sequences
+
+A sequence is what the lights do, frame by frame, with its audio. Sequences are made in
+the sequence editor and baked, then put in playlists, and the playlists are put on
+schedules.
+
+## The sequence editor
+
+The Sequence Editor page lists your projects. A project is a sequence that's still being
+made. Give a new one a name and a frame rate, such as 20 or 40 frames a second, and
+open it.
+
+The timeline has a lane for each **layer**, and a layer holds **clips**: an effect
+running for a while. Each layer is aimed at one thing:
+
+- **Everything:** every light in the show.
+- **Model** or **Submodel:** one model, or part of one.
+- **Group:** several models. An effect can run across the whole group as one, so a wave
+  moves from one model to the next, or on each member separately.
+
+Layers are drawn in the order they're listed, so each covers the ones above it. How it covers them is its **blend**: Normal, Screen, Lighten, Darken, Multiply or
+Add. Its **opacity** lets the layers below show through. Clips on the same layer can't
+overlap.
+
+The preview shows the sequence on the layout, with the mesh if there is one. Look from
+any camera chosen in **Camera**. **Pop out** opens it in its own window, such as on
+another screen. The ruler counts in frames, or in seconds.
+
+**Save** keeps the project. It isn't played anywhere until it's baked.
+
+## Effects
+
+Choose an effect by name, or type to search. Each runs in one or more ways:
+
+| Shown as | Runs | |
+|---|---|---|
+| any | On each light by itself | Every light does its own thing, wherever it is |
+| 1D | Along the wire | By each light's place in the data order |
+| 2D | Across the view | By where each light is in a picture of the lights |
+| 3D | Through the space | By where each light really is, in metres |
+
+A 2D effect is seen **Top-down**, **Straight on**, which looks at the lights from in
+front of the flat surface they're closest to, or through a camera. Straight on puts a
+picture on a matrix exactly, one pixel to a light.
+
+| Group | Effects |
+|---|---|
+| Basic | Solid, Twinkle, Sparkle, Strobe, Fade, Random Colours, Colour Wash |
+| Movement | Chase, Pattern, Stripes, Bars, Meteors, Spiral |
+| Nature | Rain, Puddles, Fire, Ripples, Plasma, Lightning |
+| Music | Level Meter, Spectrum Wash, Beat Strobe, Beat Sparkle |
+| Celebration | Explosion, Fireworks |
+| Pictures | Picture, Face |
+
+Every clip also has a **Speed**, which runs the whole clip faster or slower. Effects
+that look random, such as Twinkle, are the same every time the clip is played or baked,
+but different from clip to clip.
+
+The Music effects follow the project's audio: its loudness, its bass, middle and
+treble, and its beats.
+
+### Imported sequences
+
+A clip can also be an imported sequence, rather than an effect. It shows what that
+sequence did to the layer's lights, starting from any point in it. This is how a show
+brought over from xLights carries on being used.
+
+## Audio
+
+Audio goes on the audio lane, as clips. Each clip is part of an audio file, starting
+from any point in it, so a long track can be cut down, or several put one after
+another. They can't overlap. Upload audio files on the Sequences page.
+
+## Pictures
+
+The Pictures page keeps pictures, GIFs and videos for the Picture and Face effects.
+Each is converted when it's uploaded, into frames no bigger than its **Largest side**,
+256 pixels unless you choose otherwise. That's far more than most props need. Videos are
+taken at up to 25 frames a second, and long ones are made smaller to fit. The original
+is kept, so a picture can be converted again at another size without uploading it
+again.
+
+The Picture effect's settings say how it's drawn:
+
+- **Shape:** fit, so all of it shows; fill, so it covers every light; or stretch.
+- **At the end** of a GIF or video: start again, stay on the last frame, or show what's
+  below.
+- **Move** and **Scroll** move it across the lights, and **Repeat side by side** fills
+  the gaps as it scrolls.
+
+## Lip sync
+
+A face sings the words of a song, as in xLights.
+
+### Lyrics
+
+**Add Lyrics** adds a lyrics lane under the audio. Add a phrase where it's sung, and type
+its words. The words are spread evenly across the phrase, and each word's mouth shapes
+across the word. Then drag the boundaries between the words to fit the singing, with the
+song playing. Its shapes follow.
+
+The mouth shapes are the ten xLights uses: AI, E, O, U, WQ, MBP, FV, L, etc and rest.
+They're looked up in a pronouncing dictionary. A word that isn't in it is underlined:
+click it and give it a **Sounds like** spelling, such as "chilly" for "chilli".
+
+**Import Lyrics** reads the timing tracks from an xLights sequence (`.xsq`) or timing
+file (`.xtiming`), with their shapes as they were.
+
+### Faces
+
+A face is a picture with a frame for each mouth shape. On the Pictures page, upload all
+of its images at once, and they're put together as one picture. The shape comes from
+each image's name, so any name with a shape in it works, such as `mbp.png`, and so do
+xLights' faces, such as `Santa05_ai_eo.png`: AI with eyes open. The Pictures page shows
+which shapes a face has, and which it's missing. A missing shape uses the closest one
+it has.
+
+The Face effect shows a face singing a lyrics track. Its **Eyes** are open, closed, or
+blinking, which closes them for a moment every few seconds.
+
+## Baking
+
+**Bake** turns a project into a sequence the player can play, with its audio mixed down
+into one file. **Bake and play** also plays it once on the real lights. Baking happens in
+the browser, so a big show bakes faster on a faster computer, and keep the page open
+until it's finished.
+
+A sequence is baked for the layout as it is. If a model is moved, or its lights,
+submodels or groups change afterwards, the Sequences page lists the sequences that are
+out of date. **Bake them all again** bakes
+each from its project. If the layout is saved while a bake is running, the bake stops,
+and says so: bake it again.
+
+## Uploading sequences
+
+Sequences from elsewhere can be uploaded on the Sequences page, as `.fseq` files.
+LEDPlayr plays FSEQ version 2, compressed with zstd and not sparse, which is what xLights
+makes by default. A sequence that's uploaded has no channel map of its own, so it's read
+with the channels of a show imported from xLights. That means uploading only works once
+the layout has been imported, and only for sequences made for that same xLights layout.
+For anything else, import the show again, so the sequence is converted with it. See
+[Moving from xLights](FromXLights.md).
+
+A sequence that's playing can't be replaced.
+
+## Playlists
+
+A playlist is sequences played one after another. Each is either:
+
+- **One shot:** played once, then on to the next.
+- **Repeating:** played over and over until the playlist is stopped. Nothing after it in
+  the playlist ever plays, and the page shows that.
+
+The playlist itself either plays until it's stopped, or a number of times. Sequences can
+be turned off without taking them out.
+
+## Schedules
+
+A schedule plays a playlist between two times of day, on chosen days of the week, between
+two dates. At its end time the show stops, even part way through a sequence. The end
+time must be after the start on the same day: a schedule can't run past midnight. To
+play from 17:00 to 01:00, use two schedules.
+
+When schedules overlap, the one that started first plays. Times are on the clock of the
+computer LEDPlayr runs on, so check its time zone on the Settings page.
+
+The scheduler checks for a show every 10 seconds, and follows the schedules from when
+LEDPlayr starts, unless `auto_start` is turned off. The Dashboard shows what's playing,
+what's next, and anything that needs attention. **Start Scheduler** on the Test Lights
+page starts it again after a sequence or test is played by hand.

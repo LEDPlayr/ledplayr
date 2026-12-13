@@ -1,7 +1,7 @@
 /**
  * Every effect, described once: its name, group, the dimensions it runs in, and for each
  * of those its settings and how it's drawn. The picker, the clip form and the compositor
- * all work from this list. See docs/EffectList.md.
+ * all work from this list. See docs/internals/SequenceEditor.md.
  */
 import type { AudioEnvelope } from "#lib/audioEnvelope.js";
 import type { Color, Pattern, Scene } from "#lib/client/index.js";

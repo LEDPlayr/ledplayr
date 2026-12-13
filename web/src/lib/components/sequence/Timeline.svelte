@@ -430,7 +430,7 @@
     project.audio_clips = project.audio_clips.filter((c) => c.id !== clipId);
   }
 
-  // --- lyrics: see docs/LipSync.md ---
+  // --- lyrics: see docs/internals/LipSync.md ---
 
   /** The pronouncing dictionary, loaded once there are lyrics to edit */
   let dictionary: Dictionary | undefined = $state();

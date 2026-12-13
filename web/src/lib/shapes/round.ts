@@ -15,7 +15,7 @@ export type Winding =
   /** `counts` is the lights in each one, in data order */
   | { type: "rings" | "strands"; counts: number[] };
 
-/** An outline turned around a vertical axis. See `docs/Layout.md`. */
+/** An outline turned around a vertical axis. See `docs/internals/Layout.md`. */
 export interface Round {
   type: "round";
   /** From bottom to top */

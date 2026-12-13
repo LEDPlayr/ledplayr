@@ -1,7 +1,7 @@
 /**
  * Faces for lip sync: a picture with a frame for each mouth shape, found from the frames'
  * names. xLights' faces are named like `Santa05_ai_eo`: the shape, then eyes open (`eo`)
- * or closed (`ec`). See docs/LipSync.md.
+ * or closed (`ec`). See docs/internals/LipSync.md.
  */
 import type { Picture } from "#lib/client/index.js";
 import type { MouthShape } from "#lib/lipSync.js";

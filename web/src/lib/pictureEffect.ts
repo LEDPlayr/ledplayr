@@ -1,5 +1,5 @@
 /**
- * Showing pictures on the lights. See `docs/Images.md`.
+ * Showing pictures on the lights. See `docs/internals/Pictures.md`.
  *
  * A picture's frames are fetched before a project is drawn, by `loadProjectPictures`, and
  * kept here, so drawing never waits. A picture that isn't loaded shows the background.

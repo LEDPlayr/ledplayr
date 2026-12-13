@@ -1,4 +1,4 @@
-//! LEDPlayr's layout. See `docs/Layout.md`.
+//! LEDPlayr's layout. See `docs/internals/Layout.md`.
 //!
 //! Distances are in metres. Node indices always count from the start of their own
 //! model: there are no show-wide node or channel numbers.

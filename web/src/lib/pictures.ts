@@ -1,6 +1,6 @@
 /**
  * Pictures, GIFs and videos, converted once when they're uploaded into frames the size the
- * lights need. See `docs/Images.md`.
+ * lights need. See `docs/internals/Pictures.md`.
  *
  * Converting uses the browser's own decoders. Everything after that, including baking,
  * only reads the frames, so it's quick and the same in every browser.

@@ -1,4 +1,4 @@
-"""Build web/static/cmudict/cmudict.txt.gz from CMUdict, for lip sync (docs/LipSync.md).
+"""Build web/static/cmudict/cmudict.txt.gz from CMUdict, for lip sync (docs/internals/LipSync.md).
 
     python3 scripts/build-cmudict.py /path/to/standard_dictionary
 

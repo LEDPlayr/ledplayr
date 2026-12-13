@@ -1,0 +1,180 @@
+# The sequence editor
+
+The sequence editor runs entirely in the browser. It draws every effect, plays the
+preview, and bakes. The server stores projects and receives finished frames.
+
+## Projects
+
+A project is a JSON document, kept in `storage/projects/`. Its types are in
+`web/src/lib/sequenceProject.ts`.
+
+```ts
+interface SequenceProject {
+  version: number;          // PROJECT_VERSION, 3
+  name: string;
+  step_time_ms: number;     // 1000 / frames a second
+  duration_frames: number;
+  audio_clips: AudioClip[];
+  lyrics: LyricsTrack[];    // see Lip sync
+  layers: Layer[];
+}
+
+interface Layer {
+  id: string;
+  target:
+    | { type: "all" }
+    | { type: "model"; model_id: string }
+    | { type: "group"; group_id: string; projection_mode?: "per_model" | "group" }
+    | { type: "submodel"; model_id: string; submodel_id: string };
+  blend_mode: "normal" | "screen" | "darken" | "lighten" | "multiply" | "add";
+  opacity: number;          // 0 to 100
+  clips: Clip[];            // never overlapping
+}
+
+interface Clip {
+  id: string;
+  start_frame: number;
+  length_frames: number;
+  speed: number;
+  effect:
+    | { kind: "effect"; effect: string; dimension: Dimension; params: object;
+        projection_scene: string | null; straight_on?: boolean }
+    | { kind: "imported"; sequence: string; offset_ms: number };
+}
+```
+
+Everything is in frames, so a clip always starts and ends on a frame. Targets refer to
+models, submodels and groups by ID. `normalizeProject` reads a project into this shape
+when it's loaded, and is the only place that has to know about earlier versions.
+
+## Compositing
+
+`composite` (`sequenceCompositor.ts`) draws one frame: a colour for every light in the
+show, in layout order. It starts with every light off, and goes through the layers in
+order. For each layer with a clip on that frame, it draws the clip over the lights the
+layer's target covers, blends each with what's there, and mixes by the opacity. Lights a
+layer doesn't cover are left as they were, so a submodel's layer over its model's leaves
+the rest of the model alone.
+
+A group with `projection_mode: "group"` is drawn once across all its members' lights
+together, so an effect runs from one to the next. Otherwise each member gets its own.
+
+The preview and the bake both call `composite`. There's no other way of drawing a frame.
+
+## Effects
+
+Effects are listed in `effects.ts`. Each has an ID, a name, a group, and a variant for
+each dimension it supports:
+
+| Dimension | Shown as | The lights are |
+|---|---|---|
+| `any` | Each light | Just lights, in no particular arrangement |
+| `1d` | Along the wire | In data order, and on strands |
+| `2d` | Across the view | At 0 to 1 across and up a picture of them |
+| `3d` | Through the space | At their real positions, in metres |
+
+A variant has its default settings, the settings the form shows, and `draw`, which
+returns a colour for each light. Settings listed in `shared` are kept when the dimension
+changes. The form is built from the settings list, so a new setting needs no form code.
+
+`draw` gets the time since the clip started, at the clip's speed, the clip's progress,
+the audio's envelope, the lyrics, and a seed. The clip's **Speed** is the only speed:
+effects don't have one of their own unless it means something else, such as how fast a
+meteor travels compared with how often they appear.
+
+### Every frame stands alone
+
+An effect is a pure function of the time. It never keeps anything from the frame before.
+So any frame can be drawn by itself: the preview can jump anywhere, the bake can draw the
+frames in any order, and the preview always matches the bake.
+
+Effects that look random are seeded from `hashString(clip.id)`, with `mulberry32` from
+`rng.ts`, so they're the same on every reload and every bake, and different in each
+clip. Particles, such as meteors and fireworks, are each described by when they start
+and a path in closed form (`particles.ts`), so where one is at any time is worked out
+directly rather than by simulating it.
+
+`repeats.ts` knows how long each effect takes to come back to where it started, so
+**Make the length loop** can set a clip to a length that loops perfectly.
+
+### Projection
+
+A 2D effect needs each light's place in a picture. `projection.ts` works it out in one
+of three ways:
+
+- **Top-down:** looking straight down, so `x` and `z` across and up.
+- **Through a camera:** a saved scene's perspective, so the effect looks right from
+  where the camera is, such as the street.
+- **Straight on:** looking at the flat surface the lights are closest to, square on, with
+  up kept up. For a matrix that puts each light on its own pixel, whichever way the
+  matrix faces, which is why it's the default for pictures.
+
+### Patterns
+
+Some effects use the server's gradients, such as Rainbow or Viridis, which it has from
+the `colorgrad` crate. `loadProjectPatterns` fetches each one a project needs, at each
+length it's used at, before drawing, so drawing never waits for the server.
+
+## Audio
+
+A project has one audio lane of clips, each part of a file. They can't overlap, so there
+is never more than one playing.
+
+- **Decoding:** `audioDecode.ts` decodes each file once, to mono, and everything else
+  shares it.
+- **The envelope:** `audioEnvelope.ts` works out, for every frame, how loud the bass,
+  middle and treble are, from 0 to 1, and whether there's a beat. The bands are band-pass
+  filters with an RMS over each frame's samples, and a beat is a rise in energy well above
+  the average rise around it. The Music effects read the envelope, so they don't analyse
+  audio themselves, and it's worked out once, not every frame.
+- **Mixing down:** the player plays one audio file per sequence, so baking renders every
+  clip into one WAV for the whole sequence, with silence between clips
+  (`audioMixdown.ts`). It's uploaded as `<project>.mixdown.wav`, so baking again replaces
+  it.
+
+## Imported clips
+
+An imported clip shows frames of another sequence. `GET /api/sequence/{file}/frames`
+returns them with every light of every model in layout order, the same as a composed
+frame, whatever channel map the sequence has. Lights it has no data for are off. So the
+compositor can treat an imported clip like any other: the colour of each light at that
+frame.
+
+Frames are fetched 500 at a time, compressed with gzip, and kept in the browser by the
+sequence and the layout revision they were fetched for (`importedFrames.ts`).
+
+## Baking
+
+`bakeProject` (`bake.ts`):
+
+1. Fetches everything drawing needs: patterns, imported frames and pictures.
+2. Mixes the audio down and uploads it.
+3. Composes every frame, turning colours into each light's channels. Lights with one
+   channel get the brightest of red, green and blue. It gives the page a moment every
+   50 ms, so it can show progress.
+4. Sends every frame's channels to `POST /api/sequence/{file}/bake`, with the frame
+   time, the audio, the project's name and the layout revision it was composed for.
+
+The server refuses with 409 if the layout's revision has changed since, as the frames
+are laid out for the old one. Otherwise it writes the FSEQ, compressed with zstd, saves
+the packed channel map, and records the project and the layout's fingerprint. See [The
+layout model](Layout.md).
+
+Baking in the browser means the server never needs to understand an effect, and the
+bake is exactly what the preview showed. It also means a long show bakes at the speed
+of the browser's computer, not the player's.
+
+`rebake.ts` bakes out-of-date sequences again from their projects, one after another,
+for **Bake them all again** on the Sequences page.
+
+## The preview
+
+The preview draws the layout with Three.js, and colours each light from `composite`.
+While playing, the playhead moves on by the time since the last animation frame, and the
+audio element follows it. The audio is only moved when it's more than 0.75 s out, as
+seeking it on every frame is worse to listen to than a little drift.
+
+The pop-out preview is the same view in its own window. The editor and the pop-out talk
+over `BroadcastChannel`s named for the project: one for the playhead, and one for
+everything else, such as changes to the project, saved or not. The pop-out says it's
+there every second, so the editor knows when it's gone, even if its window crashed.

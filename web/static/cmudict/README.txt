@@ -1,5 +1,5 @@
 cmudict.txt.gz is made from the Carnegie Mellon Pronouncing Dictionary (CMUdict), for lip
-sync: see docs/LipSync.md. It keeps only each word's mouth shapes, not its sounds, and is
+sync: see docs/internals/LipSync.md. It keeps only each word's mouth shapes, not its sounds, and is
 built by scripts/build-cmudict.py from the copy xLights ships as
 dictionaries/standard_dictionary.
 

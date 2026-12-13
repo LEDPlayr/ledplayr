@@ -5,7 +5,7 @@ import { Vector3 } from "three";
 export const CORNERS = ["top left", "top right", "bottom left", "bottom right"] as const;
 export type Corner = (typeof CORNERS)[number];
 
-/** Lights in rows and columns, on one or more panels. See `docs/Layout.md`. */
+/** Lights in rows and columns, on one or more panels. See `docs/internals/Layout.md`. */
 export interface Grid {
   type: "grid";
   /** The lights on each panel */

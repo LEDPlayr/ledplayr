@@ -1,6 +1,6 @@
 /**
  * The Face effect: a face whose mouth follows a lyrics track by itself, and blinks now and
- * then. See docs/LipSync.md.
+ * then. See docs/internals/LipSync.md.
  */
 import type { Color } from "#lib/client/index.js";
 import type { Eyes, Face } from "#lib/faces.js";

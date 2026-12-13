@@ -214,7 +214,7 @@ export interface Layer {
  * A single placed audio clip on the project's one, non-overlapping audio
  * lane: `file` played starting `source_offset_seconds` into itself, placed
  * at `start_frame` on the timeline for `length_frames`. No `speed` - audio
- * playback is always 1x (see docs/AudioClips.md).
+ * playback is always 1x (see docs/internals/SequenceEditor.md).
  */
 export interface AudioClip {
   id: string;
@@ -230,7 +230,7 @@ export interface SequenceProject {
   step_time_ms: number;
   duration_frames: number;
   audio_clips: AudioClip[];
-  /** The words of the song, for faces to sing: see docs/LipSync.md */
+  /** The words of the song, for faces to sing: see docs/internals/LipSync.md */
   lyrics: LyricsTrack[];
   layers: Layer[];
 }

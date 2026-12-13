@@ -7,7 +7,7 @@ import { distances, wireLength } from "#lib/shapes/wire.js";
 /** A position relative to the model, in metres */
 export type Point = [number, number, number];
 
-/** Lights along a line through some points. See `docs/Layout.md`. */
+/** Lights along a line through some points. See `docs/internals/Layout.md`. */
 export interface Path {
   type: "path";
   points: Point[];

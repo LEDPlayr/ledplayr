@@ -8,7 +8,7 @@ export interface DrawnLight {
   at: Square;
 }
 
-/** Lights drawn on squared paper, in layers. See `docs/Layout.md`. */
+/** Lights drawn on squared paper, in layers. See `docs/internals/Layout.md`. */
 export interface Drawing {
   type: "drawing";
   /** The distance between columns, rows and layers, in metres */

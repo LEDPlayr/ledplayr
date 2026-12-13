@@ -4,6 +4,8 @@
 
 LEDPlayr is a lightweight sequencer, player and scheduler for LED light shows
 
+See the [documentation](docs/README.md) for setting up a show, troubleshooting, and how LEDPlayr works inside.
+
 ## What is supported?
 * A built-in sequence editor, which also works on phones
 	* 1D, 2D and 3D effects, including effects that react to audio

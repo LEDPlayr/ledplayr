@@ -2,7 +2,7 @@ import type { Wire } from "#lib/shapes/wire.js";
 
 import { MathUtils, Vector3 } from "three";
 
-/** Part of a circle standing upright, or all of it. See `docs/Layout.md`. */
+/** Part of a circle standing upright, or all of it. See `docs/internals/Layout.md`. */
 export interface Arc {
   type: "arc";
   /** The size of what's drawn, not of the whole circle, in metres */
