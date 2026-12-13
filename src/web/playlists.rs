@@ -191,6 +191,7 @@ pub async fn update_playlist(
     responses(
         (status = 200, description = "The requested playlist was deleted", body = Status),
         (status = 404, description = "The playlist wasn't found", body = Status),
+        (status = 409, description = "A schedule plays the playlist", body = Status),
         (status = 500, description = "Something went wrong", body = Status)
     ),
     tag = "Playlists"
@@ -200,6 +201,25 @@ pub async fn del_playlist(
     extract::Path(playlist_name): extract::Path<String>,
 ) -> Response {
     let mut state = state.lock();
+
+    match db::schedules_with_playlist(&mut state.db_conn, &playlist_name) {
+        Ok(schedules) if !schedules.is_empty() => {
+            return APIError::Conflict(format!(
+            "'{playlist_name}' is played by {} {}. Delete {} or give {} another playlist first.",
+            if schedules.len() == 1 {
+                "the schedule"
+            } else {
+                "the schedules"
+            },
+            db::name_list(&schedules),
+            if schedules.len() == 1 { "it" } else { "them" },
+            if schedules.len() == 1 { "it" } else { "them" },
+        ))
+            .into_response()
+        }
+        Ok(_) => (),
+        Err(e) => return APIError::UnexpectedError(e).into_response(),
+    }
 
     match db::del_playlist(&mut state.db_conn, playlist_name) {
         Ok(Some(_)) => APIError::Ok.into_response(),

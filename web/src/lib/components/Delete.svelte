@@ -47,8 +47,7 @@
   {disabled}
   {onclick}
   onfocusout={reset}
-  onmouseout={reset}
-  onblur={reset}>
+  onmouseleave={reset}>
   {#if click == 1}
     <PhQuestionMark />
   {:else}

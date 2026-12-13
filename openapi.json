@@ -2180,6 +2180,16 @@
               }
             }
           },
+          "409": {
+            "description": "A schedule plays the playlist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Something went wrong",
             "content": {
@@ -3084,6 +3094,16 @@
         "responses": {
           "200": {
             "description": "The sequence was removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The sequence is in a playlist",
             "content": {
               "application/json": {
                 "schema": {

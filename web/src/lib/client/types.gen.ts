@@ -2259,6 +2259,10 @@ export type DelPlaylistErrors = {
    */
   404: Status;
   /**
+   * A schedule plays the playlist
+   */
+  409: Status;
+  /**
    * Something went wrong
    */
   500: Status;
@@ -2847,6 +2851,10 @@ export type DelSequenceData = {
 };
 
 export type DelSequenceErrors = {
+  /**
+   * The sequence is in a playlist
+   */
+  409: Status;
   /**
    * Something went wrong
    */

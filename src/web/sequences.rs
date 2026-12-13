@@ -81,6 +81,7 @@ pub async fn get_sequence(
     ),
     responses(
         (status = 200, description = "The sequence was removed", body = Status),
+        (status = 409, description = "The sequence is in a playlist", body = Status),
         (status = 500, description = "Something went wrong", body = Status)
     ),
     tag = "Sequences"
@@ -90,6 +91,24 @@ pub async fn del_sequence(
     extract::Path(filename): extract::Path<String>,
 ) -> Response {
     let mut state = state.lock();
+
+    // Check before the file goes, as the playlists would be left pointing at nothing
+    match db::playlists_with_sequence(&mut state.db_conn, &filename) {
+        Ok(playlists) if !playlists.is_empty() => {
+            return APIError::Conflict(format!(
+                "'{filename}' is in {} {}. Take it out first.",
+                if playlists.len() == 1 {
+                    "the playlist"
+                } else {
+                    "the playlists"
+                },
+                db::name_list(&playlists)
+            ))
+            .into_response()
+        }
+        Ok(_) => (),
+        Err(e) => return APIError::UnexpectedError(e).into_response(),
+    }
 
     if let Err(e) = storage::del_file(&state.cfg, &filename, StorageType::Sequences) {
         return APIError::UnexpectedError(e).into_response();
