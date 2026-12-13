@@ -119,6 +119,8 @@ pub async fn get_attention(extract::State(state): extract::State<Arc<Mutex<State
         unreachable: &state.unreachable,
         exists: &exists,
         buttons: &buttons,
+        receivers: cfg.receivers.as_deref().unwrap_or_default(),
+        open: &state.buttons.open,
     }))
     .into_response()
 }

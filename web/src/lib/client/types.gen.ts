@@ -593,6 +593,8 @@ export const ProblemKind = {
   OUT_OF_DATE: "out_of_date",
   MISSING_FILE: "missing_file",
   LOW_BATTERY: "low_battery",
+  RECEIVER_CLOSED: "receiver_closed",
+  BUTTON_QUIET: "button_quiet",
 } as const;
 
 /**

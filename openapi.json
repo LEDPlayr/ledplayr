@@ -5120,7 +5120,9 @@
           "empty_playlist",
           "out_of_date",
           "missing_file",
-          "low_battery"
+          "low_battery",
+          "receiver_closed",
+          "button_quiet"
         ]
       },
       "ProjectDocument": {

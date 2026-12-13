@@ -2,12 +2,15 @@
 
 use std::collections::{HashMap, HashSet};
 
+use chrono::TimeZone;
+
 use chrono::{DateTime, Datelike, Local, NaiveDateTime};
 use ledplayr_layout::{Layout, WiringEntry};
 use serde::Serialize;
 use utoipa::ToSchema;
 
 use crate::{
+    config::ReceiverConfig,
     db::models::{Button, PlaylistAndSeq, Schedule, Sequence},
     models::PlayerStatus,
     schedule,
@@ -35,6 +38,10 @@ pub enum ProblemKind {
     MissingFile,
     /// A button's battery is running out
     LowBattery,
+    /// A receiver's port isn't open, so its buttons can't be heard
+    ReceiverClosed,
+    /// A button that was heard from hasn't been for a while
+    ButtonQuiet,
 }
 
 /// One thing that needs attention
@@ -59,7 +66,13 @@ pub struct Facts<'a> {
     /// Whether a sequence file, or a media file when `media` is set, is there
     pub exists: &'a dyn Fn(&str, bool) -> bool,
     pub buttons: &'a [Button],
+    pub receivers: &'a [ReceiverConfig],
+    /// The receivers whose port is open, by name
+    pub open: &'a HashSet<String>,
 }
+
+/// Buttons report at least every 5 minutes, so one quiet for this long needs looking at
+const QUIET_AFTER_S: i64 = 15 * 60;
 
 /// A button's battery below this percentage needs changing, as the Buttons page shows
 const LOW_BATTERY: f32 = 20.0;
@@ -127,19 +140,73 @@ pub fn check(facts: &Facts) -> Vec<Problem> {
     problems
 }
 
-/// Buttons whose batteries are running out, together
+fn button_name(b: &Button) -> String {
+    if b.name.is_empty() {
+        format!("Button {}", b.id)
+    } else {
+        b.name.clone()
+    }
+}
+
+/// Receivers that aren't open, and buttons that have gone quiet or are running out of
+/// battery, each kind together
 fn check_buttons(facts: &Facts, problems: &mut Vec<Problem>) {
+    for receiver in facts.receivers {
+        if !facts.open.contains(&receiver.name) {
+            problems.push(problem(
+                ProblemKind::ReceiverClosed,
+                format!(
+                    "Receiver {} at {} isn't open, so its buttons can't be heard. Check it's plugged in.",
+                    receiver.name, receiver.device
+                ),
+                Some("/buttons"),
+            ));
+        }
+    }
+
+    // Only ones heard from before: a new button hasn't had a chance yet
+    let now = facts.now.timestamp();
+    let quiet: Vec<String> = facts
+        .buttons
+        .iter()
+        .filter_map(|b| {
+            let heard = b.last_heard.filter(|h| now - h > QUIET_AFTER_S)?;
+            let since = Local.timestamp_opt(heard, 0).single()?;
+            Some(format!(
+                "{} (since {})",
+                button_name(b),
+                when(since, facts.now)
+            ))
+        })
+        .collect();
+    if !quiet.is_empty() {
+        problems.push(problem(
+            ProblemKind::ButtonQuiet,
+            format!(
+                "{} {} been heard from for a while: {} battery may be flat, or {} out of range.",
+                list(&quiet),
+                if quiet.len() == 1 {
+                    "hasn't"
+                } else {
+                    "haven't"
+                },
+                if quiet.len() == 1 { "its" } else { "their" },
+                if quiet.len() == 1 {
+                    "it may be"
+                } else {
+                    "they may be"
+                },
+            ),
+            Some("/buttons"),
+        ));
+    }
+
     let low: Vec<String> = facts
         .buttons
         .iter()
         .filter_map(|b| {
             let battery = b.battery.filter(|b| *b < LOW_BATTERY)?;
-            let name = if b.name.is_empty() {
-                format!("Button {}", b.id)
-            } else {
-                b.name.clone()
-            };
-            Some(format!("{name} ({}%)", battery.round()))
+            Some(format!("{} ({}%)", button_name(b), battery.round()))
         })
         .collect();
     if !low.is_empty() {
@@ -468,6 +535,8 @@ mod tests {
         unreachable: HashMap<String, Unreachable>,
         missing: Vec<&'static str>,
         buttons: Vec<Button>,
+        receivers: Vec<ReceiverConfig>,
+        open: HashSet<String>,
     }
 
     impl World {
@@ -487,6 +556,8 @@ mod tests {
                 unreachable: HashMap::new(),
                 missing: Vec::new(),
                 buttons: Vec::new(),
+                receivers: Vec::new(),
+                open: HashSet::new(),
             }
         }
 
@@ -501,6 +572,8 @@ mod tests {
                 unreachable: &self.unreachable,
                 exists: &exists,
                 buttons: &self.buttons,
+                receivers: &self.receivers,
+                open: &self.open,
             })
             .into_iter()
             .map(|p| (p.kind, p.message))
@@ -523,7 +596,7 @@ mod tests {
             long_target: String::new(),
             battery,
             error: String::new(),
-            last_heard: Some(0),
+            last_heard: Some(at(12, 11, 55).timestamp()),
             last_pressed: None,
         }
     }
@@ -550,6 +623,46 @@ mod tests {
             [(
                 ProblemKind::LowBattery,
                 "Gate (12%) is low on battery.".into()
+            )]
+        );
+    }
+
+    #[test]
+    fn closed_receivers_are_said() {
+        let mut world = World::new();
+        let receiver = |name: &str| ReceiverConfig {
+            name: name.into(),
+            device: format!("/dev/{name}"),
+            baudrate: None,
+        };
+        world.receivers = vec![receiver("Garden"), receiver("Porch")];
+        world.open.insert("Garden".into());
+        assert_eq!(
+            world.check(),
+            [(
+                ProblemKind::ReceiverClosed,
+                "Receiver Porch at /dev/Porch isn't open, so its buttons can't be heard. Check it's plugged in.".into()
+            )]
+        );
+    }
+
+    #[test]
+    fn quiet_buttons_are_said_together() {
+        let mut world = World::new();
+        let mut gate = button(1, "Gate", None);
+        gate.last_heard = Some(at(12, 11, 30).timestamp());
+        let mut shed = button(2, "Shed", None);
+        shed.last_heard = Some(at(10, 9, 5).timestamp());
+        let mut new = button(3, "New", None);
+        new.last_heard = None;
+        // Heard 5 minutes ago
+        let fine = button(4, "Porch", None);
+        world.buttons = vec![gate, shed, new, fine];
+        assert_eq!(
+            world.check(),
+            [(
+                ProblemKind::ButtonQuiet,
+                "Gate (since 11:30) and Shed (since 10 Dec 09:05) haven't been heard from for a while: their battery may be flat, or they may be out of range.".into()
             )]
         );
     }
