@@ -36,6 +36,13 @@ Buttons already sync between LEDPlayrs.
   over radio for example, so every message names its button.
 - **A press is its own message.** Status reports, such as battery or errors, never fire
   anything, so status sent again can't repeat a press.
+- **Short, double and long presses.** The button decides which it was, because only it
+  can time them: over radio, LEDPlayr couldn't tell a double press from a resend. Each
+  can have its own action. Double and long do nothing until one is set.
+- **Presses are acknowledged,** so a button or receiver knows when to stop resending.
+- **Battery is a percentage.**
+- **Existing buttons don't need to keep working.** There's no support for the old
+  messages.
 - **What a button does is set in the UI.** Messages can't change it. It's kept in the
   database and synced between LEDPlayrs like the rest.
 - **The sample button code lives outside this repo.** The protocol document is the
@@ -58,12 +65,14 @@ runs at 9600 baud unless the config says otherwise. Over HTTP, the same object i
 | `button` | number | Which button, from 1 to 65535. It's chosen by whoever sets up the hardware, such as with DIP switches or in the firmware. |
 | `type` | string | `press` or `status`. |
 
-**A press:** `{"v":1,"button":3,"type":"press","seq":17}`
+**A press:** `{"v":1,"button":3,"type":"press","kind":"short","seq":17}`
 
-- `seq` is optional. It's a number the button increases with each press, wrapping round
-  after 65535. A press with the same `seq` as the button's last one, within 10 seconds, is
-  a resend and is ignored. That lets a radio button send a press several times to make
-  sure it arrives.
+- `kind` is `short`, `double` or `long`, and is `short` if it's left out. The button
+  decides which, from how it was pressed.
+- `seq` is a number the button increases with each press, from 0, going back to 0 after
+  65535. A press with the same `seq` as the button's last one, within 10 seconds, is a
+  resend: it's acknowledged again but not done again. So a button can keep sending a
+  press until it's acknowledged.
 
 **A status report:** `{"v":1,"button":3,"type":"status","battery":87,"error":""}`
 
@@ -73,9 +82,19 @@ runs at 9600 baud unless the config says otherwise. Over HTTP, the same object i
 - Buttons should send one now and then, every few minutes for example, so the page can
   show when each was last heard from.
 
-**Replies:** none in version 1. Over HTTP, the response's status code says whether the
-message was understood. *Open:* whether a receiver needs an acknowledgement on the serial
-line to know when to stop resending.
+**Acknowledgements:** LEDPlayr answers every press it understood, resends included:
+
+`{"v":1,"button":3,"type":"ack","seq":17,"done":true}`
+
+- `done` is whether it did something. It's `false` when the button, or that kind of
+  press, has no action, or when the press was a resend, in which case it was done the
+  first time.
+- On serial, the ack is written back down the same port as a line, so a receiver can pass
+  it on to the button. Over HTTP, it's the response's body.
+- A button should resend a press that isn't acknowledged within a second or so, a few
+  times, with the same `seq`.
+- Status reports aren't acknowledged. Over HTTP, the response's status code says whether
+  one was understood.
 
 **What LEDPlayr does with a message:**
 
@@ -117,12 +136,14 @@ Buttons on WiFi need no config.
 **Goal:** Presses and status arrive by serial or HTTP, and do the right thing.
 
 1. Parse version 1 messages from serial and from `POST /api/buttons/message`.
-2. Fire a button's action on a press only, and ignore resent presses.
+2. Fire the action for the kind of press, on a press only, and acknowledge every press,
+   doing resent ones only once.
 3. Keep the last status, the time a button was last heard from, and the time it was last
-   pressed.
+   pressed. Last heard from replaces the old `last` field.
 4. Add unknown buttons when they're first heard from.
 5. Log and skip bad lines, and open failed ports again.
-6. Drop the old fields from the database and the API. The action stays.
+6. Drop the old fields from the database and the API, and keep an action for each kind of
+   press, with the current action becoming the short press's.
 
 **Success criteria:**
 
@@ -130,8 +151,9 @@ Buttons on WiFi need no config.
   hasn't seen. Each does what the protocol says, and the listener keeps going.
 - Unplugging and replugging a USB serial receiver doesn't stop LEDPlayr, and presses work
   again afterwards.
-- A status report with `input`, or anything else that isn't `press`, never fires an
-  action.
+- A status report, or anything else that isn't `press`, never fires an action.
+- A press gets an ack on the same port, and a resent one gets another ack without
+  playing twice. A double press does its own action, or nothing if it has none.
 
 ### Milestone 3 — The Buttons page
 
@@ -139,9 +161,9 @@ Buttons on WiFi need no config.
 
 1. List each button with its name, what it does, when it was last heard from, its battery,
    and any error, with old ones marked.
-2. Name a button, and choose what it does: a sequence or playlist (as the home page's play
-   chooser does), the schedule, stop, or nothing.
-3. A "Press" button that does its action, to try it without the hardware.
+2. Name a button, and choose what each kind of press does: a sequence or playlist (as the
+   home page's play chooser does), the schedule, stop, or nothing.
+3. A button for each kind of press that does its action, to try it without the hardware.
 4. Delete a button, and add one by hand before its hardware has spoken.
 5. Update by itself, so a press or status shows up without refreshing.
 
@@ -155,19 +177,14 @@ Buttons on WiFi need no config.
 
 ## Open questions
 
-- **The buttons you have now:** do they need to keep working while their firmware is
-  changed? If so, LEDPlayr could accept the old format for a while, taking `input: true`
-  as a press and the port's configured `id` as the button.
-- **What `last` and `now` meant** in the old messages, in case they're worth keeping.
-- **Battery:** is a percentage right, or do the buttons only know their voltage?
-- **Acknowledgements:** does the receiver need a reply on the serial line, to stop
-  resending a press?
+- **More actions:** as well as playing a sequence or playlist, the schedule and stop, a
+  button might want "play or stop", so one button starts and stops a show, or "next in
+  the playlist". Worth adding while the page is being redone?
 - **Security:** anyone on the network can send `POST /api/buttons/message`, as they can use
   the rest of the API. That seems fine for now.
 
 ## Not in this plan
 
 - The sample button code. That's yours, outside this repo.
-- Buttons doing more than one thing, such as a long press, or another action while
-  something is playing.
+- A button doing something different depending on what's playing.
 - Fixing `[bluetooth]` in the config, which is parsed but never used.
