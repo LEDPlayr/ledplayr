@@ -1,6 +1,6 @@
 [package]
 name = "ledplayr-fseq"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2021"
 description = "Reads and writes FSEQ sequence files"
 

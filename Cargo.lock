@@ -1677,7 +1677,7 @@ checksum = "7a79a3332a6609480d7d0c9eab957bca6b455b91bb84e66d19f5ff66294b85b8"
 
 [[package]]
 name = "ledplayr"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -1700,6 +1700,7 @@ dependencies = [
  "ledplayr-client",
  "ledplayr-fseq",
  "ledplayr-layout",
+ "libsqlite3-sys",
  "mime_guess",
  "parking_lot",
  "rand 0.10.4",
@@ -1730,7 +1731,7 @@ dependencies = [
 
 [[package]]
 name = "ledplayr-client"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "anyhow",
  "serde",
@@ -1740,7 +1741,7 @@ dependencies = [
 
 [[package]]
 name = "ledplayr-fseq"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "anyhow",
  "byteorder",
@@ -1752,7 +1753,7 @@ dependencies = [
 
 [[package]]
 name = "ledplayr-import"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -1771,7 +1772,7 @@ dependencies = [
 
 [[package]]
 name = "ledplayr-layout"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -1828,6 +1829,7 @@ version = "0.40.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b06e69070b7e12262b0cd90832f0a7396f142a2b330181255562decf9f0c6215"
 dependencies = [
+ "cc",
  "pkg-config",
  "vcpkg",
 ]
@@ -3376,7 +3378,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.3",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",

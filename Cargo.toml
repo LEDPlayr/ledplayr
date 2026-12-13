@@ -3,7 +3,7 @@ members = ["crates/*"]
 
 [package]
 name = "ledplayr"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2021"
 
 [[bin]]
@@ -46,6 +46,8 @@ ddp-rs = "1.3.0"
 diesel = { version = "2.4.1", features = ["sqlite", "chrono"] }
 diesel-derive-enum = { version = "2.1.0", features = ["sqlite"] }
 diesel_migrations = { version = "2.4.0", features = ["sqlite"] }
+# Built in, so LEDPlayr doesn't depend on the system's SQLite being new enough for diesel
+libsqlite3-sys = { version = "0.40.0", features = ["bundled"] }
 dotenvy = "0.15.7"
 flate2 = "1.1.11"
 futures-core = "0.3.34"

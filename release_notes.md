@@ -1,5 +1,13 @@
 # Release Notes
 
+## v1.0.1
+
+13 December 2026
+
+- The downloads run on older systems again, such as a Raspberry Pi that hasn't been
+  updated. v1.0.0's needed a recent Linux, and wouldn't start on them.
+- SQLite is built in, so LEDPlayr doesn't depend on the system's SQLite.
+
 ## v1.0.0
 
 13 December 2026
