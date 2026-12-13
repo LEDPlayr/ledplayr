@@ -34,6 +34,11 @@ Add a clip with the **+** on its layer. Click a clip to select it, and Shift-cli
 Ctrl-click to select more, on any layers. Double-click a clip, or press Enter, to change
 it. Drag a clip to move it, or drag either end to make it longer or shorter.
 
+Drag a clip up or down to move it to another layer. Selected clips are dragged
+together. Hold Ctrl as you let go, or Option on a Mac, to drop a copy and leave the
+clips where they were. An outline shows where they'll go, in red if they won't fit, and
+then nothing moves.
+
 When clips are selected, the timeline's toolbar can **Edit**, **Copy**, **Duplicate**
 or **Delete** them. **Paste** puts copied clips at the playhead, with the top one on the
 layer you last clicked. Click an empty part of a layer to move the playhead there and

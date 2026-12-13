@@ -19,6 +19,7 @@
   import PhTrashDuotone from "~icons/ph/trash-duotone";
   import PhUploadSimpleDuotone from "~icons/ph/upload-simple-duotone";
 
+  import { addClips, removeClips, shiftClips } from "#lib/clipEdit.js";
   import { loadDictionary, phraseAt, respell } from "#lib/lipSync.js";
   import { importLyrics } from "#lib/lyricsImport.js";
   import {
@@ -54,6 +55,8 @@
     onOpenClip: (layerId: string, clip: Clip) => void;
     /** A click on an empty part of a layer */
     onPickLayer: (layerId: string) => void;
+    /** Clips were dragged to another layer, or copied, and these are where they went */
+    onPlaced?: (ids: string[]) => void;
     /** The clips that are selected */
     selectedIds?: string[];
     /** Where pasted clips go */
@@ -75,6 +78,7 @@
     onSelectClip,
     onOpenClip,
     onPickLayer,
+    onPlaced = () => {},
     selectedIds = [],
     activeLayerId,
     pxPerFrame = 4,
@@ -215,11 +219,28 @@
     return boundsAmong(layer.clips, clipId);
   }
 
+  // Ctrl drops a copy, or Option on a Mac, where Ctrl-click is a right click
+  const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+  const copying = (e: PointerEvent) => (isMac ? e.altKey : e.ctrlKey);
+
   interface DragState {
     clip: Clip;
+    /** The clips that go with it: the selection, if it's in it */
+    ids: string[];
     startClientX: number;
+    startClientY: number;
     originalStartFrame: number;
     bounds: Bounds;
+    /**
+     * Where the clips would go, while they're dragged off their layer, copied, or
+     * several at once. They stay where they are until they're let go.
+     */
+    shifted?: {
+      layers: number;
+      frames: number;
+      copy: boolean;
+      result: ReturnType<typeof shiftClips>;
+    };
   }
   let dragging: DragState | null = $state(null);
 
@@ -227,7 +248,9 @@
     event.stopPropagation();
     dragging = {
       clip,
+      ids: selectedIds.includes(clip.id) ? [...selectedIds] : [clip.id],
       startClientX: event.clientX,
+      startClientY: event.clientY,
       originalStartFrame: clip.start_frame,
       bounds: neighborBounds(layer, clip.id),
     };
@@ -238,15 +261,68 @@
     if (!dragging) return;
     const deltaFrames = Math.round((event.clientX - dragging.startClientX) / pxPerFrame);
     const wanted = snapFrame(dragging.originalStartFrame + deltaFrames);
-    const maxStart = dragging.bounds.upper - dragging.clip.length_frames;
-    dragging.clip.start_frame = Math.max(dragging.bounds.lower, Math.min(wanted, maxStart));
+    const layers = Math.round((event.clientY - dragging.startClientY) / ROW_HEIGHT_PX);
+    const copy = copying(event);
+
+    // Along its own layer, one clip slides up to its neighbours
+    if (!copy && layers === 0 && dragging.ids.length === 1) {
+      dragging.shifted = undefined;
+      const maxStart = dragging.bounds.upper - dragging.clip.length_frames;
+      dragging.clip.start_frame = Math.max(dragging.bounds.lower, Math.min(wanted, maxStart));
+      return;
+    }
+
+    dragging.clip.start_frame = dragging.originalStartFrame;
+    const frames = wanted - dragging.originalStartFrame;
+    const result = shiftClips(
+      $state.snapshot(project) as SequenceProject,
+      dragging.ids,
+      layers,
+      frames,
+      copy,
+    );
+    dragging.shifted = { layers, frames, copy, result };
   }
+
+  /** Outlines of where the clips being dragged would go */
+  const ghosts = $derived.by(() => {
+    const shifted = dragging?.shifted;
+    if (!dragging || !shifted) return [];
+    const ids = dragging.ids;
+    return project.layers.flatMap((layer, i) =>
+      layer.clips
+        .filter((c) => ids.includes(c.id))
+        .map((c) => ({
+          layerId: project.layers[i + shifted.layers]?.id,
+          start_frame: c.start_frame + shifted.frames,
+          length_frames: c.length_frames,
+        })),
+    );
+  });
+  const ghostsFit = $derived.by(() => {
+    const shifted = dragging?.shifted;
+    return !!shifted && "placement" in shifted.result;
+  });
 
   function endDrag(event: PointerEvent, layerId: string) {
     if (!dragging) return;
-    const moved = Math.abs(event.clientX - dragging.startClientX);
-    const clip = dragging.clip;
+    const moved = Math.hypot(
+      event.clientX - dragging.startClientX,
+      event.clientY - dragging.startClientY,
+    );
+    if (moved >= CLICK_THRESHOLD_PX) onDragMove(event);
+    const { clip, ids, shifted } = dragging;
     dragging = null;
+
+    if (shifted && moved >= CLICK_THRESHOLD_PX) {
+      if ("error" in shifted.result) {
+        notify(shifted.result.error, "warning");
+        return;
+      }
+      if (!shifted.copy) removeClips(project, ids);
+      onPlaced(addClips(project, $state.snapshot(shifted.result.placement)));
+      return;
+    }
 
     if (moved < CLICK_THRESHOLD_PX) {
       onSelectClip(layerId, clip, event.shiftKey || event.ctrlKey || event.metaKey);
@@ -878,13 +954,24 @@
           class:bg-base-200={layer.id === activeLayerId}
           style="height: {ROW_HEIGHT_PX}px;"
           onclick={() => onPickLayer(layer.id)}>
+          {#each ghosts.filter((g) => g.layerId === layer.id) as ghost, i (i)}
+            <div
+              class="pointer-events-none absolute top-0 z-10 h-full rounded-sm border-2 border-dashed {ghostsFit
+                ? 'border-success bg-success/20'
+                : 'border-error bg-error/20'}"
+              style="left: {ghost.start_frame * pxPerFrame}px; width: {ghost.length_frames *
+                pxPerFrame}px;">
+            </div>
+          {/each}
           {#each layer.clips as clip (clip.id)}
             {@const selected = selectedIds.includes(clip.id)}
+            {@const leaving =
+              dragging?.shifted && !dragging.shifted.copy && dragging.ids.includes(clip.id)}
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
             <div
               class="text-primary-content absolute top-0 h-full cursor-grab touch-none overflow-hidden rounded-sm px-1 text-xs whitespace-nowrap active:cursor-grabbing {selected
                 ? 'bg-primary ring-accent ring-2 ring-inset'
-                : 'bg-primary/70'}"
+                : 'bg-primary/70'} {leaving ? 'opacity-40' : ''}"
               style="left: {clip.start_frame * pxPerFrame}px; width: {clip.length_frames *
                 pxPerFrame}px;"
               data-clip={clip.id}

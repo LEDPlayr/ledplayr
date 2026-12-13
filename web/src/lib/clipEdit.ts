@@ -56,12 +56,14 @@ export function placeClips(
   const placement: Placement = [];
 
   for (const { layer, clip } of board.clips) {
+    if (layerIndex + layer < 0) return { error: "There aren't any layers above the top one" };
     const target = project.layers[layerIndex + layer];
     if (!target) {
       return { error: "There aren't enough layers below for all of the clips" };
     }
     const start = frame + Math.round(clip.start_frame * scale);
     const length = Math.max(1, Math.round(clip.length_frames * scale));
+    if (start < 0) return { error: "A clip would start before the beginning" };
     const taken = [
       ...target.clips,
       ...placement.filter((p) => p.layerId === target.id).map((p) => p.clip),
@@ -98,6 +100,42 @@ export function duplicateClips(
   const top = project.layers.findIndex((l) => l.clips.some((c) => ids.includes(c.id)));
   const end = Math.max(...chosen.map((c) => c.start_frame + c.length_frames));
   return placeClips(project, board, top, end, makeId);
+}
+
+/**
+ * Where the clips in `ids` would go, moved `layers` layers down and `frames` frames on.
+ * Moved, they keep their ids and don't get in their own way. Copied, the copies have new
+ * ids and mustn't overlap the clips they're copies of.
+ */
+export function shiftClips(
+  project: SequenceProject,
+  ids: string[],
+  layers: number,
+  frames: number,
+  copy: boolean,
+  makeId: () => string = newId,
+): { placement: Placement } | { error: string } {
+  const board = copyClips(project, ids);
+  if (!board) return { error: "Nothing is selected" };
+
+  const top = project.layers.findIndex((l) => l.clips.some((c) => ids.includes(c.id)));
+  const earliest = Math.min(
+    ...project.layers.flatMap((l) =>
+      l.clips.filter((c) => ids.includes(c.id)).map((c) => c.start_frame),
+    ),
+  );
+  if (copy) return placeClips(project, board, top + layers, earliest + frames, makeId);
+
+  // Without the clips being moved, which keep their ids
+  const rest = {
+    ...project,
+    layers: project.layers.map((l) => ({
+      ...l,
+      clips: l.clips.filter((c) => !ids.includes(c.id)),
+    })),
+  };
+  const kept = board.clips.map((c) => c.clip.id);
+  return placeClips(rest, board, top + layers, earliest + frames, () => kept.shift()!);
 }
 
 /** Adds the clips, returning their ids */

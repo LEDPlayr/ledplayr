@@ -68,6 +68,11 @@ earliest and their layers relative to the top one. It's shared by every tab, so 
 between projects, and has the frame length so they keep their timing at another rate.
 The system clipboard would need HTTPS. A paste either fits every clip or changes nothing.
 
+Dragging a single clip along its layer moves it as it goes, stopping at its neighbours.
+Dragged to another layer, copied, or with other selected clips, it stays put until it's
+let go. `shiftClips` works out where they'd go, and the timeline draws outlines there.
+Moved clips keep their ids.
+
 ## Compositing
 
 `composite` (`sequenceCompositor.ts`) draws one frame: a colour for every light in the

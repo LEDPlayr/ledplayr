@@ -979,6 +979,7 @@
         onSelectClip={selectClip}
         onOpenClip={requestEditClip}
         onPickLayer={pickLayer}
+        onPlaced={(ids) => (selectedIds = ids)}
         selectedIds={selection}
         {activeLayerId} />
     </Panel>

@@ -10,6 +10,7 @@ import {
   placeClips,
   removeClips,
   saveClipBoard,
+  shiftClips,
 } from "#lib/clipEdit.js";
 
 vi.mock("#lib/utils.js", () => {
@@ -138,6 +139,49 @@ test("duplicating puts the copies straight after the selection", () => {
   expect(duplicateClips(p, ["new2"])).toEqual({
     error: "There isn't room on layer 2: it would overlap a clip",
   });
+});
+
+function shift(
+  p: SequenceProject,
+  ids: string[],
+  layers: number,
+  frames: number,
+  copy = false,
+) {
+  const result = shiftClips(p, ids, layers, frames, copy, () => "copy");
+  if (!("placement" in result)) return result.error;
+  if (!copy) removeClips(p, ids);
+  addClips(p, result.placement);
+  return where(p);
+}
+
+test("clips move between layers, keeping their ids", () => {
+  const p = project([clip("a", 0, 10)], [clip("b", 20, 10)]);
+  expect(shift(p, ["a"], 1, 5)).toEqual(["", "a@5+10 b@20+10"]);
+  // A moved clip can land where it partly was
+  expect(shift(p, ["a"], 0, 3)).toEqual(["", "a@8+10 b@20+10"]);
+});
+
+test("several clips move together", () => {
+  const p = project([clip("a", 0, 10)], [clip("b", 5, 10)], []);
+  expect(shift(p, ["a", "b"], 1, 100)).toEqual(["", "a@100+10", "b@105+10"]);
+});
+
+test("copies dragged off the originals get new ids", () => {
+  const p = project([clip("a", 0, 10)], []);
+  expect(shift(p, ["a"], 1, 0, true)).toEqual(["a@0+10", "copy@0+10"]);
+  // But not on top of them
+  expect(shift(p, ["a"], 0, 5, true)).toBe(
+    "There isn't room on layer 1: it would overlap a clip",
+  );
+});
+
+test("clips can't be moved off the layers, before the start, or onto others", () => {
+  const p = project([clip("a", 10, 10)], [clip("b", 0, 30)]);
+  expect(shift(p, ["a"], -1, 0)).toBe("There aren't any layers above the top one");
+  expect(shift(p, ["a"], 2, 0)).toBe("There aren't enough layers below for all of the clips");
+  expect(shift(p, ["a"], 0, -11)).toBe("A clip would start before the beginning");
+  expect(shift(p, ["a"], 1, 0)).toBe("There isn't room on layer 2: it would overlap a clip");
 });
 
 test("removing clips takes them from whichever layer they're on", () => {
