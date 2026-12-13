@@ -87,8 +87,12 @@ A submodel is part of a model, such as a reindeer's nose, or the top half of a t
 It can be sequenced on its own, while the whole model can still be sequenced too, and
 both show at once.
 
-On the Submodels page, choose a model, name a new submodel and **Start Selecting**. In
+On the Submodels page, choose a model to see it, with the lights already in a submodel in
+orange. Point at a submodel in the list to show its lights in blue. The page says how
+many lights aren't in any submodel. Name a new submodel and **Start Selecting**. In
 **Select**, click lights or drag a rectangle over them, and **Orbit** to look around.
+Hold Alt as you drag, or Ctrl, to take the lights in the rectangle away instead. On a Mac,
+hold Option or Cmd.
 For a model with strands, such as a tree, **Whole strands** chooses strands instead of
 lights, and they stay chosen if the number of lights in them changes. Submodels can
 overlap, and don't have to cover the whole model.

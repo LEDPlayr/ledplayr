@@ -57,7 +57,24 @@
     ),
   );
 
+  // The submodel pointed at in the list, shown in the picker
+  let hoveredId: string | undefined = $state();
+  const hoveredNodes = $derived.by(() => {
+    const hovered = selectedModel?.submodels.find((s) => s.id === hoveredId);
+    if (!selectedModel || !hovered || hovered.id === editing?.id) return new Set<number>();
+    return new Set(submodelNodes(selectedModel, hovered));
+  });
+  const unused = $derived.by(() => {
+    if (!selectedModel) return 0;
+    const used = new Set(
+      selectedModel.submodels.flatMap((s) => submodelNodes(selectedModel, s)),
+    );
+    return selectedModel.nodes.length - used.size;
+  });
+
   let pickerMode: "orbit" | "select" = $state("orbit");
+  // The rectangle being dragged takes lights away
+  let dragRemoves = $state(false);
   let dragRect: { x: number; y: number; width: number; height: number } | undefined =
     $state(undefined);
 
@@ -197,6 +214,10 @@
                 <button
                   class="btn btn-ghost btn-xs grow justify-start"
                   class:btn-active={editing?.id === s.id}
+                  onmouseenter={() => (hoveredId = s.id)}
+                  onmouseleave={() => (hoveredId = undefined)}
+                  onfocus={() => (hoveredId = s.id)}
+                  onblur={() => (hoveredId = undefined)}
                   onclick={() => edit(s)}>
                   {s.name} ({submodelNodes(selectedModel, s).length} lights)
                 </button>
@@ -204,6 +225,12 @@
               </div>
             {/each}
           </div>
+
+          <span class="text-xs opacity-60">
+            {unused === 0
+              ? "Every light is in a submodel"
+              : `${unused} of ${selectedModel.nodes.length} lights aren't in a submodel`}
+          </span>
 
           <div class="divider my-1"></div>
 
@@ -261,9 +288,11 @@
               <p class="text-xs opacity-60">
                 {#if byStrand}
                   Choose {strand}s by number, or in Select mode, click one or drag a rectangle
-                  over several. They stay chosen if you change how many lights they have.
+                  over several, holding Alt to take them away. They stay chosen if you change
+                  how many lights they have.
                 {:else}
                   In Select mode, click a light to choose it, or drag a rectangle over several.
+                  Hold Alt as you drag to take them away.
                 {/if}
               </p>
               <button class="btn btn-ghost btn-sm" onclick={() => (editingNodes = new Set())}>
@@ -290,24 +319,46 @@
 
     <Panel title="Picker">
       <div class="relative h-[65vh] min-h-80 overflow-hidden rounded-lg bg-neutral-900">
-        {#if selectedModel && editing}
-          <Canvas>
-            <SubmodelPicker
-              nodes={modelNodes}
-              bind:selected={() => editingNodes, setNodes}
-              {otherSubmodelNodes}
-              mode={pickerMode}
-              bind:dragRect />
-          </Canvas>
+        {#if selectedModel}
+          <!-- A new view for each model, framing it, but the same one when editing starts -->
+          {#key selectedModelId}
+            <Canvas>
+              <!-- Only for looking at until a submodel is being edited -->
+              <SubmodelPicker
+                nodes={modelNodes}
+                bind:selected={
+                  () => (editing ? editingNodes : new Set<number>()),
+                  (next) => editing && setNodes(next)
+                }
+                {otherSubmodelNodes}
+                highlighted={hoveredNodes}
+                mode={editing ? pickerMode : "orbit"}
+                bind:dragRect
+                bind:removing={dragRemoves} />
+            </Canvas>
+          {/key}
           {#if dragRect}
             <div
-              class="border-info bg-info/20 pointer-events-none fixed border-2"
+              class="pointer-events-none fixed border-2 {dragRemoves
+                ? 'border-error bg-error/20'
+                : 'border-info bg-info/20'}"
               style="left: {dragRect.x}px; top: {dragRect.y}px; width: {dragRect.width}px; height: {dragRect.height}px;">
             </div>
           {/if}
+          <div
+            class="pointer-events-none absolute bottom-2 left-2 flex flex-wrap gap-3 rounded-sm bg-neutral-900/70 px-2 py-1 text-xs text-neutral-200">
+            {#if editing}
+              <span><span class="text-[#00ff99]">●</span> {editing.name}</span>
+            {/if}
+            <span>
+              <span class="text-[#ff8c00]">●</span> In {editing ? "another" : "a"} submodel
+            </span>
+            <span><span class="text-[#4088ff]">●</span> Pointed at</span>
+            <span><span class="text-neutral-400">●</span> In none</span>
+          </div>
         {:else}
           <div class="flex h-full items-center justify-center text-neutral-400">
-            {selectedModel ? "Start or select a submodel to edit its nodes" : "Choose a model"}
+            Choose a model
           </div>
         {/if}
       </div>

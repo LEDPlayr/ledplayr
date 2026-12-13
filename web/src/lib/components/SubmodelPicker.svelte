@@ -13,7 +13,8 @@
    * A 3D point-cloud selector, scoped to one model's own nodes, for building
    * up a `Submodel`'s free-form `nodes` set. Two selection interactions
    * (per the Submodels plan): click a single point to toggle it, or drag a
-   * screen-space rectangle to bulk-add everything inside it. A third color
+   * screen-space rectangle to bulk-add everything inside it, or with Alt held, to
+   * take it all away. A third color
    * distinguishes nodes that already belong to a *different* submodel of
    * this model, since submodels are allowed to overlap.
    */
@@ -21,6 +22,8 @@
     nodes: DisplayNode[];
     selected: Set<number>;
     otherSubmodelNodes: Set<number>;
+    /** Shown in their own colour, such as a submodel being pointed at in a list */
+    highlighted?: Set<number>;
     /** Controlled from outside (the page's Orbit/Select toggle lives
      * outside the `<Canvas>`, as plain HTML), not internal state. */
     mode: "orbit" | "select";
@@ -29,14 +32,22 @@
      * exposed so the page can render a visual overlay outside the
      * `<Canvas>`'s WebGL context. */
     dragRect?: { x: number; y: number; width: number; height: number };
+    /** The rectangle will take lights away, rather than add them */
+    removing?: boolean;
   }
   let {
     nodes,
     selected = $bindable(),
     otherSubmodelNodes,
+    highlighted = new Set(),
     mode,
     dragRect = $bindable(undefined),
+    removing = $bindable(false),
   }: Props = $props();
+
+  // Alt takes lights away, or Option on a Mac. So does Ctrl or Cmd, as some desktops move
+  // the window on Alt-drag.
+  const removes = (e: PointerEvent) => e.altKey || e.ctrlKey || e.metaKey;
 
   let scene: ReturnType<typeof ShowScene> | undefined = $state();
   const { canvas, invalidate } = useThrelte();
@@ -46,15 +57,18 @@
   const UNSELECTED_COLOR = new Color(0.5, 0.5, 0.5);
   const SELECTED_COLOR = new Color(0, 1, 0.6);
   const OTHER_COLOR = new Color(1, 0.55, 0);
+  const HIGHLIGHT_COLOR = new Color(0.25, 0.55, 1);
 
   let flatColors: Float32Array = $derived.by(() => {
     const arr = new Float32Array(nodes.length * 3);
     nodes.forEach((n, i) => {
       const c = selected.has(n.node)
         ? SELECTED_COLOR
-        : otherSubmodelNodes.has(n.node)
-          ? OTHER_COLOR
-          : UNSELECTED_COLOR;
+        : highlighted.has(n.node)
+          ? HIGHLIGHT_COLOR
+          : otherSubmodelNodes.has(n.node)
+            ? OTHER_COLOR
+            : UNSELECTED_COLOR;
       arr[i * 3] = c.r;
       arr[i * 3 + 1] = c.g;
       arr[i * 3 + 2] = c.b;
@@ -85,12 +99,14 @@
     if (mode !== "select" || e.button !== 0) return;
     dragStart = { x: e.clientX, y: e.clientY };
     dragCurrent = dragStart;
+    removing = removes(e);
     updateDragRect();
   }
 
   function onPointerMove(e: PointerEvent) {
     if (!dragStart) return;
     dragCurrent = { x: e.clientX, y: e.clientY };
+    removing = removes(e);
     updateDragRect();
   }
 
@@ -101,13 +117,14 @@
     dragStart = undefined;
     dragCurrent = undefined;
     dragRect = undefined;
+    removing = false;
 
     const dx = Math.abs(end.x - start.x);
     const dy = Math.abs(end.y - start.y);
 
     // Shorter than this is a click, which `ShowScene` handles
     if (dx >= DRAG_THRESHOLD_PX || dy >= DRAG_THRESHOLD_PX) {
-      boxSelect(start, end);
+      boxSelect(start, end, removes(e));
     }
   }
 
@@ -119,10 +136,13 @@
     invalidate();
   }
 
-  // Box-select only adds (never removes) - predictable regardless of
-  // whether some nodes in the rectangle were already selected; use
-  // clickToggle or clearSelection to remove.
-  function boxSelect(start: { x: number; y: number }, end: { x: number; y: number }) {
+  // A box adds everything in it, or with `remove` takes it all away, whatever was
+  // chosen in it before
+  function boxSelect(
+    start: { x: number; y: number },
+    end: { x: number; y: number },
+    remove: boolean,
+  ) {
     const minX = Math.min(start.x, end.x);
     const maxX = Math.max(start.x, end.x);
     const minY = Math.min(start.y, end.y);
@@ -132,7 +152,8 @@
     for (const n of nodes) {
       const p = scene?.toScreen(n);
       if (p && p.x >= minX && p.x <= maxX && p.y >= minY && p.y <= maxY) {
-        next.add(n.node);
+        if (remove) next.delete(n.node);
+        else next.add(n.node);
       }
     }
     selected = next;
