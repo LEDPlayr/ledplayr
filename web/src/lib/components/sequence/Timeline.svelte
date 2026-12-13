@@ -48,7 +48,16 @@
     currentFrame: number;
     onSeek: (frame: number) => void;
     onRequestAddClip: (layerId: string) => void;
-    onSelectClip: (layerId: string, clip: Clip) => void;
+    /** A click on a clip. With `add`, it's added to or taken from the selection. */
+    onSelectClip: (layerId: string, clip: Clip, add: boolean) => void;
+    /** A double click on a clip, to edit it */
+    onOpenClip: (layerId: string, clip: Clip) => void;
+    /** A click on an empty part of a layer */
+    onPickLayer: (layerId: string) => void;
+    /** The clips that are selected */
+    selectedIds?: string[];
+    /** Where pasted clips go */
+    activeLayerId?: string;
     pxPerFrame?: number;
     snap?: boolean;
     /** What the ruler counts in */
@@ -64,6 +73,10 @@
     onSeek,
     onRequestAddClip,
     onSelectClip,
+    onOpenClip,
+    onPickLayer,
+    selectedIds = [],
+    activeLayerId,
     pxPerFrame = 4,
     snap = false,
     units = "frames",
@@ -236,7 +249,7 @@
     dragging = null;
 
     if (moved < CLICK_THRESHOLD_PX) {
-      onSelectClip(layerId, clip);
+      onSelectClip(layerId, clip, event.shiftKey || event.ctrlKey || event.metaKey);
     }
   }
 
@@ -599,7 +612,9 @@
 
     {#each project.layers as layer, index (layer.id)}
       <div
-        class="bg-base-100 border-base-300 flex items-center gap-1 border-b px-2 text-xs"
+        class="border-base-300 flex items-center gap-1 border-b px-2 text-xs"
+        class:bg-base-100={layer.id !== activeLayerId}
+        class:bg-base-200={layer.id === activeLayerId}
         style="height: {ROW_HEIGHT_PX}px;">
         <span class="grow truncate" title={layerSummary(layer)}>
           {layerSummary(layer)}
@@ -856,16 +871,29 @@
       {/each}
 
       {#each project.layers as layer (layer.id)}
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
         <div
-          class="bg-base-100 border-base-300 relative border-b"
-          style="height: {ROW_HEIGHT_PX}px;">
+          class="border-base-300 relative border-b"
+          class:bg-base-100={layer.id !== activeLayerId}
+          class:bg-base-200={layer.id === activeLayerId}
+          style="height: {ROW_HEIGHT_PX}px;"
+          onclick={() => onPickLayer(layer.id)}>
           {#each layer.clips as clip (clip.id)}
+            {@const selected = selectedIds.includes(clip.id)}
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
             <div
-              class="bg-primary/70 text-primary-content absolute top-0 h-full cursor-grab touch-none overflow-hidden rounded-sm px-1 text-xs whitespace-nowrap active:cursor-grabbing"
+              class="text-primary-content absolute top-0 h-full cursor-grab touch-none overflow-hidden rounded-sm px-1 text-xs whitespace-nowrap active:cursor-grabbing {selected
+                ? 'bg-primary ring-accent ring-2 ring-inset'
+                : 'bg-primary/70'}"
               style="left: {clip.start_frame * pxPerFrame}px; width: {clip.length_frames *
                 pxPerFrame}px;"
+              data-clip={clip.id}
+              aria-selected={selected}
               onclick={(e) => e.stopPropagation()}
+              ondblclick={(e) => {
+                e.stopPropagation();
+                onOpenClip(layer.id, clip);
+              }}
               onpointerdown={(e) => startDrag(e, clip, layer)}
               onpointermove={onDragMove}
               onpointerup={(e) => endDrag(e, layer.id)}>

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { AudioEnvelope } from "#lib/audioEnvelope.js";
   import type { Layout, Mesh, Scene } from "#lib/client/index.js";
+  import type { ClipBoard, Placement } from "#lib/clipEdit.js";
   import type { ClipModalTarget } from "#lib/components/sequence/ClipModal.svelte";
   import type { Clip, ClipEffect, SequenceProject } from "#lib/sequenceProject.js";
   import type { RulerUnits } from "#lib/timecode.js";
@@ -8,11 +9,16 @@
   import PhArrowLeft from "~icons/ph/arrow-left";
   import PhArrowSquareInDuotone from "~icons/ph/arrow-square-in-duotone";
   import PhArrowSquareOutDuotone from "~icons/ph/arrow-square-out-duotone";
+  import PhClipboardTextDuotone from "~icons/ph/clipboard-text-duotone";
+  import PhCopyDuotone from "~icons/ph/copy-duotone";
+  import PhCopySimpleDuotone from "~icons/ph/copy-simple-duotone";
   import PhFireDuotone from "~icons/ph/fire-duotone";
   import PhFloppyDiskDuotone from "~icons/ph/floppy-disk-duotone";
   import PhLightbulbFilamentDuotone from "~icons/ph/lightbulb-filament-duotone";
+  import PhNotePencilDuotone from "~icons/ph/note-pencil-duotone";
   import PhPauseDuotone from "~icons/ph/pause-duotone";
   import PhPlayDuotone from "~icons/ph/play-duotone";
+  import PhTrashDuotone from "~icons/ph/trash-duotone";
   import PhUsersThreeDuotone from "~icons/ph/users-three-duotone";
 
   import { Canvas } from "@threlte/core";
@@ -29,6 +35,15 @@
     runSequence,
     saveProject,
   } from "#lib/client/index.js";
+  import {
+    addClips,
+    copyClips,
+    duplicateClips,
+    loadClipBoard,
+    placeClips,
+    removeClips,
+    saveClipBoard,
+  } from "#lib/clipEdit.js";
   import Panel from "#lib/components/Panel.svelte";
   import ClipModal from "#lib/components/sequence/ClipModal.svelte";
   import Timeline from "#lib/components/sequence/Timeline.svelte";
@@ -88,10 +103,27 @@
     // A dialog's changes aren't in the project until it's saved
     if (!history || isTyping(e) || document.querySelector("dialog[open]")) return;
     const action = historyKey(e);
-    if (!action) return;
-    if (action === "undo") undo();
-    else if (action === "redo") redo();
-    else save();
+    if (action) {
+      if (action === "undo") undo();
+      else if (action === "redo") redo();
+      else save();
+      e.preventDefault();
+      return;
+    }
+
+    const ctrl = e.ctrlKey || e.metaKey;
+    const key = e.key.toLowerCase();
+    // Keys a focused button or link uses itself, and copying text that's selected
+    const onControl = e.target instanceof Element && e.target.closest("button, a, summary");
+    const copyingText = !!window.getSelection()?.toString();
+    const any = selection.length > 0;
+    if (ctrl && key === "c" && any && !copyingText) copySelection();
+    else if (ctrl && key === "v" && clipBoard) paste();
+    else if (ctrl && key === "d" && any) duplicateSelection();
+    else if (!ctrl && (key === "delete" || key === "backspace") && any) deleteSelection();
+    else if (!ctrl && key === "enter" && selection.length === 1 && !onControl) openSelection();
+    else if (key === "escape" && any) selectedIds = [];
+    else return;
     e.preventDefault();
   }
 
@@ -548,6 +580,86 @@
 
   let clipModalTarget: ClipModalTarget | undefined = $state();
 
+  let selectedIds: string[] = $state([]);
+  // Where pasted clips go
+  let activeLayerId: string | undefined = $state();
+  let clipBoard: ClipBoard | undefined = $state.raw();
+  onMount(() => (clipBoard = loadClipBoard()));
+
+  // The selected clips that are still there, as undo can take them away
+  const selection = $derived(
+    project
+      ? selectedIds.filter((id) =>
+          project?.layers.some((l) => l.clips.some((c) => c.id === id)),
+        )
+      : [],
+  );
+
+  function selectClip(layerId: string, clip: Clip, add: boolean) {
+    activeLayerId = layerId;
+    if (!add) selectedIds = [clip.id];
+    else if (selection.includes(clip.id))
+      selectedIds = selection.filter((id) => id !== clip.id);
+    else selectedIds = [...selection, clip.id];
+  }
+
+  function pickLayer(layerId: string) {
+    activeLayerId = layerId;
+    selectedIds = [];
+  }
+
+  /** Records a change as a step of its own, however soon after the last it comes */
+  function commit() {
+    if (project && history) history.record($state.snapshot(project) as SequenceProject);
+  }
+
+  const plainProject = () => $state.snapshot(project) as SequenceProject;
+
+  const clipCount = (n: number) => `${n} clip${n === 1 ? "" : "s"}`;
+
+  function copySelection() {
+    // Copied from a snapshot, as a `$state` can't be cloned
+    const board = project && copyClips(plainProject(), selection);
+    if (!board) return;
+    saveClipBoard(board);
+    clipBoard = board;
+    notify(`Copied ${clipCount(board.clips.length)}`, "info");
+  }
+
+  function place(result: { placement: Placement } | { error: string }) {
+    if (!project) return;
+    if ("error" in result) {
+      notify(result.error, "warning");
+      return;
+    }
+    selectedIds = addClips(project, result.placement);
+    commit();
+  }
+
+  /** At the playhead, with the top clip on the picked layer */
+  function paste() {
+    if (!project || !clipBoard) return;
+    const index = project.layers.findIndex((l) => l.id === activeLayerId);
+    place(placeClips(project, clipBoard, Math.max(0, index), currentFrame));
+  }
+
+  function duplicateSelection() {
+    if (project) place(duplicateClips(plainProject(), selection));
+  }
+
+  function deleteSelection() {
+    if (!project) return;
+    removeClips(project, selection);
+    selectedIds = [];
+    commit();
+  }
+
+  function openSelection() {
+    const layer = project?.layers.find((l) => l.clips.some((c) => c.id === selection[0]));
+    const clip = layer?.clips.find((c) => c.id === selection[0]);
+    if (layer && clip) requestEditClip(layer.id, clip);
+  }
+
   const clipModalLayer = $derived(
     project?.layers.find((l) => l.id === clipModalTarget?.layerId),
   );
@@ -578,10 +690,14 @@
         Object.assign(existing, clipData);
       }
     } else {
-      layer.clips.push({ id: newId(), ...clipData });
+      const id = newId();
+      layer.clips.push({ id, ...clipData });
+      selectedIds = [id];
+      activeLayerId = layer.id;
     }
 
     clipModalTarget = undefined;
+    commit();
   }
 
   function deleteClip() {
@@ -594,6 +710,7 @@
     layer.clips = layer.clips.filter((c) => c.id !== clipId);
 
     clipModalTarget = undefined;
+    commit();
   }
 
   $effect(() => {
@@ -618,7 +735,8 @@
   });
 </script>
 
-<svelte:window {onkeydown} />
+<!-- Clips copied in another tab can be pasted here -->
+<svelte:window {onkeydown} onstorage={() => (clipBoard = loadClipBoard())} />
 
 <svelte:document onvisibilitychange={reloadLayout} />
 
@@ -811,7 +929,42 @@
       </div>
     </Panel>
 
-    <Panel title="Timeline">
+    {#snippet timelineTools()}
+      <div class="flex flex-wrap items-center justify-end gap-1">
+        {#if selection.length > 0}
+          <span class="text-base-content/60 mr-1 text-xs">
+            {clipCount(selection.length)} selected
+          </span>
+          {#if selection.length === 1}
+            <button class="btn btn-xs" onclick={openSelection} title="Enter, or double-click">
+              <PhNotePencilDuotone />
+              Edit
+            </button>
+          {/if}
+          <button class="btn btn-xs" onclick={copySelection} title="Ctrl+C">
+            <PhCopyDuotone />
+            Copy
+          </button>
+          <button class="btn btn-xs" onclick={duplicateSelection} title="Ctrl+D">
+            <PhCopySimpleDuotone />
+            Duplicate
+          </button>
+          <button class="btn btn-xs" onclick={deleteSelection} title="Delete">
+            <PhTrashDuotone />
+            Delete
+          </button>
+        {/if}
+        <button
+          class="btn btn-xs"
+          disabled={!clipBoard || project?.layers.length === 0}
+          onclick={paste}
+          title="Ctrl+V. At the playhead, on the layer picked.">
+          <PhClipboardTextDuotone />
+          Paste
+        </button>
+      </div>
+    {/snippet}
+    <Panel title="Timeline" headerRight={timelineTools}>
       <Timeline
         bind:project
         bind:busy={timelineBusy}
@@ -823,7 +976,11 @@
         units={rulerUnits}
         onSeek={seek}
         onRequestAddClip={requestAddClip}
-        onSelectClip={requestEditClip} />
+        onSelectClip={selectClip}
+        onOpenClip={requestEditClip}
+        onPickLayer={pickLayer}
+        selectedIds={selection}
+        {activeLayerId} />
     </Panel>
   {:else}
     <p class="text-gray-500">Loading project...</p>

@@ -47,6 +47,27 @@ Everything is in frames, so a clip always starts and ends on a frame. Targets re
 models, submodels and groups by ID. `normalizeProject` reads a project into this shape
 when it's loaded, and is the only place that has to know about earlier versions.
 
+## Editing
+
+The editor page changes the project in place: it's a deep `$state`, and the timeline
+and the clip forms bind to it. Undo works from copies of it instead. `SnapshotHistory`
+(`web/src/lib/history.svelte.ts`) is given a snapshot whenever the project changes, by
+an effect that reads the whole of it, so nothing that changes it is missed. It keeps the
+ones that differ. Snapshots under half a second apart are one step, so a slider or a
+typed name is one undo. While a clip is dragged or resized, the timeline sets `busy`, and
+nothing is recorded until it's let go. Actions such as pasting record their change
+straight away, as a step of its own. Undo puts a copy of the step back as the project.
+
+`History` underneath keeps the steps and which one was saved. The layout editor uses it
+too, with layouts that are never changed in place. A save marks the step that was sent,
+so changes made while it's saving still show as unsaved.
+
+Copying, pasting, duplicating and deleting clips are in `web/src/lib/clipEdit.ts`. Copied
+clips are kept in `localStorage`, as a `ClipBoard`, with their starts relative to the
+earliest and their layers relative to the top one. It's shared by every tab, so clips go
+between projects, and has the frame length so they keep their timing at another rate.
+The system clipboard would need HTTPS. A paste either fits every clip or changes nothing.
+
 ## Compositing
 
 `composite` (`sequenceCompositor.ts`) draws one frame: a colour for every light in the

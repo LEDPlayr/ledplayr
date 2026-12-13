@@ -28,6 +28,40 @@ another screen. The ruler counts in frames, or in seconds.
 
 **Save** keeps the project. It isn't played anywhere until it's baked.
 
+### Editing clips
+
+Add a clip with the **+** on its layer. Click a clip to select it, and Shift-click or
+Ctrl-click to select more, on any layers. Double-click a clip, or press Enter, to change
+it. Drag a clip to move it, or drag either end to make it longer or shorter.
+
+When clips are selected, the timeline's toolbar can **Edit**, **Copy**, **Duplicate**
+or **Delete** them. **Paste** puts copied clips at the playhead, with the top one on the
+layer you last clicked. Click an empty part of a layer to move the playhead there and
+pick that layer. Clips stay where they were relative to each other, on the layers below
+if they came from more than one. Nothing is pasted if a clip would overlap another, or if
+there aren't enough layers. Duplicate puts the copies straight after the clips.
+
+Copied clips can be pasted into another project, even in another tab, and keep their
+timing if its frame rate is different.
+
+**Undo** and **Redo** step back and forward through every change since the project was
+opened. The page says when there are changes that aren't saved, and asks before leaving
+it.
+
+| Key | Does |
+| --- | --- |
+| Ctrl+Z | Undo |
+| Ctrl+Shift+Z or Ctrl+Y | Redo |
+| Ctrl+S | Save |
+| Ctrl+C | Copy the selected clips |
+| Ctrl+V | Paste |
+| Ctrl+D | Duplicate the selected clips |
+| Delete or Backspace | Delete the selected clips |
+| Enter | Change the selected clip |
+| Escape | Select nothing |
+
+On a Mac, use Cmd instead of Ctrl.
+
 ## Effects
 
 Choose an effect by name, or type to search. Each runs in one or more ways:
