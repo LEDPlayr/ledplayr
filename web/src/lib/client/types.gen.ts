@@ -4,6 +4,30 @@ export type ClientOptions = {
   baseUrl: `${string}://${string}` | (string & {});
 };
 
+/**
+ * The answer to a press
+ */
+export type Ack = {
+  button: number;
+  /**
+   * Whether the press did something
+   */
+  done: boolean;
+  /**
+   * `unknown` when the press was refused
+   */
+  error?: string | null;
+  seq: number;
+  /**
+   * Always `ack`
+   */
+  type: string;
+  v: number;
+};
+
+/**
+ * What pressing a button does
+ */
 export const Action = {
   NO_ACTION: "no_action",
   SCHEDULE: "schedule",
@@ -12,33 +36,121 @@ export const Action = {
   STOP: "stop",
 } as const;
 
+/**
+ * What pressing a button does
+ */
 export type Action = (typeof Action)[keyof typeof Action];
+
+export type AudioDevice = {
+  /**
+   * Whether this is the default device
+   */
+  is_default: boolean;
+  /**
+   * Device name
+   */
+  name: string;
+};
 
 export type BinaryFile = Blob | File;
 
+export type BluetoothConnect = {
+  /**
+   * MAC address of device to connect
+   */
+  mac_address: string;
+};
+
+export type BluetoothDevice = {
+  /**
+   * Whether device is currently connected
+   */
+  connected: boolean;
+  /**
+   * Device type (if detectable)
+   */
+  device_type?: string | null;
+  /**
+   * Device MAC address
+   */
+  mac_address: string;
+  /**
+   * Device name (if available)
+   */
+  name?: string | null;
+};
+
+/**
+ * A button, which tells LEDPlayr when it's pressed. See docs/ButtonProtocol.md.
+ */
 export type Button = {
-  action: Action;
-  action_target: string;
-  battery: number;
+  /**
+   * The percentage left, from its last status report, if it's on a battery
+   */
+  battery?: number | null;
+  double_action: Action;
+  double_target: string;
+  /**
+   * What's wrong, from its last status report, or empty
+   */
   error: string;
+  /**
+   * From 1 to 65535, given out when it's added
+   */
   id: number;
-  input: boolean;
-  last: number;
-  now: number;
-  status: string;
+  /**
+   * Sent with every message, to show it's this button
+   */
+  key: string;
+  /**
+   * When it was last heard from, in Unix seconds
+   */
+  last_heard?: number | null;
+  /**
+   * When it was last pressed, in Unix seconds
+   */
+  last_pressed?: number | null;
+  long_action: Action;
+  long_target: string;
+  name: string;
+  /**
+   * The receiver it's heard through, or none for HTTP
+   */
+  receiver?: string | null;
+  short_action: Action;
+  /**
+   * The playlist or sequence a short press plays, if it plays one
+   */
+  short_target: string;
 };
 
-export type ChannelOutput = {
-  channelCount: number;
-  enabled: boolean;
-  startChannel: number;
-  timeout: number;
-  type: string;
-  universes: Array<Universe>;
+/**
+ * A button's settings: what it's called, where it's heard, and what it does
+ */
+export type ButtonSettings = {
+  double_action: Action;
+  double_target: string;
+  long_action: Action;
+  long_target: string;
+  name: string;
+  /**
+   * The receiver it's heard through, or none for HTTP
+   */
+  receiver?: string | null;
+  short_action: Action;
+  short_target: string;
 };
 
-export type Channels = {
-  channelOutputs: Array<ChannelOutput>;
+/**
+ * Which model each part of a sequence's frames belongs to
+ */
+export type ChannelMap = Array<ChannelMapEntry>;
+
+export type ChannelMapEntry = {
+  channel_offset: number;
+  channels_per_node: number;
+  model_id: string;
+  node_count: number;
 };
 
 export type Chase = {
@@ -52,24 +164,141 @@ export type Color = {
   r: number;
 };
 
-export type DiskUtilization = {
-  Media: FreeTotal;
-  Root: FreeTotal;
+/**
+ * One thing, as it is on each side
+ */
+export type Compared = {
+  difference: Difference;
+  here_modified?: string | null;
+  /**
+   * What it uses here, and there. Copying it offers to copy these too.
+   */
+  here_needs: Array<SyncRef>;
+  kind: SyncKind;
+  name: string;
+  there_modified?: string | null;
+  there_needs: Array<SyncRef>;
 };
+
+/**
+ * How this LEDPlayr differs from another
+ */
+export type Comparison = {
+  /**
+   * The other LEDPlayr, as `host:port`
+   */
+  address: string;
+  items: Array<Compared>;
+  version: string;
+};
+
+export type Controller = {
+  address: string;
+  enabled: boolean;
+  id: string;
+  name: string;
+  /**
+   * What's connected, in data order
+   */
+  wiring: Array<WiringEntry>;
+};
+
+/**
+ * Something that couldn't be copied, and why
+ */
+export type CopyFailure = SyncRef & {
+  error: string;
+};
+
+/**
+ * What to copy, and which way
+ */
+export type CopyRequest = {
+  direction: Direction;
+  items: Array<SyncRef>;
+  /**
+   * The other LEDPlayr's address, like `192.168.1.20` or `ledplayr.local:3000`
+   */
+  with: string;
+};
+
+/**
+ * What was copied, and what wasn't
+ */
+export type CopyResult = {
+  copied: Array<SyncRef>;
+  failed: Array<CopyFailure>;
+};
+
+export const Difference = {
+  SAME: "same",
+  DIFFERENT: "different",
+  ONLY_HERE: "only_here",
+  ONLY_THERE: "only_there",
+} as const;
+
+export type Difference = (typeof Difference)[keyof typeof Difference];
+
+/**
+ * Which way to copy
+ */
+export const Direction = { PUSH: "push", PULL: "pull" } as const;
+
+/**
+ * Which way to copy
+ */
+export type Direction = (typeof Direction)[keyof typeof Direction];
 
 export type FileUpload = {
   /**
-   * File or files to upload
+   * File to upload. Can be repeated.
    */
-  myfile: Blob | File;
+  file: Blob | File;
 };
 
-export type FreeTotal = {
-  Free: number;
-  Total: number;
+/**
+ * An ordered set of models and submodels. Order sets the direction effects
+ * cascade in, so it must be preserved.
+ */
+export type Group = {
+  id: string;
+  members: Array<GroupMember>;
+  name: string;
+};
+
+export type GroupMember =
+  | {
+      kind: "model";
+      model_id: string;
+    }
+  | {
+      kind: "submodel";
+      model_id: string;
+      submodel_id: string;
+    };
+
+/**
+ * Everything about the physical show, stored as one document so models and
+ * wiring can't get out of step
+ */
+export type Layout = {
+  controllers: Array<Controller>;
+  groups: Array<Group>;
+  imported_channel_map?: ChannelMap | null;
+  models: Array<Model>;
+  /**
+   * Goes up every time the layout is saved
+   */
+  revision: number;
+  version: number;
 };
 
 export type Mesh = {
+  /**
+   * The power the house's colours are raised to: 1 shows them as they are, and more
+   * than 1 darkens the middle tones
+   */
+  gamma: number;
   id: number;
   name: string;
   pos_x: number;
@@ -84,34 +313,33 @@ export type Mesh = {
 };
 
 export type Model = {
-  ChannelCount: number;
-  ChannelCountPerNode: number;
-  Name: string;
-  Orientation: string;
-  StartChannel: number;
-  StartCorner: string;
-  StrandsPerString: number;
-  StringCount: number;
-  Type: string;
-  xLights: boolean;
-};
-
-export type Models = {
-  models: Array<Model>;
-};
-
-export type NewButton = {
-  action?: null | Action;
-  action_target?: string | null;
-  battery: number;
-  error: string;
-  input: boolean;
-  last: number;
-  now?: number | null;
-  status: string;
+  channels_per_node: number;
+  id: string;
+  name: string;
+  /**
+   * Node positions relative to the model, in data order
+   */
+  nodes: Array<Array<number>>;
+  placement: Placement;
+  /**
+   * Settings the editor uses to regenerate `nodes`. Only the frontend
+   * interprets this. Imported and custom models don't have one.
+   */
+  shape?: {
+    [key: string]: unknown;
+  } | null;
+  /**
+   * Number of nodes in each strand, in data order
+   */
+  strands: Array<number>;
+  submodels: Array<Submodel>;
 };
 
 export type NewMesh = {
+  /**
+   * Left out by older LEDPlayrs, which show the house's colours as they are
+   */
+  gamma?: number;
   name: string;
   pos_x: number;
   pos_y: number;
@@ -136,6 +364,56 @@ export type NewScene = {
   ctrl_y: number;
   ctrl_z: number;
   name: string;
+};
+
+export type NodeRange = {
+  count: number;
+  start: number;
+};
+
+/**
+ * What the player is doing, and what it's playing
+ */
+export type NowPlaying = {
+  /**
+   * How long the sequence is
+   */
+  duration_ms?: number | null;
+  /**
+   * How far into the sequence it was when this was sent
+   */
+  elapsed_ms?: number | null;
+  /**
+   * How many times the playlist plays, or null if it goes on until it's stopped
+   */
+  loop_count?: number | null;
+  /**
+   * Which time round the playlist it is, from 1
+   */
+  loop_number?: number | null;
+  /**
+   * What plays after this sequence, if anything
+   */
+  next_sequence?: string | null;
+  /**
+   * The playlist it's playing from, if it's playing one
+   */
+  playlist?: string | null;
+  sequence?: string | null;
+  status: PlayerStatus;
+  /**
+   * The date on the player's clock, so the page can say when shows are from it
+   */
+  today: string;
+  /**
+   * When the schedule it's playing for ends, as a time of day on the player's clock
+   */
+  until?: string | null;
+  /**
+   * The shows still to start on the next day that has any, earliest first. They start
+   * whether or not the scheduler is running now.
+   */
+  upcoming: Array<UpcomingShow>;
 };
 
 export type NumberedPlaylist = {
@@ -166,6 +444,69 @@ export const Pattern = {
 
 export type Pattern = (typeof Pattern)[keyof typeof Pattern];
 
+/**
+ * A picture, GIF or video, as frames the size the lights need. The browser makes the
+ * frames when it's uploaded, and they're kept with the original.
+ */
+export type Picture = {
+  columns: number;
+  /**
+   * How long each frame shows, in milliseconds
+   */
+  durations_ms: Array<number>;
+  /**
+   * What each frame is called, when the picture was made from several images: the
+   * name of the image it came from. A face's are how its mouth shapes are found.
+   */
+  frame_names?: Array<string> | null;
+  /**
+   * Frames are kept side by side in images of this many frames, `columns` across
+   */
+  frames_per_sheet: number;
+  height: number;
+  /**
+   * Taken from the folder it's kept in
+   */
+  name: string;
+  original_height: number;
+  /**
+   * The name of the file it was made from
+   */
+  original_name: string;
+  /**
+   * The size of the original, in pixels
+   */
+  original_width: number;
+  /**
+   * Of each frame, in pixels
+   */
+  width: number;
+};
+
+export type PictureUpload = {
+  /**
+   * `frames-0.png`, `frames-1.png` and so on
+   */
+  frames: Array<Blob | File>;
+  /**
+   * The file it was made from, as `original.` and its extension. A picture made from
+   * several images keeps them in a zip.
+   */
+  original: Blob | File;
+  /**
+   * `picture.json`, describing the frames
+   */
+  picture: Blob | File;
+};
+
+export type Placement = {
+  position: [number, number, number];
+  /**
+   * Euler angles in radians, applied in XYZ order
+   */
+  rotation: [number, number, number];
+};
+
 export type PlayerState =
   | "schedule"
   | {
@@ -190,30 +531,133 @@ export const PlayerStatus = {
 export type PlayerStatus = (typeof PlayerStatus)[keyof typeof PlayerStatus];
 
 export type Playlist = {
-  desc: string;
-  empty: boolean;
-  leadIn: Array<PlaylistEntry>;
-  leadOut: Array<PlaylistEntry>;
-  loopCount: number;
-  mainPlaylist: Array<PlaylistEntry>;
-  name?: string | null;
-  playlistInfo?: null | PlaylistInfo;
-  random: boolean;
+  description: string;
+  entries: Array<PlaylistEntry>;
+  loop_count: number;
+  name: string;
+  /**
+   * Keep playing until stopped, ignoring `loop_count`
+   */
   repeat: boolean;
-  version: number;
 };
 
 export type PlaylistEntry = {
+  /**
+   * Length in seconds. Ignored when saving.
+   */
   duration?: number | null;
   enabled: boolean;
-  playOnce: boolean;
-  sequenceName: string;
-  type: string;
+  /**
+   * Move on after playing once, rather than repeating this sequence
+   */
+  play_once: boolean;
+  sequence: string;
 };
 
-export type PlaylistInfo = {
-  total_duration: number;
-  total_items: number;
+/**
+ * How a button was pressed. The button decides, as only it knows the timing.
+ */
+export const PressKind = {
+  SHORT: "short",
+  DOUBLE: "double",
+  LONG: "long",
+} as const;
+
+/**
+ * How a button was pressed. The button decides, as only it knows the timing.
+ */
+export type PressKind = (typeof PressKind)[keyof typeof PressKind];
+
+/**
+ * One thing that needs attention
+ */
+export type Problem = {
+  kind: ProblemKind;
+  /**
+   * The page where it's put right
+   */
+  link?: string | null;
+  message: string;
+};
+
+/**
+ * What's wrong, so the page can offer the right way to put it right
+ */
+export const ProblemKind = {
+  SCHEDULER_STOPPED: "scheduler_stopped",
+  NO_LAYOUT: "no_layout",
+  UNREACHABLE: "unreachable",
+  CONTROLLER_OFF: "controller_off",
+  UNWIRED: "unwired",
+  EMPTY_PLAYLIST: "empty_playlist",
+  OUT_OF_DATE: "out_of_date",
+  MISSING_FILE: "missing_file",
+  LOW_BATTERY: "low_battery",
+  RECEIVER_CLOSED: "receiver_closed",
+  BUTTON_QUIET: "button_quiet",
+  RECEIVER_GONE: "receiver_gone",
+} as const;
+
+/**
+ * What's wrong, so the page can offer the right way to put it right
+ */
+export type ProblemKind = (typeof ProblemKind)[keyof typeof ProblemKind];
+
+/**
+ * An editable sequence-editor project document. The shape is owned and
+ * validated by the frontend; the backend only stores/retrieves it as opaque JSON.
+ */
+export type ProjectDocument = {
+  [key: string]: unknown;
+};
+
+/**
+ * A lightweight summary of a saved sequence-editor project, for the
+ * listing page - avoids the frontend needing to fetch every project's
+ * full (and only frontend-shaped) document just to show a few at-a-glance
+ * fields. Extracted from the opaque JSON document via plain field access
+ * (see `web/src/lib/sequenceProject.ts`'s `SequenceProject`/`Layer` shape,
+ * which the backend otherwise never parses); any project document that
+ * doesn't have a given field simply reports the listed default rather than
+ * failing the whole listing.
+ */
+export type ProjectSummary = {
+  /**
+   * Number of clips on the project's audio lane - a legacy project still
+   * holding the old single `audio_track` string (and no `audio_clips`
+   * array) reports 1, matching what the frontend's `normalizeProject`
+   * would synthesize on load.
+   */
+  audio_clip_count: number;
+  duration_frames: number;
+  layer_count: number;
+  name: string;
+  /**
+   * Milliseconds a frame, 25 if the project doesn't say
+   */
+  step_time_ms: number;
+};
+
+/**
+ * A button's settings, and its key if it's being given one
+ */
+export type PutButton = ButtonSettings & {
+  /**
+   * Left out to keep its key, or give a new button a new one
+   */
+  key?: string | null;
+};
+
+/**
+ * A serial port that buttons are heard through, from the config
+ */
+export type Receiver = {
+  device: string;
+  name: string;
+  /**
+   * Whether its port is open now
+   */
+  open: boolean;
 };
 
 export type Scene = {
@@ -248,6 +692,17 @@ export type Schedule = {
   wednesday: boolean;
 };
 
+/**
+ * The part of a model a submodel covers
+ */
+export type Selection =
+  | {
+      nodes: Array<number>;
+    }
+  | {
+      strands: Array<number>;
+    };
+
 export type Sequence =
   | {
       solid: Color;
@@ -270,31 +725,46 @@ export type Sequence =
 
 export type SequenceMeta = {
   /**
-   * Number of channels
+   * Associated audio track filename
    */
-  ChannelCount: number;
+  audio_track?: string | null;
+  channel_count: number;
+  frame_count: number;
+  name: string;
   /**
-   * ID of the sequence (Likely the creation timestamp)
+   * Whether the layout has changed in a way that could affect how this
+   * looks since it was baked. Always false for sequences that weren't.
    */
-  ID: string;
+  out_of_date: boolean;
   /**
-   * Name of the sequence
+   * The project this was baked from
    */
-  Name: string;
-  /**
-   * Number of framess
-   */
-  NumFrames: number;
-  /**
-   * Step time in milliseconds
-   */
-  StepTime: number;
+  source_project?: string | null;
+  step_time_ms: number;
   /**
    * Any additional variables
    */
-  variableHeaders: {
+  variables: {
     [key: string]: string;
   };
+};
+
+/**
+ * What a sequence needs besides its file to be the same on another LEDPlayr. An
+ * upload can include it, as a field called `sequence` before the file.
+ */
+export type SequenceSync = {
+  audio_track?: string | null;
+  channel_map?: ChannelMap | null;
+  layout_fingerprint?: string | null;
+  source_project?: string | null;
+};
+
+export type SetDefaultAudio = {
+  /**
+   * Name of device to set as default
+   */
+  device_name: string;
 };
 
 export type Status = {
@@ -308,106 +778,118 @@ export type Status = {
   status: string;
 };
 
-export type SystemInfo = {
-  /**
-   * The CVS branch we're running on
-   */
-  Branch: string;
-  /**
-   * The description of this system
-   */
-  HostDescription: string;
-  /**
-   * Hostname of the system
-   */
-  HostName: string;
-  /**
-   * The IP addresses for this host
-   */
-  IPs: Array<string>;
-  /**
-   * The kernel version
-   */
-  Kernel: string;
-  /**
-   * The version for CVS
-   */
-  LocalGitVersion: string;
-  /**
-   * The logo of this system
-   */
-  Logo: string;
-  /**
-   * The mode of this system
-   */
-  Mode: string;
-  /**
-   * The OS Release
-   */
-  OSRelease: string;
-  /**
-   * The OS Version
-   */
-  OSVersion: string;
-  /**
-   * The platform we're running on
-   */
-  Platform: string;
-  /**
-   * The latest upstream CVS version
-   */
-  RemoteGitVersion: string;
-  /**
-   * Any additional contex to the platform
-   */
-  SubPlatform: string;
-  /**
-   * The location of updates
-   */
-  UpgradeSource: string;
-  /**
-   * The current system utilization
-   */
-  Utilization: SystemUtilization;
-  /**
-   * The platform we're running on
-   */
-  Variant: string;
-  /**
-   * The version of "FPPF" we're runnnig
-   */
-  Version: string;
-  /**
-   * The background color to use in the UI
-   */
-  backgroundColor: string;
-  /**
-   * Is multisync supported
-   */
-  multisync: boolean;
-  /**
-   * The type of system
-   */
-  typeId: number;
-  /**
-   * The persistent UUID for this system
-   */
-  uuid: string;
+export type Submodel = Selection & {
+  id: string;
+  name: string;
 };
 
-export type SystemUtilization = {
-  CPU: number;
-  Disk: DiskUtilization;
-  Memory: number;
-  Uptime: string;
+/**
+ * One thing, and a hash of what it is
+ */
+export type SyncItem = {
+  hash: string;
+  kind: SyncKind;
+  /**
+   * When it last changed, if that's known. Only things that are all file, with
+   * nothing in the database, know.
+   */
+  modified?: string | null;
+  name: string;
+  /**
+   * What it uses, such as a sequence's audio
+   */
+  needs?: Array<SyncRef>;
+};
+
+/**
+ * The kinds of thing that can be synced, in the order they're shown
+ */
+export const SyncKind = {
+  LAYOUT: "layout",
+  MESH: "mesh",
+  SCENE: "scene",
+  AUDIO: "audio",
+  PICTURE: "picture",
+  PROJECT: "project",
+  SEQUENCE: "sequence",
+  PLAYLIST: "playlist",
+  SCHEDULE: "schedule",
+  BUTTON: "button",
+} as const;
+
+/**
+ * The kinds of thing that can be synced, in the order they're shown
+ */
+export type SyncKind = (typeof SyncKind)[keyof typeof SyncKind];
+
+/**
+ * Everything an LEDPlayr has
+ */
+export type SyncManifest = {
+  items: Array<SyncItem>;
+  version: string;
+};
+
+/**
+ * One thing, by its kind and name
+ */
+export type SyncRef = {
+  kind: SyncKind;
+  name: string;
+};
+
+/**
+ * The device LEDPlayr is running on
+ */
+export type System = {
+  hostname: string;
+  kernel: string;
+  /**
+   * Load average over the last minute
+   */
+  load?: number | null;
+  /**
+   * Proportion of memory in use, from 0 to 1
+   */
+  memory?: number | null;
+  os?: string | null;
+  /**
+   * LEDPlayr's version
+   */
+  version: string;
+};
+
+export type Test = {
+  sequence: Sequence;
+  target: TestTarget;
 };
 
 export type TestSpec = {
   step_ms: number;
-  tests: {
-    [key: string]: Sequence;
-  };
+  /**
+   * Later tests are shown over earlier ones, where they cover the same lights
+   */
+  tests: Array<Test>;
 };
+
+/**
+ * What a test runs along. A group's members are treated as one string of lights,
+ * in the group's order.
+ */
+export type TestTarget =
+  | {
+      model_id: string;
+      type: "model";
+    }
+  | {
+      model_id: string;
+      submodel_id: string;
+      type: "submodel";
+    }
+  | {
+      group_id: string;
+      type: "group";
+    };
 
 export type TimeAndTimezone = {
   /**
@@ -420,31 +902,61 @@ export type TimeAndTimezone = {
   timezone: string;
 };
 
-export type Universe = {
-  active: boolean;
-  address: string;
-  channelCount: number;
-  deDuplicate: boolean;
-  description: string;
-  id: number;
-  monitor: boolean;
-  priority: number;
-  startChannel: number;
-  type: number;
+/**
+ * What came of trying a press
+ */
+export type Tried = {
+  /**
+   * Whether it did something
+   */
+  done: boolean;
 };
 
+/**
+ * Trying a press from the UI
+ */
+export type TryPress = {
+  kind?: PressKind;
+};
+
+/**
+ * A time a schedule will start a show
+ */
+export type UpcomingShow = {
+  end: string;
+  playlist: string;
+  schedule: string;
+  /**
+   * On the player's clock
+   */
+  start: string;
+};
+
+export type UpdateSequence = {
+  /**
+   * Associated audio track filename, or null for none
+   */
+  audio_track?: string | null;
+};
+
+export type WiringEntry =
+  | {
+      model_id: string;
+      range?: NodeRange | null;
+    }
+  | {
+      channels_per_node: number;
+      skip: number;
+    };
+
 export type NewButtonData = {
-  body: NewButton;
+  body: ButtonSettings;
   path?: never;
   query?: never;
   url: "/api/button";
 };
 
 export type NewButtonErrors = {
-  /**
-   * Incomplete button supplied
-   */
-  422: Status;
   /**
    * Something went wrong
    */
@@ -455,9 +967,9 @@ export type NewButtonError = NewButtonErrors[keyof NewButtonErrors];
 
 export type NewButtonResponses = {
   /**
-   * The button was created
+   * The button that was added
    */
-  201: Status;
+  201: Button;
 };
 
 export type NewButtonResponse = NewButtonResponses[keyof NewButtonResponses];
@@ -531,7 +1043,7 @@ export type GetButtonResponses = {
 export type GetButtonResponse = GetButtonResponses[keyof GetButtonResponses];
 
 export type UpdateButtonData = {
-  body: NewButton;
+  body: PutButton;
   path: {
     /**
      * The ID of the button
@@ -544,9 +1056,9 @@ export type UpdateButtonData = {
 
 export type UpdateButtonErrors = {
   /**
-   * Incomplete button supplied
+   * The ID or key isn't allowed
    */
-  422: Status;
+  400: Status;
   /**
    * Something went wrong
    */
@@ -557,12 +1069,76 @@ export type UpdateButtonError = UpdateButtonErrors[keyof UpdateButtonErrors];
 
 export type UpdateButtonResponses = {
   /**
-   * The requested button was updated
+   * The button as it is now
    */
-  200: Status;
+  200: Button;
 };
 
 export type UpdateButtonResponse = UpdateButtonResponses[keyof UpdateButtonResponses];
+
+export type NewButtonKeyData = {
+  body?: never;
+  path: {
+    /**
+     * The ID of the button
+     */
+    button: number;
+  };
+  query?: never;
+  url: "/api/button/{button}/key";
+};
+
+export type NewButtonKeyErrors = {
+  /**
+   * There's no such button
+   */
+  404: Status;
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type NewButtonKeyError = NewButtonKeyErrors[keyof NewButtonKeyErrors];
+
+export type NewButtonKeyResponses = {
+  /**
+   * The button, with its new key
+   */
+  200: Button;
+};
+
+export type NewButtonKeyResponse = NewButtonKeyResponses[keyof NewButtonKeyResponses];
+
+export type TryPressData = {
+  body: TryPress;
+  path: {
+    /**
+     * The ID of the button
+     */
+    button: number;
+  };
+  query?: never;
+  url: "/api/button/{button}/press";
+};
+
+export type TryPressErrors = {
+  /**
+   * There's no such button
+   */
+  404: Status;
+};
+
+export type TryPressError = TryPressErrors[keyof TryPressErrors];
+
+export type TryPressResponses = {
+  /**
+   * Whether it did something
+   */
+  200: Tried;
+};
+
+export type TryPressResponse = TryPressResponses[keyof TryPressResponses];
 
 export type ListButtonsData = {
   body?: never;
@@ -589,59 +1165,200 @@ export type ListButtonsResponses = {
 
 export type ListButtonsResponse = ListButtonsResponses[keyof ListButtonsResponses];
 
-export type GetOutputsData = {
+export type ButtonMessageData = {
+  body: string;
+  path?: never;
+  query?: never;
+  url: "/api/buttons/message";
+};
+
+export type ButtonMessageErrors = {
+  /**
+   * The message couldn't be read
+   */
+  400: Status;
+  /**
+   * The status report was refused
+   */
+  403: Status;
+};
+
+export type ButtonMessageError = ButtonMessageErrors[keyof ButtonMessageErrors];
+
+export type ButtonMessageResponses = {
+  /**
+   * A press's acknowledgement
+   */
+  200: Ack;
+  /**
+   * The status report was taken
+   */
+  204: void;
+};
+
+export type ButtonMessageResponse = ButtonMessageResponses[keyof ButtonMessageResponses];
+
+export type ListReceiversData = {
   body?: never;
   path?: never;
   query?: never;
-  url: "/api/channel/output/universeOutputs";
+  url: "/api/buttons/receivers";
 };
 
-export type GetOutputsErrors = {
+export type ListReceiversResponses = {
   /**
-   * Outputs not found
+   * The receivers
    */
-  404: Status;
-  /**
-   * Something went wrong
-   */
-  500: Status;
+  200: Array<Receiver>;
 };
 
-export type GetOutputsError = GetOutputsErrors[keyof GetOutputsErrors];
+export type ListReceiversResponse = ListReceiversResponses[keyof ListReceiversResponses];
 
-export type GetOutputsResponses = {
-  /**
-   * Ouputs downloaded successfully
-   */
-  200: Channels;
-};
-
-export type GetOutputsResponse = GetOutputsResponses[keyof GetOutputsResponses];
-
-export type UploadOutputsData = {
-  body: Channels;
+export type SetDefaultAudioDeviceData = {
+  body: SetDefaultAudio;
   path?: never;
   query?: never;
-  url: "/api/channel/output/universeOutputs";
+  url: "/api/config/audio/default";
 };
 
-export type UploadOutputsErrors = {
+export type SetDefaultAudioDeviceErrors = {
+  /**
+   * Invalid device name or device not found
+   */
+  400: Status;
   /**
    * Something went wrong
    */
   500: Status;
 };
 
-export type UploadOutputsError = UploadOutputsErrors[keyof UploadOutputsErrors];
+export type SetDefaultAudioDeviceError =
+  SetDefaultAudioDeviceErrors[keyof SetDefaultAudioDeviceErrors];
 
-export type UploadOutputsResponses = {
+export type SetDefaultAudioDeviceResponses = {
   /**
-   * Outputs uploaded successfully
+   * Default audio device set successfully
    */
   200: Status;
 };
 
-export type UploadOutputsResponse = UploadOutputsResponses[keyof UploadOutputsResponses];
+export type SetDefaultAudioDeviceResponse =
+  SetDefaultAudioDeviceResponses[keyof SetDefaultAudioDeviceResponses];
+
+export type ListAudioDevicesData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/config/audio/devices";
+};
+
+export type ListAudioDevicesErrors = {
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type ListAudioDevicesError = ListAudioDevicesErrors[keyof ListAudioDevicesErrors];
+
+export type ListAudioDevicesResponses = {
+  /**
+   * List of audio devices
+   */
+  200: Array<AudioDevice>;
+};
+
+export type ListAudioDevicesResponse =
+  ListAudioDevicesResponses[keyof ListAudioDevicesResponses];
+
+export type ConnectBluetoothDeviceData = {
+  body: BluetoothConnect;
+  path?: never;
+  query?: never;
+  url: "/api/config/bluetooth/connect";
+};
+
+export type ConnectBluetoothDeviceErrors = {
+  /**
+   * Invalid MAC address or device not found
+   */
+  400: Status;
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type ConnectBluetoothDeviceError =
+  ConnectBluetoothDeviceErrors[keyof ConnectBluetoothDeviceErrors];
+
+export type ConnectBluetoothDeviceResponses = {
+  /**
+   * Device connected successfully
+   */
+  200: Status;
+};
+
+export type ConnectBluetoothDeviceResponse =
+  ConnectBluetoothDeviceResponses[keyof ConnectBluetoothDeviceResponses];
+
+export type ListBluetoothDevicesData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/config/bluetooth/devices";
+};
+
+export type ListBluetoothDevicesErrors = {
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type ListBluetoothDevicesError =
+  ListBluetoothDevicesErrors[keyof ListBluetoothDevicesErrors];
+
+export type ListBluetoothDevicesResponses = {
+  /**
+   * List of Bluetooth devices
+   */
+  200: Array<BluetoothDevice>;
+};
+
+export type ListBluetoothDevicesResponse =
+  ListBluetoothDevicesResponses[keyof ListBluetoothDevicesResponses];
+
+export type DisconnectBluetoothDeviceData = {
+  body: BluetoothConnect;
+  path?: never;
+  query?: never;
+  url: "/api/config/bluetooth/disconnect";
+};
+
+export type DisconnectBluetoothDeviceErrors = {
+  /**
+   * Invalid MAC address or device not found
+   */
+  400: Status;
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type DisconnectBluetoothDeviceError =
+  DisconnectBluetoothDeviceErrors[keyof DisconnectBluetoothDeviceErrors];
+
+export type DisconnectBluetoothDeviceResponses = {
+  /**
+   * Device disconnected successfully
+   */
+  200: Status;
+};
+
+export type DisconnectBluetoothDeviceResponse =
+  DisconnectBluetoothDeviceResponses[keyof DisconnectBluetoothDeviceResponses];
 
 export type GetCurrentTimeAndTimezoneData = {
   body?: never;
@@ -728,59 +1445,63 @@ export type ListTimezonesResponses = {
 
 export type ListTimezonesResponse = ListTimezonesResponses[keyof ListTimezonesResponses];
 
-export type GetDisplayData = {
+export type GetLayoutData = {
   body?: never;
   path?: never;
   query?: never;
-  url: "/api/configfile/virtualdisplaymap";
+  url: "/api/layout";
 };
 
-export type GetDisplayErrors = {
-  /**
-   * VirtualDisplayMap not found
-   */
-  404: Status;
+export type GetLayoutErrors = {
   /**
    * Something went wrong
    */
   500: Status;
 };
 
-export type GetDisplayError = GetDisplayErrors[keyof GetDisplayErrors];
+export type GetLayoutError = GetLayoutErrors[keyof GetLayoutErrors];
 
-export type GetDisplayResponses = {
+export type GetLayoutResponses = {
   /**
-   * VirtualDisplayMap downloaded successfully
+   * The layout
    */
-  200: string;
+  200: Layout;
 };
 
-export type GetDisplayResponse = GetDisplayResponses[keyof GetDisplayResponses];
+export type GetLayoutResponse = GetLayoutResponses[keyof GetLayoutResponses];
 
-export type UploadDisplayData = {
-  body: Blob | File;
+export type SaveLayoutData = {
+  body: Layout;
   path?: never;
   query?: never;
-  url: "/api/configfile/virtualdisplaymap";
+  url: "/api/layout";
 };
 
-export type UploadDisplayErrors = {
+export type SaveLayoutErrors = {
+  /**
+   * The layout isn't valid
+   */
+  400: Status;
+  /**
+   * The layout has changed since it was read
+   */
+  409: Status;
   /**
    * Something went wrong
    */
   500: Status;
 };
 
-export type UploadDisplayError = UploadDisplayErrors[keyof UploadDisplayErrors];
+export type SaveLayoutError = SaveLayoutErrors[keyof SaveLayoutErrors];
 
-export type UploadDisplayResponses = {
+export type SaveLayoutResponses = {
   /**
-   * VDM uploaded successfully
+   * The saved layout, with its new revision
    */
-  200: Status;
+  200: Layout;
 };
 
-export type UploadDisplayResponse = UploadDisplayResponses[keyof UploadDisplayResponses];
+export type SaveLayoutResponse = SaveLayoutResponses[keyof SaveLayoutResponses];
 
 export type GetLogData = {
   body?: never;
@@ -841,6 +1562,95 @@ export type ListLogsResponses = {
 
 export type ListLogsResponse = ListLogsResponses[keyof ListLogsResponses];
 
+export type ListMediaData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/media";
+};
+
+export type ListMediaErrors = {
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type ListMediaError = ListMediaErrors[keyof ListMediaErrors];
+
+export type ListMediaResponses = {
+  /**
+   * The requested media files
+   */
+  200: Array<string>;
+};
+
+export type ListMediaResponse = ListMediaResponses[keyof ListMediaResponses];
+
+export type DelMediaData = {
+  body?: never;
+  path: {
+    /**
+     * The media file to delete
+     */
+    filename: string;
+  };
+  query?: never;
+  url: "/api/media/{filename}";
+};
+
+export type DelMediaErrors = {
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type DelMediaError = DelMediaErrors[keyof DelMediaErrors];
+
+export type DelMediaResponses = {
+  /**
+   * The media file was removed
+   */
+  200: Status;
+};
+
+export type DelMediaResponse = DelMediaResponses[keyof DelMediaResponses];
+
+export type GetMediaData = {
+  body?: never;
+  path: {
+    /**
+     * The media file to download
+     */
+    filename: string;
+  };
+  query?: never;
+  url: "/api/media/{filename}";
+};
+
+export type GetMediaErrors = {
+  /**
+   * The media file wasn't found
+   */
+  404: Status;
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type GetMediaError = GetMediaErrors[keyof GetMediaErrors];
+
+export type GetMediaResponses = {
+  /**
+   * The requested media file
+   */
+  200: Blob | File;
+};
+
+export type GetMediaResponse = GetMediaResponses[keyof GetMediaResponses];
+
 export type NewMeshData = {
   body: NewMesh;
   path?: never;
@@ -897,7 +1707,7 @@ export type DelMeshError = DelMeshErrors[keyof DelMeshErrors];
 
 export type DelMeshResponses = {
   /**
-   * The requested mesh was deleted
+   * The requested mesh was deleted, with its file
    */
   200: Status;
 };
@@ -997,16 +1807,51 @@ export type ListMeshesResponses = {
 
 export type ListMeshesResponse = ListMeshesResponses[keyof ListMeshesResponses];
 
-export type ListModelsData = {
+export type DelPictureData = {
   body?: never;
-  path?: never;
+  path: {
+    /**
+     * The picture
+     */
+    name: string;
+  };
   query?: never;
-  url: "/api/models";
+  url: "/api/picture/{name}";
 };
 
-export type ListModelsErrors = {
+export type DelPictureErrors = {
   /**
-   * Models not found
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type DelPictureError = DelPictureErrors[keyof DelPictureErrors];
+
+export type DelPictureResponses = {
+  /**
+   * The picture was deleted
+   */
+  200: Status;
+};
+
+export type DelPictureResponse = DelPictureResponses[keyof DelPictureResponses];
+
+export type GetPictureData = {
+  body?: never;
+  path: {
+    /**
+     * The picture
+     */
+    name: string;
+  };
+  query?: never;
+  url: "/api/picture/{name}";
+};
+
+export type GetPictureErrors = {
+  /**
+   * There's no picture of that name
    */
   404: Status;
   /**
@@ -1015,41 +1860,148 @@ export type ListModelsErrors = {
   500: Status;
 };
 
-export type ListModelsError = ListModelsErrors[keyof ListModelsErrors];
+export type GetPictureError = GetPictureErrors[keyof GetPictureErrors];
 
-export type ListModelsResponses = {
+export type GetPictureResponses = {
   /**
-   * Models downloaded successfully
+   * The picture
    */
-  200: Array<Model>;
+  200: Picture;
 };
 
-export type ListModelsResponse = ListModelsResponses[keyof ListModelsResponses];
+export type GetPictureResponse = GetPictureResponses[keyof GetPictureResponses];
 
-export type UploadModelsData = {
-  body: Models;
-  path?: never;
+export type SavePictureData = {
+  body: PictureUpload;
+  path: {
+    /**
+     * The picture
+     */
+    name: string;
+  };
   query?: never;
-  url: "/api/models";
+  url: "/api/picture/{name}";
 };
 
-export type UploadModelsErrors = {
+export type SavePictureErrors = {
+  /**
+   * It isn't a whole picture
+   */
+  400: Status;
   /**
    * Something went wrong
    */
   500: Status;
 };
 
-export type UploadModelsError = UploadModelsErrors[keyof UploadModelsErrors];
+export type SavePictureError = SavePictureErrors[keyof SavePictureErrors];
 
-export type UploadModelsResponses = {
+export type SavePictureResponses = {
   /**
-   * Models uploaded successfully
+   * The picture was saved
    */
-  200: Status;
+  200: Picture;
 };
 
-export type UploadModelsResponse = UploadModelsResponses[keyof UploadModelsResponses];
+export type SavePictureResponse = SavePictureResponses[keyof SavePictureResponses];
+
+export type ListPictureFilesData = {
+  body?: never;
+  path: {
+    /**
+     * The picture
+     */
+    name: string;
+  };
+  query?: never;
+  url: "/api/picture/{name}/files";
+};
+
+export type ListPictureFilesErrors = {
+  /**
+   * There's no picture of that name
+   */
+  404: Status;
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type ListPictureFilesError = ListPictureFilesErrors[keyof ListPictureFilesErrors];
+
+export type ListPictureFilesResponses = {
+  /**
+   * The picture's files
+   */
+  200: Array<string>;
+};
+
+export type ListPictureFilesResponse =
+  ListPictureFilesResponses[keyof ListPictureFilesResponses];
+
+export type GetPictureFileData = {
+  body?: never;
+  path: {
+    /**
+     * The picture
+     */
+    name: string;
+    /**
+     * The file
+     */
+    file: string;
+  };
+  query?: never;
+  url: "/api/picture/{name}/{file}";
+};
+
+export type GetPictureFileErrors = {
+  /**
+   * The file wasn't found
+   */
+  404: Status;
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type GetPictureFileError = GetPictureFileErrors[keyof GetPictureFileErrors];
+
+export type GetPictureFileResponses = {
+  /**
+   * The file
+   */
+  200: Blob | File;
+};
+
+export type GetPictureFileResponse = GetPictureFileResponses[keyof GetPictureFileResponses];
+
+export type ListPicturesData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/pictures";
+};
+
+export type ListPicturesErrors = {
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type ListPicturesError = ListPicturesErrors[keyof ListPicturesErrors];
+
+export type ListPicturesResponses = {
+  /**
+   * The pictures
+   */
+  200: Array<Picture>;
+};
+
+export type ListPicturesResponse = ListPicturesResponses[keyof ListPicturesResponses];
 
 export type GetStatusData = {
   body?: never;
@@ -1076,6 +2028,81 @@ export type GetStatusResponses = {
 
 export type GetStatusResponse = GetStatusResponses[keyof GetStatusResponses];
 
+export type GetAttentionData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/player/attention";
+};
+
+export type GetAttentionErrors = {
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type GetAttentionError = GetAttentionErrors[keyof GetAttentionErrors];
+
+export type GetAttentionResponses = {
+  /**
+   * What needs attention, if anything
+   */
+  200: Array<Problem>;
+};
+
+export type GetAttentionResponse = GetAttentionResponses[keyof GetAttentionResponses];
+
+export type GetNowPlayingData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/player/now";
+};
+
+export type GetNowPlayingResponses = {
+  /**
+   * What's playing
+   */
+  200: NowPlaying;
+};
+
+export type GetNowPlayingResponse = GetNowPlayingResponses[keyof GetNowPlayingResponses];
+
+export type RunPlaylistData = {
+  body?: never;
+  path: {
+    /**
+     * The playlist to play
+     */
+    playlist: string;
+  };
+  query?: never;
+  url: "/api/player/playlist/{playlist}";
+};
+
+export type RunPlaylistErrors = {
+  /**
+   * The playlist wasn't found
+   */
+  404: Status;
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type RunPlaylistError = RunPlaylistErrors[keyof RunPlaylistErrors];
+
+export type RunPlaylistResponses = {
+  /**
+   * Player started ok
+   */
+  200: Status;
+};
+
+export type RunPlaylistResponse = RunPlaylistResponses[keyof RunPlaylistResponses];
+
 export type StartSchedulerData = {
   body?: never;
   path?: never;
@@ -1100,6 +2127,40 @@ export type StartSchedulerResponses = {
 };
 
 export type StartSchedulerResponse = StartSchedulerResponses[keyof StartSchedulerResponses];
+
+export type RunSequenceData = {
+  body?: never;
+  path: {
+    /**
+     * The sequence to play
+     */
+    sequence: string;
+  };
+  query?: never;
+  url: "/api/player/sequence/{sequence}";
+};
+
+export type RunSequenceErrors = {
+  /**
+   * The sequence wasn't found
+   */
+  404: Status;
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type RunSequenceError = RunSequenceErrors[keyof RunSequenceErrors];
+
+export type RunSequenceResponses = {
+  /**
+   * Player started ok
+   */
+  200: Status;
+};
+
+export type RunSequenceResponse = RunSequenceResponses[keyof RunSequenceResponses];
 
 export type StopData = {
   body?: never;
@@ -1262,6 +2323,14 @@ export type UpdatePlaylistData = {
 
 export type UpdatePlaylistErrors = {
   /**
+   * There's no playlist to rename
+   */
+  404: Status;
+  /**
+   * It can't be renamed, as the name's taken
+   */
+  409: Status;
+  /**
    * Incomplete playlist supplied
    */
   422: Status;
@@ -1333,6 +2402,125 @@ export type ListPlaylistsNumberedResponses = {
 
 export type ListPlaylistsNumberedResponse =
   ListPlaylistsNumberedResponses[keyof ListPlaylistsNumberedResponses];
+
+export type DelProjectData = {
+  body?: never;
+  path: {
+    /**
+     * The project's filename
+     */
+    name: string;
+  };
+  query?: never;
+  url: "/api/project/{name}";
+};
+
+export type DelProjectErrors = {
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type DelProjectError = DelProjectErrors[keyof DelProjectErrors];
+
+export type DelProjectResponses = {
+  /**
+   * The project was removed
+   */
+  200: Status;
+};
+
+export type DelProjectResponse = DelProjectResponses[keyof DelProjectResponses];
+
+export type GetProjectData = {
+  body?: never;
+  path: {
+    /**
+     * The project's filename
+     */
+    name: string;
+  };
+  query?: never;
+  url: "/api/project/{name}";
+};
+
+export type GetProjectErrors = {
+  /**
+   * The project wasn't found
+   */
+  404: Status;
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type GetProjectError = GetProjectErrors[keyof GetProjectErrors];
+
+export type GetProjectResponses = {
+  /**
+   * The requested project
+   */
+  200: ProjectDocument;
+};
+
+export type GetProjectResponse = GetProjectResponses[keyof GetProjectResponses];
+
+export type SaveProjectData = {
+  body: ProjectDocument;
+  path: {
+    /**
+     * The project's filename
+     */
+    name: string;
+  };
+  query?: never;
+  url: "/api/project/{name}";
+};
+
+export type SaveProjectErrors = {
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type SaveProjectError = SaveProjectErrors[keyof SaveProjectErrors];
+
+export type SaveProjectResponses = {
+  /**
+   * The project was saved
+   */
+  200: Status;
+};
+
+export type SaveProjectResponse = SaveProjectResponses[keyof SaveProjectResponses];
+
+export type ListProjectsData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/projects";
+};
+
+export type ListProjectsErrors = {
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type ListProjectsError = ListProjectsErrors[keyof ListProjectsErrors];
+
+export type ListProjectsResponses = {
+  /**
+   * The list of saved projects
+   */
+  200: Array<ProjectSummary>;
+};
+
+export type ListProjectsResponse = ListProjectsResponses[keyof ListProjectsResponses];
 
 export type NewSceneData = {
   body: NewScene;
@@ -1710,6 +2898,143 @@ export type GetSequenceResponses = {
 
 export type GetSequenceResponse = GetSequenceResponses[keyof GetSequenceResponses];
 
+export type UpdateSequenceData = {
+  body: UpdateSequence;
+  path: {
+    /**
+     * The sequence to update
+     */
+    filename: string;
+  };
+  query?: never;
+  url: "/api/sequence/{filename}";
+};
+
+export type UpdateSequenceErrors = {
+  /**
+   * The sequence wasn't found
+   */
+  404: Status;
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type UpdateSequenceError = UpdateSequenceErrors[keyof UpdateSequenceErrors];
+
+export type UpdateSequenceResponses = {
+  /**
+   * The sequence was updated
+   */
+  200: Status;
+};
+
+export type UpdateSequenceResponse = UpdateSequenceResponses[keyof UpdateSequenceResponses];
+
+export type BakeSequenceData = {
+  body: Blob | File;
+  path: {
+    /**
+     * The filename to save the baked sequence as
+     */
+    filename: string;
+  };
+  query: {
+    /**
+     * Step time in milliseconds
+     */
+    step_time_ms: number;
+    /**
+     * Revision of the layout the frames were rendered with
+     */
+    layout_revision: number;
+    /**
+     * Associated audio track filename
+     */
+    audio_track?: string;
+    /**
+     * The project this was baked from
+     */
+    source_project?: string;
+  };
+  url: "/api/sequence/{filename}/bake";
+};
+
+export type BakeSequenceErrors = {
+  /**
+   * The frames don't match the layout
+   */
+  400: Status;
+  /**
+   * The layout has changed since the frames were rendered
+   */
+  409: Status;
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type BakeSequenceError = BakeSequenceErrors[keyof BakeSequenceErrors];
+
+export type BakeSequenceResponses = {
+  /**
+   * The sequence was baked and saved
+   */
+  200: Status;
+};
+
+export type BakeSequenceResponse = BakeSequenceResponses[keyof BakeSequenceResponses];
+
+export type GetSequenceFramesData = {
+  body?: never;
+  path: {
+    /**
+     * The sequence
+     */
+    filename: string;
+  };
+  query: {
+    /**
+     * The first frame, counting from 0
+     */
+    start: number;
+    /**
+     * How many frames. Fewer are returned past the end of the sequence.
+     */
+    count: number;
+  };
+  url: "/api/sequence/{filename}/frames";
+};
+
+export type GetSequenceFramesErrors = {
+  /**
+   * The sequence can't be read
+   */
+  400: Status;
+  /**
+   * The sequence wasn't found
+   */
+  404: Status;
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type GetSequenceFramesError = GetSequenceFramesErrors[keyof GetSequenceFramesErrors];
+
+export type GetSequenceFramesResponses = {
+  /**
+   * The frames, one after another
+   */
+  200: Blob | File;
+};
+
+export type GetSequenceFramesResponse =
+  GetSequenceFramesResponses[keyof GetSequenceFramesResponses];
+
 export type GetSequenceMetaData = {
   body?: never;
   path: {
@@ -1744,6 +3069,40 @@ export type GetSequenceMetaResponses = {
 
 export type GetSequenceMetaResponse = GetSequenceMetaResponses[keyof GetSequenceMetaResponses];
 
+export type GetSequenceSyncData = {
+  body?: never;
+  path: {
+    /**
+     * The sequence
+     */
+    filename: string;
+  };
+  query?: never;
+  url: "/api/sequence/{filename}/sync";
+};
+
+export type GetSequenceSyncErrors = {
+  /**
+   * The sequence wasn't found
+   */
+  404: Status;
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type GetSequenceSyncError = GetSequenceSyncErrors[keyof GetSequenceSyncErrors];
+
+export type GetSequenceSyncResponses = {
+  /**
+   * What it needs
+   */
+  200: SequenceSync;
+};
+
+export type GetSequenceSyncResponse = GetSequenceSyncResponses[keyof GetSequenceSyncResponses];
+
 export type ListSequencesData = {
   body?: never;
   path?: never;
@@ -1769,18 +3128,125 @@ export type ListSequencesResponses = {
 
 export type ListSequencesResponse = ListSequencesResponses[keyof ListSequencesResponses];
 
-export type SystemInfoData = {
+export type CompareData = {
+  body?: never;
+  path?: never;
+  query: {
+    /**
+     * The other LEDPlayr's address, like `192.168.1.20` or `ledplayr.local:3000`
+     */
+    with: string;
+  };
+  url: "/api/sync/compare";
+};
+
+export type CompareErrors = {
+  /**
+   * The address isn't valid
+   */
+  400: Status;
+  /**
+   * The two are different versions of LEDPlayr
+   */
+  409: Status;
+  /**
+   * Something went wrong
+   */
+  500: Status;
+  /**
+   * The other LEDPlayr couldn't be reached
+   */
+  502: Status;
+};
+
+export type CompareError = CompareErrors[keyof CompareErrors];
+
+export type CompareResponses = {
+  /**
+   * How the two differ
+   */
+  200: Comparison;
+};
+
+export type CompareResponse = CompareResponses[keyof CompareResponses];
+
+export type CopyData = {
+  body: CopyRequest;
+  path?: never;
+  query?: never;
+  url: "/api/sync/copy";
+};
+
+export type CopyErrors = {
+  /**
+   * The address isn't valid
+   */
+  400: Status;
+  /**
+   * The two are different versions of LEDPlayr
+   */
+  409: Status;
+  /**
+   * Something went wrong
+   */
+  500: Status;
+  /**
+   * The other LEDPlayr couldn't be reached
+   */
+  502: Status;
+};
+
+export type CopyError = CopyErrors[keyof CopyErrors];
+
+export type CopyResponses = {
+  /**
+   * What was copied, and what wasn't
+   */
+  200: CopyResult;
+};
+
+export type CopyResponse = CopyResponses[keyof CopyResponses];
+
+export type GetManifestData = {
   body?: never;
   path?: never;
   query?: never;
-  url: "/api/system/info";
+  url: "/api/sync/manifest";
 };
 
-export type SystemInfoResponses = {
-  200: SystemInfo;
+export type GetManifestErrors = {
+  /**
+   * Something went wrong
+   */
+  500: Status;
 };
 
-export type SystemInfoResponse = SystemInfoResponses[keyof SystemInfoResponses];
+export type GetManifestError = GetManifestErrors[keyof GetManifestErrors];
+
+export type GetManifestResponses = {
+  /**
+   * Everything this LEDPlayr has
+   */
+  200: SyncManifest;
+};
+
+export type GetManifestResponse = GetManifestResponses[keyof GetManifestResponses];
+
+export type GetSystemData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/system";
+};
+
+export type GetSystemResponses = {
+  /**
+   * System information
+   */
+  200: System;
+};
+
+export type GetSystemResponse = GetSystemResponses[keyof GetSystemResponses];
 
 export type GetTestPatternData = {
   body: Sequence;
@@ -1821,9 +3287,13 @@ export type FileUploadData = {
 
 export type FileUploadErrors = {
   /**
-   * Unrecognized file type
+   * The file can't be used
    */
   400: Status;
+  /**
+   * The sequence is playing
+   */
+  409: Status;
   /**
    * Something went wrong
    */
@@ -1840,41 +3310,3 @@ export type FileUploadResponses = {
 };
 
 export type FileUploadResponse = FileUploadResponses[keyof FileUploadResponses];
-
-export type FppCommandData = {
-  body?: never;
-  path?: never;
-  query: {
-    /**
-     * The FFP command
-     */
-    command: string;
-    /**
-     * The file to move
-     */
-    file: string;
-  };
-  url: "/fppxml.php";
-};
-
-export type FppCommandErrors = {
-  /**
-   * Unrecognized command
-   */
-  400: Status;
-  /**
-   * File doesn't exist
-   */
-  404: Status;
-};
-
-export type FppCommandError = FppCommandErrors[keyof FppCommandErrors];
-
-export type FppCommandResponses = {
-  /**
-   * File exists
-   */
-  200: Status;
-};
-
-export type FppCommandResponse = FppCommandResponses[keyof FppCommandResponses];

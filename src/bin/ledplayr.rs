@@ -4,7 +4,7 @@ use anyhow::{anyhow, Context, Result};
 
 use dotenvy::dotenv;
 use ledplayr::{
-    built_info, button, config::Config, db, error::AppError, fpp, models::PlayerStatus, player,
+    built_info, button, config::Config, db, error::AppError, models::PlayerStatus, player,
     state::State, storage, web::router,
 };
 use parking_lot::Mutex;
@@ -79,8 +79,8 @@ async fn main() -> Result<()> {
 
     tracing::info!("Configuring storage");
     storage::init(&cfg)?;
+    storage::check_converted(&cfg);
 
-    let multicast_enabled = cfg.multicast.unwrap_or(true);
     let tracker = TaskTracker::new();
     let cancel = CancellationToken::new();
     let (player_ctrl_tx, player_ctrl_rx) = mpsc::channel(1);
@@ -96,11 +96,11 @@ async fn main() -> Result<()> {
         db_conn,
         player_ctrl: player_ctrl_tx,
         player_status: PlayerStatus::Stopped,
+        playing: None,
+        unreachable: Default::default(),
+        buttons: Default::default(),
     }));
 
-    if multicast_enabled {
-        tracker.spawn(fpp::listen(cancel.clone()));
-    }
     tracker.spawn(button::listen(state.clone(), cancel.clone()));
     tracker.spawn(router::run_server(state.clone(), cancel.clone()));
     tracker.spawn(player::controller(

@@ -94,38 +94,22 @@ pub async fn get_playlist(
 
     match db::get_playlist(&mut state.db_conn, playlist) {
         Ok(Some((p, s))) => {
-            let mut info = PlaylistInfo::default();
-
-            let sequences: Vec<PlaylistEntry> = s
+            let entries = s
                 .into_iter()
-                .map(|s| {
-                    let duration = (s.sequence.step_time * s.sequence.frames) as f32 / 1000.0;
-
-                    info.total_duration += duration;
-                    info.total_items += 1;
-
-                    PlaylistEntry {
-                        duration: Some(duration),
-                        sequence_name: s.sequence.name,
-                        play_once: s.play_once,
-                        enabled: s.enabled,
-                        playlist_type: "sequence".into(),
-                    }
+                .map(|s| PlaylistEntry {
+                    duration: Some((s.sequence.step_time * s.sequence.frames) as f32 / 1000.0),
+                    sequence: s.sequence.name,
+                    play_once: s.play_once,
+                    enabled: s.enabled,
                 })
                 .collect();
 
             Json(Playlist {
-                name: Some(p.name),
-                version: 3,
+                name: p.name,
+                description: p.description,
                 repeat: p.repeat,
                 loop_count: p.loop_count,
-                empty: sequences.is_empty(),
-                desc: p.description,
-                random: false,
-                lead_in: Vec::new(),
-                main_playlist: sequences,
-                lead_out: Vec::new(),
-                playlist_info: Some(info),
+                entries,
             })
             .into_response()
         }
@@ -157,7 +141,8 @@ pub async fn new_playlist(
 
 /// Update a playlist
 ///
-/// Create or update the given playlist
+/// Create or update the given playlist. A different name in the body renames it, keeping
+/// the schedules that play it.
 #[utoipa::path(
     put,
     path = "/api/playlist/{playlist}",
@@ -167,6 +152,8 @@ pub async fn new_playlist(
     request_body(content = Playlist),
     responses(
         (status = 200, description = "The requested playlist", body = Status),
+        (status = 404, description = "There's no playlist to rename", body = Status),
+        (status = 409, description = "It can't be renamed, as the name's taken", body = Status),
         (status = 422, description = "Incomplete playlist supplied", body = Status),
         (status = 500, description = "Something went wrong", body = Status)
     ),
@@ -177,7 +164,18 @@ pub async fn update_playlist(
     extract::Path(playlist_name): extract::Path<String>,
     Json(mut playlist): Json<Playlist>,
 ) -> Response {
-    playlist.name = Some(playlist_name);
+    // A different name in the body renames it, keeping the schedules that play it
+    if playlist.name.is_empty() {
+        playlist.name = playlist_name;
+    } else if playlist.name != playlist_name {
+        let renamed =
+            db::rename_playlist(&mut state.lock().db_conn, &playlist_name, &playlist.name);
+        match renamed {
+            Ok(Some(())) => {}
+            Ok(None) => return APIError::NotFound("Playlist".into()).into_response(),
+            Err(e) => return APIError::Conflict(format!("{e:#}")).into_response(),
+        }
+    }
     create_or_update_playlist(state, playlist).await
 }
 
@@ -211,30 +209,25 @@ pub async fn del_playlist(
 }
 
 async fn create_or_update_playlist(state: Arc<Mutex<State>>, playlist: Playlist) -> Response {
-    let playlist_name = match playlist.name {
-        Some(n) => n,
-        None => return APIError::BadRequest("Missing 'name' field".into()).into_response(),
-    };
-
-    if playlist_name.is_empty() {
+    if playlist.name.is_empty() {
         return APIError::BadRequest("Name cannot be empty".into()).into_response();
     }
 
     let mut state = state.lock();
 
     let sequences = playlist
-        .main_playlist
+        .entries
         .into_iter()
         .map(|s| NewSequencePlus {
             enabled: s.enabled,
             play_once: s.play_once,
-            sequence: s.sequence_name,
+            sequence: s.sequence,
         })
         .collect();
 
     let new_playlist = db::models::NewPlaylist {
-        name: playlist_name,
-        description: playlist.desc,
+        name: playlist.name,
+        description: playlist.description,
         repeat: playlist.repeat,
         loop_count: playlist.loop_count,
     };

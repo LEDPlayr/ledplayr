@@ -1,8 +1,20 @@
 <script lang="ts">
+  import type { AudioDevice, BluetoothDevice } from "#lib/client/index.js";
+
   import { onDestroy, onMount } from "svelte";
 
-  import { getCurrentTimeAndTimezone, listTimezones, setTimezone } from "$lib/client";
-  import { notify } from "$lib/utils";
+  import {
+    connectBluetoothDevice,
+    disconnectBluetoothDevice,
+    getCurrentTimeAndTimezone,
+    listAudioDevices,
+    listBluetoothDevices,
+    listTimezones,
+    setDefaultAudioDevice,
+    setTimezone,
+  } from "#lib/client/index.js";
+  import Panel from "#lib/components/Panel.svelte";
+  import { notify } from "#lib/utils.js";
 
   let time = $state("");
   let timezone = $state("");
@@ -13,6 +25,11 @@
   let browserTimezone = $state("");
   let serverTime = $state("");
   let serverTimezone = $state("");
+
+  let bluetoothDevices: BluetoothDevice[] = $state([]);
+  let audioDevices: AudioDevice[] = $state([]);
+  let selectedAudioDevice = $state("");
+  let scanningBluetooth = $state(false);
 
   let pollInterval: ReturnType<typeof setInterval>;
 
@@ -42,6 +59,8 @@
     } else if (error) {
       notify(`Error loading timezones: ${error.error}`, "error");
     }
+
+    await scanAudioDevices();
 
     pollInterval = setInterval(updateTime, 1000);
   });
@@ -79,62 +98,208 @@
       notify("Time and timezone updated successfully", "success");
     }
   };
+
+  async function scanBluetoothDevices() {
+    scanningBluetooth = true;
+    try {
+      const { data, error } = await listBluetoothDevices();
+      if (data) {
+        bluetoothDevices = data;
+      } else if (error) {
+        notify(`Error scanning Bluetooth devices: ${error.error || "Unknown error"}`, "error");
+      }
+    } finally {
+      scanningBluetooth = false;
+    }
+  }
+
+  async function connectBT(macAddress: string) {
+    const { error } = await connectBluetoothDevice({ body: { mac_address: macAddress } });
+    if (error) {
+      notify(`Error connecting to device: ${error.error}`, "error");
+    } else {
+      notify("Device connected successfully", "success");
+      await scanBluetoothDevices();
+    }
+  }
+
+  async function disconnectBT(macAddress: string) {
+    const { error } = await disconnectBluetoothDevice({ body: { mac_address: macAddress } });
+    if (error) {
+      notify(`Error disconnecting from device: ${error.error}`, "error");
+    } else {
+      notify("Device disconnected successfully", "success");
+      await scanBluetoothDevices();
+    }
+  }
+
+  async function scanAudioDevices() {
+    const { data, error } = await listAudioDevices();
+    if (data) {
+      audioDevices = data;
+      const defaultDevice = data.find((d) => d.is_default);
+      if (defaultDevice) {
+        selectedAudioDevice = defaultDevice.name;
+      }
+    } else if (error) {
+      notify(`Error loading audio devices: ${error.error || "Unknown error"}`, "error");
+    }
+  }
+
+  async function setDefaultAudio() {
+    if (!selectedAudioDevice) {
+      notify("Please select an audio device first", "error");
+      return;
+    }
+
+    const { error } = await setDefaultAudioDevice({
+      body: { device_name: selectedAudioDevice },
+    });
+    if (error) {
+      notify(`Error setting default audio device: ${error.error}`, "error");
+    } else {
+      notify("Default audio device updated successfully", "success");
+      await scanAudioDevices();
+    }
+  }
 </script>
 
 <svelte:head>
-  <title>LEDPlayr: Configuration</title>
+  <title>LEDPlayr: Settings</title>
 </svelte:head>
 
-<div class="p-5">
-  <h1 class="text-2xl">Configuration</h1>
+<div class="flex flex-col gap-4 p-5">
+  <h1 class="text-2xl">Settings</h1>
 
-  <div class="divider"></div>
+  <Panel title="Time & Timezone">
+    <div class="mb-4">
+      <p class="text-sm text-gray-600">Server Time: {serverTime} ({serverTimezone})</p>
+    </div>
 
-  <div class="mb-4">
-    <p class="text-sm text-gray-600">Server Time: {serverTime} ({serverTimezone})</p>
-  </div>
+    <div class="mb-4">
+      <p class="text-sm text-gray-600">Browser Time: {browserTime} ({browserTimezone})</p>
+    </div>
 
-  <div class="mb-4">
-    <p class="text-sm text-gray-600">Browser Time: {browserTime} ({browserTimezone})</p>
-  </div>
+    <div class="mt-2 w-full max-w-xs">
+      <label class="label cursor-pointer" for="current-time-checkbox">
+        <span>Use current browser time</span>
+        <input
+          id="current-time-checkbox"
+          type="checkbox"
+          class="checkbox"
+          bind:checked={useCurrentTime} />
+      </label>
+    </div>
 
-  <div class="form-control mt-2 w-full max-w-xs">
-    <label class="label cursor-pointer" for="current-time-checkbox">
-      <span class="label-text">Use current browser time</span>
+    <div class="w-full max-w-xs">
+      <label class="label" for="time-input">
+        <span>Time</span>
+      </label>
       <input
-        id="current-time-checkbox"
-        type="checkbox"
-        class="checkbox"
-        bind:checked={useCurrentTime} />
-    </label>
-  </div>
+        id="time-input"
+        type="datetime-local"
+        class="input w-full max-w-xs"
+        bind:value={time}
+        disabled={useCurrentTime} />
+    </div>
 
-  <div class="form-control w-full max-w-xs">
-    <label class="label" for="time-input">
-      <span class="label-text">Time</span>
-    </label>
-    <input
-      id="time-input"
-      type="datetime-local"
-      class="input input-bordered w-full max-w-xs"
-      bind:value={time}
-      disabled={useCurrentTime} />
-  </div>
+    <div class="mt-4 w-full max-w-xs">
+      <label class="label" for="timezone-select">
+        <span>Timezone</span>
+      </label>
+      <select
+        id="timezone-select"
+        class="select w-full max-w-xs"
+        bind:value={timezone}
+        disabled={useCurrentTime}>
+        {#each timezones as tz (tz)}
+          <option value={tz}>{tz}</option>
+        {/each}
+      </select>
+    </div>
 
-  <div class="form-control mt-4 w-full max-w-xs">
-    <label class="label" for="timezone-select">
-      <span class="label-text">Timezone</span>
-    </label>
-    <select
-      id="timezone-select"
-      class="select select-bordered w-full max-w-xs"
-      bind:value={timezone}
-      disabled={useCurrentTime}>
-      {#each timezones as tz (tz)}
-        <option value={tz}>{tz}</option>
-      {/each}
-    </select>
-  </div>
+    <button class="btn btn-primary mt-4" onclick={handleSubmit}> Set Time and Timezone </button>
+  </Panel>
 
-  <button class="btn btn-primary mt-4" onclick={handleSubmit}> Set Time and Timezone </button>
+  <Panel title="Bluetooth Devices" collapsible>
+    <div class="mb-4 w-full max-w-xs">
+      <button
+        class="btn btn-outline"
+        onclick={scanBluetoothDevices}
+        disabled={scanningBluetooth}>
+        {#if scanningBluetooth}
+          <span class="loading loading-spinner loading-sm"></span>
+          Scanning...
+        {:else}
+          Scan for Devices
+        {/if}
+      </button>
+    </div>
+
+    <div class="overflow-x-auto">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>MAC Address</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each bluetoothDevices as device (device.mac_address)}
+            <tr>
+              <td>{device.name || "Unknown"}</td>
+              <td>{device.mac_address}</td>
+              <td>
+                <span class="badge {device.connected ? 'badge-success' : 'badge-neutral'}">
+                  {device.connected ? "Connected" : "Disconnected"}
+                </span>
+              </td>
+              <td>
+                {#if device.connected}
+                  <button
+                    class="btn btn-sm btn-error"
+                    onclick={() => disconnectBT(device.mac_address)}>
+                    Disconnect
+                  </button>
+                {:else}
+                  <button
+                    class="btn btn-sm btn-primary"
+                    onclick={() => connectBT(device.mac_address)}>
+                    Connect
+                  </button>
+                {/if}
+              </td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
+  </Panel>
+
+  <Panel title="Audio Devices" collapsible>
+    <div class="mb-4 w-full max-w-xs">
+      <button class="btn btn-outline" onclick={scanAudioDevices}>Refresh Devices</button>
+    </div>
+
+    <div class="w-full max-w-xs">
+      <label class="label" for="audio-device-select">
+        <span>Default Audio Device</span>
+      </label>
+      <select
+        id="audio-device-select"
+        class="select w-full max-w-xs"
+        bind:value={selectedAudioDevice}>
+        {#each audioDevices as device (device.name)}
+          <option value={device.name}>
+            {device.name}
+            {device.is_default ? "(Default)" : ""}
+          </option>
+        {/each}
+      </select>
+    </div>
+
+    <button class="btn btn-primary mt-4" onclick={setDefaultAudio}>Set as Default</button>
+  </Panel>
 </div>

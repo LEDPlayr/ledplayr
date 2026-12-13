@@ -2,16 +2,17 @@
   import polyfill from "@oddbird/css-anchor-positioning/fn";
   import { onMount } from "svelte";
 
+  import Navbar from "#lib/components/Navbar.svelte";
+  import Notifications from "#lib/components/Notifications.svelte";
+  import Sidebar from "#lib/components/Sidebar.svelte";
+  import { darkMode, sysInfo } from "#lib/stores.js";
   import { afterNavigate } from "$app/navigation";
-  import Navbar from "$lib/components/Navbar.svelte";
-  import Notifications from "$lib/components/Notifications.svelte";
-  import Sidebar from "$lib/components/Sidebar.svelte";
-  import { darkMode, sysInfo } from "$lib/stores";
+  import { page } from "$app/state";
 
   import "../app.css";
 
-  import { systemInfo } from "$lib/client";
-  import { updateStatus } from "$lib/utils";
+  import { getSystem } from "#lib/client/index.js";
+  import { updateStatus } from "#lib/utils.js";
 
   let { children } = $props();
   let drawer = $state(false);
@@ -60,7 +61,7 @@
     await updateStatus();
 
     try {
-      $sysInfo = (await systemInfo()).data;
+      $sysInfo = (await getSystem()).data;
     } catch (_err) {
       $sysInfo = undefined;
     }
@@ -80,20 +81,25 @@
   });
 </script>
 
-<div class="drawer lg:drawer-open">
-  <input id="drawer" type="checkbox" bind:checked={drawer} class="drawer-toggle" />
+<!-- Pop-outs fill their own window, without the menu -->
+{#if page.route.id?.endsWith("/popout")}
+  {@render children()}
+{:else}
+  <div class="drawer lg:drawer-open">
+    <input id="drawer" type="checkbox" bind:checked={drawer} class="drawer-toggle" />
 
-  <div class="drawer-content flex flex-col">
-    <Navbar />
+    <div class="drawer-content flex flex-col">
+      <Navbar />
 
-    {@render children()}
+      {@render children()}
+    </div>
+
+    <div class="drawer-side">
+      <label for="drawer" aria-label="close sidebar" class="drawer-overlay"></label>
+
+      <Sidebar />
+    </div>
   </div>
-
-  <div class="drawer-side">
-    <label for="drawer" aria-label="close sidebar" class="drawer-overlay"></label>
-
-    <Sidebar />
-  </div>
-</div>
+{/if}
 
 <Notifications />

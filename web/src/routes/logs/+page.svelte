@@ -4,8 +4,9 @@
   import { AnsiUp } from "ansi_up";
   import { onMount, tick } from "svelte";
 
-  import { getLog, listLogs } from "$lib/client";
-  import { notify } from "$lib/utils";
+  import { getLog, listLogs } from "#lib/client/index.js";
+  import Panel from "#lib/components/Panel.svelte";
+  import { notify } from "#lib/utils.js";
 
   let logfiles: string[] = $state([]);
   let selectedLogfile: string | undefined = $state();
@@ -75,34 +76,34 @@
   <title>LEDPlayr: Logs</title>
 </svelte:head>
 
-<div class="p-5">
-  <h1 class="text-2xl">View Server Logs</h1>
+<div class="flex flex-col gap-4 p-5">
+  <h1 class="text-2xl">Logs</h1>
 
-  <div class="divider"></div>
+  <Panel title="Server Logs">
+    <div class="join w-full max-w-xl">
+      <label class="select w-full">
+        <span class="label">Log file</span>
 
-  <div class="join w-full max-w-xl">
-    <label class="select select-bordered w-full">
-      <span class="label">Log file</span>
+        <select bind:value={selectedLogfile} class="join-item grow">
+          {#each logfiles as lf (lf)}
+            <option>{lf}</option>
+          {/each}
+        </select>
+      </label>
 
-      <select bind:value={selectedLogfile} class="join-item flex-grow">
-        {#each logfiles as lf (lf)}
-          <option>{lf}</option>
-        {/each}
-      </select>
-    </label>
-
-    <button class="btn join-item" onclick={loadLogfiles}>
-      <PhArrowsClockwise />
-    </button>
-  </div>
-
-  {#if selectedLogfile}
-    <p class="my-4">Refreshed at: {lastRefresh}</p>
-    <div
-      class="my-4 max-h-96 overflow-y-auto rounded border p-4"
-      onscroll={scrolled}
-      bind:this={logDiv}>
-      <pre>{@html log}</pre>
+      <button class="btn join-item" onclick={loadLogfiles}>
+        <PhArrowsClockwise />
+      </button>
     </div>
-  {/if}
+
+    {#if selectedLogfile}
+      <p class="my-4">Refreshed at: {lastRefresh}</p>
+      <div
+        class="max-h-96 overflow-y-auto rounded-sm border p-4"
+        onscroll={scrolled}
+        bind:this={logDiv}>
+        <pre>{@html log}</pre>
+      </div>
+    {/if}
+  </Panel>
 </div>

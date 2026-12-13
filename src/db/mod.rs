@@ -1,12 +1,12 @@
-use std::path::Path;
-
-use anyhow::{anyhow, bail, Result};
+use anyhow::{anyhow, bail, Context, Result};
 use chrono::{Datelike, Timelike};
 use diesel::{
     result::Error::NotFound, sqlite::Sqlite, BelongingToDsl, Connection, ExpressionMethods,
-    Insertable, QueryDsl, RunQueryDsl, SelectableHelper, SqliteConnection,
+    Insertable, OptionalExtension, QueryDsl, RunQueryDsl, SelectableHelper, SqliteConnection,
 };
 use diesel_migrations::{embed_migrations, EmbeddedMigrations, MigrationHarness};
+
+use ledplayr_layout::ChannelMap;
 
 use crate::{config::Config, fseq};
 use models::*;
@@ -62,44 +62,39 @@ pub fn get_sequence(
     }
 }
 
-pub fn new_sequence(conn: &mut SqliteConnection, seq: fseq::parser::FSeq) -> Result<()> {
-    let filename = match Path::new(&seq.filename).file_name() {
-        Some(f) => f.to_string_lossy().to_string(),
-        None => "".to_string(),
-    };
+/// Create or replace a sequence
+pub fn save_sequence(
+    conn: &mut SqliteConnection,
+    sequence: NewSequence,
+    variables: &[fseq::parser::Variable],
+) -> Result<()> {
+    conn.transaction(|conn| {
+        diesel::insert_into(sequences::table)
+            .values(&sequence)
+            .on_conflict(sequences::name)
+            .do_update()
+            .set(&sequence)
+            .execute(conn)?;
 
-    let ns = NewSequence {
-        name: filename,
-        timestamp: seq.uuid.to_string(),
-        step_time: seq.step_time_ms as i32,
-        frames: seq.frame_count as i32,
-        channels: seq.channel_count as i32,
-    };
+        let sequence_id = sequences::table
+            .filter(sequences::name.eq(&sequence.name))
+            .select(sequences::id)
+            .first::<i32>(conn)?;
 
-    diesel::insert_into(sequences::table)
-        .values(&ns)
-        .on_conflict(sequences::name)
-        .do_update()
-        .set(&ns)
-        .execute(conn)?;
-
-    let id = sequences::table
-        .select(diesel::dsl::max(sequences::id))
-        .first::<Option<i32>>(conn)?;
-
-    if let Some(id) = id {
-        for v in seq.variables.into_iter() {
+        diesel::delete(variables::table.filter(variables::sequence_id.eq(sequence_id)))
+            .execute(conn)?;
+        for v in variables {
             NewVariable {
-                sequence_id: id,
-                name: v.code,
-                value: v.data,
+                sequence_id,
+                name: v.code.clone(),
+                value: v.data.clone(),
             }
             .insert_into(variables::table)
             .execute(conn)?;
         }
-    }
 
-    Ok(())
+        Ok(())
+    })
 }
 
 pub fn del_sequence(conn: &mut SqliteConnection, n: String) -> Result<Option<()>> {
@@ -117,6 +112,44 @@ pub fn del_sequence(conn: &mut SqliteConnection, n: String) -> Result<Option<()>
         Err(NotFound) => Ok(None),
         Err(e) => Err(anyhow!(e)),
     }
+}
+
+pub fn set_audio_track(
+    conn: &mut SqliteConnection,
+    name: &str,
+    audio_track: Option<String>,
+) -> Result<Option<()>> {
+    let updated = diesel::update(sequences::table)
+        .set(sequences::audio_track.eq(audio_track))
+        .filter(sequences::name.eq(name))
+        .execute(conn)?;
+
+    Ok((updated > 0).then_some(()))
+}
+
+/// Store a channel map, if it isn't already, and return its ID
+pub fn save_channel_map(conn: &mut SqliteConnection, map: &ChannelMap) -> Result<String> {
+    let id = map.id();
+    diesel::insert_into(channel_maps::table)
+        .values((
+            channel_maps::id.eq(&id),
+            channel_maps::map.eq(serde_json::to_string(map)?),
+        ))
+        .on_conflict_do_nothing()
+        .execute(conn)?;
+
+    Ok(id)
+}
+
+pub fn get_channel_map(conn: &mut SqliteConnection, id: &str) -> Result<Option<ChannelMap>> {
+    let map = channel_maps::table
+        .filter(channel_maps::id.eq(id))
+        .select(channel_maps::map)
+        .first::<String>(conn)
+        .optional()?;
+
+    map.map(|m| serde_json::from_str(&m).context("Invalid channel map"))
+        .transpose()
 }
 
 pub fn get_playlists(conn: &mut SqliteConnection) -> Result<Vec<Playlist>> {
@@ -228,6 +261,23 @@ pub fn new_playlist(
     Ok(Some(()))
 }
 
+/// Renames a playlist where it is, so the schedules that play it still do. `None` if
+/// there's no playlist called `from`; an error if one's already called `to`.
+pub fn rename_playlist(conn: &mut SqliteConnection, from: &str, to: &str) -> Result<Option<()>> {
+    let taken = playlists::table
+        .filter(playlists::name.eq(to))
+        .select(playlists::id)
+        .first::<i32>(conn)
+        .optional()?;
+    if taken.is_some() {
+        bail!("There's already a playlist called '{to}'");
+    }
+    let renamed = diesel::update(playlists::table.filter(playlists::name.eq(from)))
+        .set(playlists::name.eq(to))
+        .execute(conn)?;
+    Ok((renamed > 0).then_some(()))
+}
+
 pub fn del_playlist(conn: &mut SqliteConnection, playlist_name: String) -> Result<Option<()>> {
     let playlist_id = match playlists::table
         .filter(playlists::name.eq(&playlist_name))
@@ -295,17 +345,13 @@ pub fn get_current_schedule(conn: &mut SqliteConnection) -> Result<Option<NextSc
         Err(e) => return Err(anyhow!(e)),
     };
 
-    let sequences = match playlists_sequences::table
+    let sequences = playlists_sequences::table
         .filter(playlists_sequences::playlist_id.eq(playlist.id))
+        .filter(playlists_sequences::enabled.eq(true))
         .inner_join(sequences::table)
         .select((playlists_sequences::play_once, Sequence::as_select()))
         .order_by(playlists_sequences::sort_by.asc())
-        .load::<(bool, Sequence)>(conn)
-    {
-        Ok(v) => v,
-        Err(NotFound) => return Ok(None),
-        Err(e) => return Err(anyhow!(e)),
-    };
+        .load::<(bool, Sequence)>(conn)?;
 
     Ok(Some((schedule, playlist, sequences)))
 }
@@ -433,49 +479,192 @@ pub fn del_mesh(conn: &mut SqliteConnection, mesh: String) -> Result<Option<()>>
 }
 
 pub fn get_buttons(conn: &mut SqliteConnection) -> Result<Vec<Button>> {
-    buttons::table.load::<Button>(conn).map_err(|e| anyhow!(e))
+    buttons::table
+        .order(buttons::id)
+        .load::<Button>(conn)
+        .map_err(|e| anyhow!(e))
 }
 
 pub fn get_button(conn: &mut SqliteConnection, id: i32) -> Result<Option<Button>> {
-    match buttons::table
-        .filter(buttons::id.eq(id))
+    buttons::table
+        .find(id)
         .select(Button::as_select())
         .first(conn)
-    {
-        Ok(m) => Ok(Some(m)),
-        Err(NotFound) => Ok(None),
-        Err(e) => Err(anyhow!(e)),
-    }
+        .optional()
+        .map_err(|e| anyhow!(e))
 }
 
-pub fn new_button(conn: &mut SqliteConnection, button: NewButton) -> Result<()> {
-    match diesel::insert_into(buttons::table)
-        .values(&button)
-        .execute(conn)
-    {
-        Ok(_) => Ok(()),
-        Err(e) => Err(anyhow!(e)),
-    }
+/// The highest id a button can have, as it's sent as 16 bits
+pub const MAX_BUTTON_ID: i32 = 65535;
+
+/// Adds a button with the next free id and the given key
+pub fn add_button(
+    conn: &mut SqliteConnection,
+    settings: &ButtonSettings,
+    key: &str,
+) -> Result<Button> {
+    conn.transaction(|conn| {
+        let taken: Vec<i32> = buttons::table
+            .select(buttons::id)
+            .order(buttons::id)
+            .load(conn)?;
+        // The first gap, or after the last
+        let id = taken
+            .iter()
+            .zip(1..)
+            .find(|(t, n)| *t != n)
+            .map_or(taken.len() as i32 + 1, |(_, n)| n);
+        if id > MAX_BUTTON_ID {
+            bail!("There are already {MAX_BUTTON_ID} buttons");
+        }
+        diesel::insert_into(buttons::table)
+            .values((buttons::id.eq(id), buttons::key.eq(key), settings))
+            .execute(conn)?;
+        get_button(conn, id)?.context("The button wasn't added")
+    })
 }
 
-pub fn update_button(conn: &mut SqliteConnection, id: i32, button: NewButton) -> Result<()> {
-    match diesel::update(buttons::table)
-        .set(&button)
-        .filter(buttons::id.eq(id))
-        .execute(conn)
-    {
-        Ok(_) => Ok(()),
-        Err(e) => Err(anyhow!(e)),
+/// Changes a button's settings, or adds it with this id if there isn't one. A new button
+/// without a key gets `new_key`; an existing one keeps its key unless it's given one.
+pub fn put_button(
+    conn: &mut SqliteConnection,
+    id: i32,
+    settings: &ButtonSettings,
+    key: Option<&str>,
+    new_key: impl FnOnce() -> String,
+) -> Result<Button> {
+    if !(1..=MAX_BUTTON_ID).contains(&id) {
+        bail!("A button's id is from 1 to {MAX_BUTTON_ID}");
     }
+    conn.transaction(|conn| {
+        if get_button(conn, id)?.is_some() {
+            diesel::update(buttons::table.find(id))
+                .set(settings)
+                .execute(conn)?;
+            if let Some(key) = key {
+                diesel::update(buttons::table.find(id))
+                    .set(buttons::key.eq(key))
+                    .execute(conn)?;
+            }
+        } else {
+            let key = key.map_or_else(new_key, str::to_string);
+            diesel::insert_into(buttons::table)
+                .values((buttons::id.eq(id), buttons::key.eq(key), settings))
+                .execute(conn)?;
+        }
+        get_button(conn, id)?.context("The button wasn't saved")
+    })
+}
+
+/// Gives a button a new key, so the old one stops working
+pub fn set_button_key(conn: &mut SqliteConnection, id: i32, key: &str) -> Result<Option<Button>> {
+    diesel::update(buttons::table.find(id))
+        .set(buttons::key.eq(key))
+        .execute(conn)?;
+    get_button(conn, id)
+}
+
+/// Keeps a button's status report, and that it's been heard from
+pub fn set_button_status(
+    conn: &mut SqliteConnection,
+    id: i32,
+    battery: Option<f32>,
+    error: &str,
+    now: i64,
+) -> Result<()> {
+    diesel::update(buttons::table.find(id))
+        .set((
+            buttons::battery.eq(battery),
+            buttons::error.eq(error),
+            buttons::last_heard.eq(now),
+        ))
+        .execute(conn)?;
+    Ok(())
+}
+
+/// Notes that a button has been heard from, and pressed if it was
+pub fn button_heard(conn: &mut SqliteConnection, id: i32, pressed: bool, now: i64) -> Result<()> {
+    let button = buttons::table.find(id);
+    if pressed {
+        diesel::update(button)
+            .set((buttons::last_heard.eq(now), buttons::last_pressed.eq(now)))
+            .execute(conn)?;
+    } else {
+        diesel::update(button)
+            .set(buttons::last_heard.eq(now))
+            .execute(conn)?;
+    }
+    Ok(())
 }
 
 pub fn del_button(conn: &mut SqliteConnection, id: i32) -> Result<Option<()>> {
-    match diesel::delete(buttons::table)
-        .filter(buttons::id.eq(id))
-        .execute(conn)
-    {
-        Ok(_) => Ok(Some(())),
-        Err(NotFound) => Ok(None),
-        Err(e) => Err(anyhow!(e)),
+    let deleted = diesel::delete(buttons::table.find(id)).execute(conn)?;
+    Ok((deleted > 0).then_some(()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn conn() -> SqliteConnection {
+        let mut conn = SqliteConnection::establish(":memory:").unwrap();
+        run_migrations(&mut conn).unwrap();
+        conn
+    }
+
+    fn playlist(conn: &mut SqliteConnection, name: &str) -> i32 {
+        let new = NewPlaylist {
+            name: name.into(),
+            description: String::new(),
+            repeat: true,
+            loop_count: 1,
+        };
+        new_playlist(conn, (new, Vec::new())).unwrap().unwrap();
+        get_playlist(conn, name.into()).unwrap().unwrap().0.id
+    }
+
+    #[test]
+    fn renaming_a_playlist_keeps_its_schedules() {
+        let mut conn = conn();
+        let id = playlist(&mut conn, "Evening");
+        playlist(&mut conn, "Carols");
+        new_schedule(
+            &mut conn,
+            NewSchedule {
+                name: "Every night".into(),
+                playlist_id: id,
+                enabled: true,
+                start_date: 0,
+                end_date: 0,
+                start_time: 0,
+                end_time: 0,
+                monday: true,
+                tuesday: true,
+                wednesday: true,
+                thursday: true,
+                friday: true,
+                saturday: true,
+                sunday: true,
+            },
+        )
+        .unwrap();
+
+        rename_playlist(&mut conn, "Evening", "Late")
+            .unwrap()
+            .unwrap();
+        let names: Vec<_> = get_playlists(&mut conn)
+            .unwrap()
+            .into_iter()
+            .map(|p| p.name)
+            .collect();
+        assert_eq!(names, ["Late", "Carols"]);
+        let schedule = get_schedule(&mut conn, "Every night".into())
+            .unwrap()
+            .unwrap();
+        assert_eq!(schedule.playlist_id, id);
+
+        // Not onto another's name, or from one that isn't there
+        assert!(rename_playlist(&mut conn, "Late", "Carols").is_err());
+        assert_eq!(rename_playlist(&mut conn, "Nowhere", "Else").unwrap(), None);
     }
 }

@@ -2,3 +2,6 @@
 pnpm-lock.yaml
 package-lock.json
 yarn.lock
+
+# A copy of three's Draco decoder, kept byte for byte (see src/lib/draco.test.ts)
+static/draco

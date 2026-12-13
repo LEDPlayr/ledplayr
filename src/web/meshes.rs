@@ -2,7 +2,6 @@ use std::sync::Arc;
 
 use axum::{
     extract::{self},
-    http::header,
     response::{IntoResponse, Response},
     Json,
 };
@@ -16,7 +15,7 @@ use crate::{
     models::{BinaryFile, Status},
     state::State,
     storage::{self, StorageType},
-    web::error::APIError,
+    web::{error::APIError, stored_file},
 };
 
 /// List all meshes
@@ -59,12 +58,14 @@ pub async fn list_meshes(extract::State(state): extract::State<Arc<Mutex<State>>
 pub async fn download_mesh(
     extract::State(state): extract::State<Arc<Mutex<State>>>,
     extract::Path(mesh_name): extract::Path<String>,
+    request: extract::Request,
 ) -> Response {
-    let state = state.lock();
-
-    match storage::read_file(&state.cfg, &mesh_name, StorageType::Meshes) {
-        Ok(Some(d)) => ([(header::CONTENT_TYPE, "model/gltf-binary")], d).into_response(),
-        Ok(None) => APIError::BadRequest("models.json not found".into()).into_response(),
+    let path = storage::file_path(&state.lock().cfg, &mesh_name, StorageType::Meshes);
+    match path {
+        Ok(path) => {
+            let mime = "model/gltf-binary".parse().expect("valid MIME type");
+            stored_file::send(&path, &mime, request, "Mesh").await
+        }
         Err(e) => APIError::UnexpectedError(e).into_response(),
     }
 }
@@ -126,7 +127,7 @@ pub async fn update_mesh(
         ("mesh" = String, Path, description = "The name of the mesh")
     ),
     responses(
-        (status = 200, description = "The requested mesh was deleted", body = Status),
+        (status = 200, description = "The requested mesh was deleted, with its file", body = Status),
         (status = 404, description = "The mesh wasn't found", body = Status),
         (status = 500, description = "Something went wrong", body = Status)
     ),
@@ -138,8 +139,11 @@ pub async fn del_mesh(
 ) -> Response {
     let mut state = state.lock();
 
-    match db::del_mesh(&mut state.db_conn, mesh) {
-        Ok(Some(_)) => APIError::Ok.into_response(),
+    match db::del_mesh(&mut state.db_conn, mesh.clone()) {
+        Ok(Some(_)) => match storage::del_file(&state.cfg, &mesh, StorageType::Meshes) {
+            Ok(()) => APIError::Ok.into_response(),
+            Err(e) => APIError::UnexpectedError(e).into_response(),
+        },
         Ok(None) => APIError::NotFound("Scene".into()).into_response(),
         Err(e) => APIError::UnexpectedError(e).into_response(),
     }

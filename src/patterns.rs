@@ -1,5 +1,3 @@
-use std::collections::HashMap;
-
 use colorgrad::Gradient;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -56,8 +54,32 @@ pub enum Sequence {
 
 #[derive(Debug, PartialEq, Serialize, Clone, ToSchema, Deserialize)]
 pub struct TestSpec {
-    pub tests: HashMap<String, Sequence>,
+    /// Later tests are shown over earlier ones, where they cover the same lights
+    pub tests: Vec<Test>,
     pub step_ms: u64,
+}
+
+#[derive(Debug, PartialEq, Serialize, Clone, ToSchema, Deserialize)]
+pub struct Test {
+    pub target: TestTarget,
+    pub sequence: Sequence,
+}
+
+/// What a test runs along. A group's members are treated as one string of lights,
+/// in the group's order.
+#[derive(Debug, PartialEq, Serialize, Clone, ToSchema, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum TestTarget {
+    Model {
+        model_id: String,
+    },
+    Submodel {
+        model_id: String,
+        submodel_id: String,
+    },
+    Group {
+        group_id: String,
+    },
 }
 
 impl Pattern {

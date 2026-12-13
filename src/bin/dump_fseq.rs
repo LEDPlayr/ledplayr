@@ -7,7 +7,7 @@ fn main() -> Result<()> {
         .get_matches();
 
     match args.get_one::<String>("filename") {
-        Some(filename) => match ledplayr::fseq::parser::parse(filename) {
+        Some(filename) => match ledplayr::fseq::parser::parse(filename.as_ref()) {
             Ok(fseq) => {
                 println!("{}", fseq);
                 Ok(())

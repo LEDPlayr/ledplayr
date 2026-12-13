@@ -1,14 +1,44 @@
-import type { Client, Options as Options2, TDataShape } from "./client";
 import type {
+  Client,
+  ClientMeta,
+  Options as Options2,
+  RequestResult,
+  TDataShape,
+} from "./client";
+import type {
+  BakeSequenceData,
+  BakeSequenceErrors,
+  BakeSequenceResponses,
+  ButtonMessageData,
+  ButtonMessageErrors,
+  ButtonMessageResponses,
+  CompareData,
+  CompareErrors,
+  CompareResponses,
+  ConnectBluetoothDeviceData,
+  ConnectBluetoothDeviceErrors,
+  ConnectBluetoothDeviceResponses,
+  CopyData,
+  CopyErrors,
+  CopyResponses,
   DelButtonData,
   DelButtonErrors,
   DelButtonResponses,
+  DelMediaData,
+  DelMediaErrors,
+  DelMediaResponses,
   DelMeshData,
   DelMeshErrors,
   DelMeshResponses,
+  DelPictureData,
+  DelPictureErrors,
+  DelPictureResponses,
   DelPlaylistData,
   DelPlaylistErrors,
   DelPlaylistResponses,
+  DelProjectData,
+  DelProjectErrors,
+  DelProjectResponses,
   DelSceneData,
   DelSceneErrors,
   DelSceneResponses,
@@ -18,33 +48,50 @@ import type {
   DelSequenceData,
   DelSequenceErrors,
   DelSequenceResponses,
+  DisconnectBluetoothDeviceData,
+  DisconnectBluetoothDeviceErrors,
+  DisconnectBluetoothDeviceResponses,
   DownloadMeshData,
   DownloadMeshErrors,
   DownloadMeshResponses,
   FileUploadData,
   FileUploadErrors,
   FileUploadResponses,
-  FppCommandData,
-  FppCommandErrors,
-  FppCommandResponses,
+  GetAttentionData,
+  GetAttentionErrors,
+  GetAttentionResponses,
   GetButtonData,
   GetButtonErrors,
   GetButtonResponses,
   GetCurrentTimeAndTimezoneData,
   GetCurrentTimeAndTimezoneErrors,
   GetCurrentTimeAndTimezoneResponses,
-  GetDisplayData,
-  GetDisplayErrors,
-  GetDisplayResponses,
+  GetLayoutData,
+  GetLayoutErrors,
+  GetLayoutResponses,
   GetLogData,
   GetLogErrors,
   GetLogResponses,
-  GetOutputsData,
-  GetOutputsErrors,
-  GetOutputsResponses,
+  GetManifestData,
+  GetManifestErrors,
+  GetManifestResponses,
+  GetMediaData,
+  GetMediaErrors,
+  GetMediaResponses,
+  GetNowPlayingData,
+  GetNowPlayingResponses,
+  GetPictureData,
+  GetPictureErrors,
+  GetPictureFileData,
+  GetPictureFileErrors,
+  GetPictureFileResponses,
+  GetPictureResponses,
   GetPlaylistData,
   GetPlaylistErrors,
   GetPlaylistResponses,
+  GetProjectData,
+  GetProjectErrors,
+  GetProjectResponses,
   GetSceneData,
   GetSceneErrors,
   GetSceneResponses,
@@ -53,34 +100,59 @@ import type {
   GetScheduleResponses,
   GetSequenceData,
   GetSequenceErrors,
+  GetSequenceFramesData,
+  GetSequenceFramesErrors,
+  GetSequenceFramesResponses,
   GetSequenceMetaData,
   GetSequenceMetaErrors,
   GetSequenceMetaResponses,
   GetSequenceResponses,
+  GetSequenceSyncData,
+  GetSequenceSyncErrors,
+  GetSequenceSyncResponses,
   GetStatusData,
   GetStatusErrors,
   GetStatusResponses,
+  GetSystemData,
+  GetSystemResponses,
   GetTestPatternData,
   GetTestPatternErrors,
   GetTestPatternResponses,
+  ListAudioDevicesData,
+  ListAudioDevicesErrors,
+  ListAudioDevicesResponses,
+  ListBluetoothDevicesData,
+  ListBluetoothDevicesErrors,
+  ListBluetoothDevicesResponses,
   ListButtonsData,
   ListButtonsErrors,
   ListButtonsResponses,
   ListLogsData,
   ListLogsErrors,
   ListLogsResponses,
+  ListMediaData,
+  ListMediaErrors,
+  ListMediaResponses,
   ListMeshesData,
   ListMeshesErrors,
   ListMeshesResponses,
-  ListModelsData,
-  ListModelsErrors,
-  ListModelsResponses,
+  ListPictureFilesData,
+  ListPictureFilesErrors,
+  ListPictureFilesResponses,
+  ListPicturesData,
+  ListPicturesErrors,
+  ListPicturesResponses,
   ListPlaylistsData,
   ListPlaylistsErrors,
   ListPlaylistsNumberedData,
   ListPlaylistsNumberedErrors,
   ListPlaylistsNumberedResponses,
   ListPlaylistsResponses,
+  ListProjectsData,
+  ListProjectsErrors,
+  ListProjectsResponses,
+  ListReceiversData,
+  ListReceiversResponses,
   ListScenesData,
   ListScenesErrors,
   ListScenesResponses,
@@ -95,6 +167,9 @@ import type {
   ListTimezonesResponses,
   NewButtonData,
   NewButtonErrors,
+  NewButtonKeyData,
+  NewButtonKeyErrors,
+  NewButtonKeyResponses,
   NewButtonResponses,
   NewMeshData,
   NewMeshErrors,
@@ -108,9 +183,27 @@ import type {
   NewScheduleData,
   NewScheduleErrors,
   NewScheduleResponses,
+  RunPlaylistData,
+  RunPlaylistErrors,
+  RunPlaylistResponses,
+  RunSequenceData,
+  RunSequenceErrors,
+  RunSequenceResponses,
   RunTestData,
   RunTestErrors,
   RunTestResponses,
+  SaveLayoutData,
+  SaveLayoutErrors,
+  SaveLayoutResponses,
+  SavePictureData,
+  SavePictureErrors,
+  SavePictureResponses,
+  SaveProjectData,
+  SaveProjectErrors,
+  SaveProjectResponses,
+  SetDefaultAudioDeviceData,
+  SetDefaultAudioDeviceErrors,
+  SetDefaultAudioDeviceResponses,
   SetTimezoneData,
   SetTimezoneErrors,
   SetTimezoneResponses,
@@ -120,8 +213,9 @@ import type {
   StopData,
   StopErrors,
   StopResponses,
-  SystemInfoData,
-  SystemInfoResponses,
+  TryPressData,
+  TryPressErrors,
+  TryPressResponses,
   UpdateButtonData,
   UpdateButtonErrors,
   UpdateButtonResponses,
@@ -137,15 +231,9 @@ import type {
   UpdateScheduleData,
   UpdateScheduleErrors,
   UpdateScheduleResponses,
-  UploadDisplayData,
-  UploadDisplayErrors,
-  UploadDisplayResponses,
-  UploadModelsData,
-  UploadModelsErrors,
-  UploadModelsResponses,
-  UploadOutputsData,
-  UploadOutputsErrors,
-  UploadOutputsResponses,
+  UpdateSequenceData,
+  UpdateSequenceErrors,
+  UpdateSequenceResponses,
 } from "./types.gen";
 
 import { formDataBodySerializer } from "./client";
@@ -156,7 +244,8 @@ import { client } from "./client.gen";
 export type Options<
   TData extends TDataShape = TDataShape,
   ThrowOnError extends boolean = boolean,
-> = Options2<TData, ThrowOnError> & {
+  TResponse = unknown,
+> = Options2<TData, ThrowOnError, TResponse> & {
   /**
    * You can provide a client instance returned by `createClient()` instead of
    * individual options. This might be also useful if you want to implement a
@@ -167,17 +256,17 @@ export type Options<
    * You can pass arbitrary values through the `meta` object. This can be
    * used to access values that aren't defined as part of the SDK function.
    */
-  meta?: Record<string, unknown>;
+  meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta;
 };
 
 /**
- * New button
+ * Add a button
  *
- * Create a new button
+ * Gives it the next free ID and a new key, for its firmware
  */
 export const newButton = <ThrowOnError extends boolean = false>(
   options: Options<NewButtonData, ThrowOnError>,
-) =>
+): RequestResult<NewButtonResponses, NewButtonErrors, ThrowOnError> =>
   (options.client ?? client).post<NewButtonResponses, NewButtonErrors, ThrowOnError>({
     url: "/api/button",
     ...options,
@@ -189,12 +278,10 @@ export const newButton = <ThrowOnError extends boolean = false>(
 
 /**
  * Delete a button
- *
- * Delete the given button
  */
 export const delButton = <ThrowOnError extends boolean = false>(
   options: Options<DelButtonData, ThrowOnError>,
-) =>
+): RequestResult<DelButtonResponses, DelButtonErrors, ThrowOnError> =>
   (options.client ?? client).delete<DelButtonResponses, DelButtonErrors, ThrowOnError>({
     url: "/api/button/{button}",
     ...options,
@@ -202,25 +289,23 @@ export const delButton = <ThrowOnError extends boolean = false>(
 
 /**
  * Get a button
- *
- * Get a single button
  */
 export const getButton = <ThrowOnError extends boolean = false>(
   options: Options<GetButtonData, ThrowOnError>,
-) =>
+): RequestResult<GetButtonResponses, GetButtonErrors, ThrowOnError> =>
   (options.client ?? client).get<GetButtonResponses, GetButtonErrors, ThrowOnError>({
     url: "/api/button/{button}",
     ...options,
   });
 
 /**
- * Update a button
+ * Change a button, or add it with this ID
  *
- * Update the given button
+ * Its key is kept unless one is given. Sync uses this to copy a button with its key.
  */
 export const updateButton = <ThrowOnError extends boolean = false>(
   options: Options<UpdateButtonData, ThrowOnError>,
-) =>
+): RequestResult<UpdateButtonResponses, UpdateButtonErrors, ThrowOnError> =>
   (options.client ?? client).put<UpdateButtonResponses, UpdateButtonErrors, ThrowOnError>({
     url: "/api/button/{button}",
     ...options,
@@ -231,41 +316,165 @@ export const updateButton = <ThrowOnError extends boolean = false>(
   });
 
 /**
- * List all buttons
+ * Give a button a new key
  *
- * List all remote buttons
+ * The old key stops working at once
+ */
+export const newButtonKey = <ThrowOnError extends boolean = false>(
+  options: Options<NewButtonKeyData, ThrowOnError>,
+): RequestResult<NewButtonKeyResponses, NewButtonKeyErrors, ThrowOnError> =>
+  (options.client ?? client).post<NewButtonKeyResponses, NewButtonKeyErrors, ThrowOnError>({
+    url: "/api/button/{button}/key",
+    ...options,
+  });
+
+/**
+ * Try a press
+ *
+ * Does what a kind of press does, as if the button had been pressed
+ */
+export const tryPress = <ThrowOnError extends boolean = false>(
+  options: Options<TryPressData, ThrowOnError>,
+): RequestResult<TryPressResponses, TryPressErrors, ThrowOnError> =>
+  (options.client ?? client).post<TryPressResponses, TryPressErrors, ThrowOnError>({
+    url: "/api/button/{button}/press",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * List all buttons
  */
 export const listButtons = <ThrowOnError extends boolean = false>(
   options?: Options<ListButtonsData, ThrowOnError>,
-) =>
+): RequestResult<ListButtonsResponses, ListButtonsErrors, ThrowOnError> =>
   (options?.client ?? client).get<ListButtonsResponses, ListButtonsErrors, ThrowOnError>({
     url: "/api/buttons",
     ...options,
   });
 
 /**
- * Retrieve outputs.json
+ * A message from a button
  *
- * Download the outputs in JSON format
+ * For buttons on the network. The body is a message as in docs/ButtonProtocol.md. A press
+ * is answered with its acknowledgement, a status report with 204, or 403 if it's refused.
  */
-export const getOutputs = <ThrowOnError extends boolean = false>(
-  options?: Options<GetOutputsData, ThrowOnError>,
-) =>
-  (options?.client ?? client).get<GetOutputsResponses, GetOutputsErrors, ThrowOnError>({
-    url: "/api/channel/output/universeOutputs",
+export const buttonMessage = <ThrowOnError extends boolean = false>(
+  options: Options<ButtonMessageData, ThrowOnError>,
+): RequestResult<ButtonMessageResponses, ButtonMessageErrors, ThrowOnError> =>
+  (options.client ?? client).post<ButtonMessageResponses, ButtonMessageErrors, ThrowOnError>({
+    url: "/api/buttons/message",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * List receivers
+ *
+ * The serial ports buttons are heard through, from the config, and whether each is open
+ */
+export const listReceivers = <ThrowOnError extends boolean = false>(
+  options?: Options<ListReceiversData, ThrowOnError>,
+): RequestResult<ListReceiversResponses, unknown, ThrowOnError> =>
+  (options?.client ?? client).get<ListReceiversResponses, unknown, ThrowOnError>({
+    url: "/api/buttons/receivers",
     ...options,
   });
 
 /**
- * Upload outputs.json
+ * Set default audio device
  *
- * Upload the outputs in JSON format
+ * Set the specified audio device as the default output device
  */
-export const uploadOutputs = <ThrowOnError extends boolean = false>(
-  options: Options<UploadOutputsData, ThrowOnError>,
-) =>
-  (options.client ?? client).post<UploadOutputsResponses, UploadOutputsErrors, ThrowOnError>({
-    url: "/api/channel/output/universeOutputs",
+export const setDefaultAudioDevice = <ThrowOnError extends boolean = false>(
+  options: Options<SetDefaultAudioDeviceData, ThrowOnError>,
+): RequestResult<SetDefaultAudioDeviceResponses, SetDefaultAudioDeviceErrors, ThrowOnError> =>
+  (options.client ?? client).post<
+    SetDefaultAudioDeviceResponses,
+    SetDefaultAudioDeviceErrors,
+    ThrowOnError
+  >({
+    url: "/api/config/audio/default",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * List available audio devices
+ *
+ * Returns a list of available audio output devices
+ */
+export const listAudioDevices = <ThrowOnError extends boolean = false>(
+  options?: Options<ListAudioDevicesData, ThrowOnError>,
+): RequestResult<ListAudioDevicesResponses, ListAudioDevicesErrors, ThrowOnError> =>
+  (options?.client ?? client).get<
+    ListAudioDevicesResponses,
+    ListAudioDevicesErrors,
+    ThrowOnError
+  >({ url: "/api/config/audio/devices", ...options });
+
+/**
+ * Connect to a Bluetooth device
+ *
+ * Connect to the specified Bluetooth device by MAC address
+ */
+export const connectBluetoothDevice = <ThrowOnError extends boolean = false>(
+  options: Options<ConnectBluetoothDeviceData, ThrowOnError>,
+): RequestResult<ConnectBluetoothDeviceResponses, ConnectBluetoothDeviceErrors, ThrowOnError> =>
+  (options.client ?? client).post<
+    ConnectBluetoothDeviceResponses,
+    ConnectBluetoothDeviceErrors,
+    ThrowOnError
+  >({
+    url: "/api/config/bluetooth/connect",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * List available Bluetooth devices
+ *
+ * Returns a list of discoverable Bluetooth devices
+ */
+export const listBluetoothDevices = <ThrowOnError extends boolean = false>(
+  options?: Options<ListBluetoothDevicesData, ThrowOnError>,
+): RequestResult<ListBluetoothDevicesResponses, ListBluetoothDevicesErrors, ThrowOnError> =>
+  (options?.client ?? client).get<
+    ListBluetoothDevicesResponses,
+    ListBluetoothDevicesErrors,
+    ThrowOnError
+  >({ url: "/api/config/bluetooth/devices", ...options });
+
+/**
+ * Disconnect from a Bluetooth device
+ *
+ * Disconnect from the specified Bluetooth device by MAC address
+ */
+export const disconnectBluetoothDevice = <ThrowOnError extends boolean = false>(
+  options: Options<DisconnectBluetoothDeviceData, ThrowOnError>,
+): RequestResult<
+  DisconnectBluetoothDeviceResponses,
+  DisconnectBluetoothDeviceErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    DisconnectBluetoothDeviceResponses,
+    DisconnectBluetoothDeviceErrors,
+    ThrowOnError
+  >({
+    url: "/api/config/bluetooth/disconnect",
     ...options,
     headers: {
       "Content-Type": "application/json",
@@ -280,7 +489,11 @@ export const uploadOutputs = <ThrowOnError extends boolean = false>(
  */
 export const getCurrentTimeAndTimezone = <ThrowOnError extends boolean = false>(
   options?: Options<GetCurrentTimeAndTimezoneData, ThrowOnError>,
-) =>
+): RequestResult<
+  GetCurrentTimeAndTimezoneResponses,
+  GetCurrentTimeAndTimezoneErrors,
+  ThrowOnError
+> =>
   (options?.client ?? client).get<
     GetCurrentTimeAndTimezoneResponses,
     GetCurrentTimeAndTimezoneErrors,
@@ -294,7 +507,7 @@ export const getCurrentTimeAndTimezone = <ThrowOnError extends boolean = false>(
  */
 export const setTimezone = <ThrowOnError extends boolean = false>(
   options: Options<SetTimezoneData, ThrowOnError>,
-) =>
+): RequestResult<SetTimezoneResponses, SetTimezoneErrors, ThrowOnError> =>
   (options.client ?? client).post<SetTimezoneResponses, SetTimezoneErrors, ThrowOnError>({
     url: "/api/config/timezone",
     ...options,
@@ -311,39 +524,41 @@ export const setTimezone = <ThrowOnError extends boolean = false>(
  */
 export const listTimezones = <ThrowOnError extends boolean = false>(
   options?: Options<ListTimezonesData, ThrowOnError>,
-) =>
+): RequestResult<ListTimezonesResponses, ListTimezonesErrors, ThrowOnError> =>
   (options?.client ?? client).get<ListTimezonesResponses, ListTimezonesErrors, ThrowOnError>({
     url: "/api/config/timezones",
     ...options,
   });
 
 /**
- * Retrieve VirtualDisplayMap
+ * Get the layout
  *
- * Download the VirtualDisplayMap
+ * Every model, controller and group in the show. A new install has an empty
+ * layout.
  */
-export const getDisplay = <ThrowOnError extends boolean = false>(
-  options?: Options<GetDisplayData, ThrowOnError>,
-) =>
-  (options?.client ?? client).get<GetDisplayResponses, GetDisplayErrors, ThrowOnError>({
-    url: "/api/configfile/virtualdisplaymap",
+export const getLayout = <ThrowOnError extends boolean = false>(
+  options?: Options<GetLayoutData, ThrowOnError>,
+): RequestResult<GetLayoutResponses, GetLayoutErrors, ThrowOnError> =>
+  (options?.client ?? client).get<GetLayoutResponses, GetLayoutErrors, ThrowOnError>({
+    url: "/api/layout",
     ...options,
   });
 
 /**
- * Upload VirtualDisplayMap
+ * Save the layout
  *
- * Upload the VirtualDisplayMap
+ * Replaces the whole layout. `revision` must match the saved layout, so that
+ * two people editing at once can't undo each other's changes. The player uses
+ * the new layout the next time it's started.
  */
-export const uploadDisplay = <ThrowOnError extends boolean = false>(
-  options: Options<UploadDisplayData, ThrowOnError>,
-) =>
-  (options.client ?? client).post<UploadDisplayResponses, UploadDisplayErrors, ThrowOnError>({
-    bodySerializer: null,
-    url: "/api/configfile/virtualdisplaymap",
+export const saveLayout = <ThrowOnError extends boolean = false>(
+  options: Options<SaveLayoutData, ThrowOnError>,
+): RequestResult<SaveLayoutResponses, SaveLayoutErrors, ThrowOnError> =>
+  (options.client ?? client).put<SaveLayoutResponses, SaveLayoutErrors, ThrowOnError>({
+    url: "/api/layout",
     ...options,
     headers: {
-      "Content-Type": "application/octet-stream",
+      "Content-Type": "application/json",
       ...options.headers,
     },
   });
@@ -353,7 +568,7 @@ export const uploadDisplay = <ThrowOnError extends boolean = false>(
  */
 export const getLog = <ThrowOnError extends boolean = false>(
   options: Options<GetLogData, ThrowOnError>,
-) =>
+): RequestResult<GetLogResponses, GetLogErrors, ThrowOnError> =>
   (options.client ?? client).get<GetLogResponses, GetLogErrors, ThrowOnError>({
     url: "/api/log/{name}",
     ...options,
@@ -364,9 +579,51 @@ export const getLog = <ThrowOnError extends boolean = false>(
  */
 export const listLogs = <ThrowOnError extends boolean = false>(
   options?: Options<ListLogsData, ThrowOnError>,
-) =>
+): RequestResult<ListLogsResponses, ListLogsErrors, ThrowOnError> =>
   (options?.client ?? client).get<ListLogsResponses, ListLogsErrors, ThrowOnError>({
     url: "/api/logs",
+    ...options,
+  });
+
+/**
+ * List media files
+ *
+ * List all media files
+ */
+export const listMedia = <ThrowOnError extends boolean = false>(
+  options?: Options<ListMediaData, ThrowOnError>,
+): RequestResult<ListMediaResponses, ListMediaErrors, ThrowOnError> =>
+  (options?.client ?? client).get<ListMediaResponses, ListMediaErrors, ThrowOnError>({
+    url: "/api/media",
+    ...options,
+  });
+
+/**
+ * Delete a media file
+ *
+ * Remove a media file
+ */
+export const delMedia = <ThrowOnError extends boolean = false>(
+  options: Options<DelMediaData, ThrowOnError>,
+): RequestResult<DelMediaResponses, DelMediaErrors, ThrowOnError> =>
+  (options.client ?? client).delete<DelMediaResponses, DelMediaErrors, ThrowOnError>({
+    url: "/api/media/{filename}",
+    ...options,
+  });
+
+/**
+ * Get a media file
+ *
+ * Download/stream a media (audio) file - used by the sequence editor's
+ * `<audio>` element to play a project's audio track in sync with the
+ * timeline; not used by the server's own scheduled playback, which plays
+ * audio locally via `crate::audio` instead.
+ */
+export const getMedia = <ThrowOnError extends boolean = false>(
+  options: Options<GetMediaData, ThrowOnError>,
+): RequestResult<GetMediaResponses, GetMediaErrors, ThrowOnError> =>
+  (options.client ?? client).get<GetMediaResponses, GetMediaErrors, ThrowOnError>({
+    url: "/api/media/{filename}",
     ...options,
   });
 
@@ -377,7 +634,7 @@ export const listLogs = <ThrowOnError extends boolean = false>(
  */
 export const newMesh = <ThrowOnError extends boolean = false>(
   options: Options<NewMeshData, ThrowOnError>,
-) =>
+): RequestResult<NewMeshResponses, NewMeshErrors, ThrowOnError> =>
   (options.client ?? client).post<NewMeshResponses, NewMeshErrors, ThrowOnError>({
     url: "/api/mesh",
     ...options,
@@ -394,7 +651,7 @@ export const newMesh = <ThrowOnError extends boolean = false>(
  */
 export const delMesh = <ThrowOnError extends boolean = false>(
   options: Options<DelMeshData, ThrowOnError>,
-) =>
+): RequestResult<DelMeshResponses, DelMeshErrors, ThrowOnError> =>
   (options.client ?? client).delete<DelMeshResponses, DelMeshErrors, ThrowOnError>({
     url: "/api/mesh/{mesh}",
     ...options,
@@ -407,7 +664,7 @@ export const delMesh = <ThrowOnError extends boolean = false>(
  */
 export const downloadMesh = <ThrowOnError extends boolean = false>(
   options: Options<DownloadMeshData, ThrowOnError>,
-) =>
+): RequestResult<DownloadMeshResponses, DownloadMeshErrors, ThrowOnError> =>
   (options.client ?? client).get<DownloadMeshResponses, DownloadMeshErrors, ThrowOnError>({
     url: "/api/mesh/{mesh}",
     ...options,
@@ -420,7 +677,7 @@ export const downloadMesh = <ThrowOnError extends boolean = false>(
  */
 export const updateMesh = <ThrowOnError extends boolean = false>(
   options: Options<UpdateMeshData, ThrowOnError>,
-) =>
+): RequestResult<UpdateMeshResponses, UpdateMeshErrors, ThrowOnError> =>
   (options.client ?? client).put<UpdateMeshResponses, UpdateMeshErrors, ThrowOnError>({
     url: "/api/mesh/{mesh}",
     ...options,
@@ -437,40 +694,94 @@ export const updateMesh = <ThrowOnError extends boolean = false>(
  */
 export const listMeshes = <ThrowOnError extends boolean = false>(
   options?: Options<ListMeshesData, ThrowOnError>,
-) =>
+): RequestResult<ListMeshesResponses, ListMeshesErrors, ThrowOnError> =>
   (options?.client ?? client).get<ListMeshesResponses, ListMeshesErrors, ThrowOnError>({
     url: "/api/meshes",
     ...options,
   });
 
 /**
- * Retrieve models.json
- *
- * Download the models in JSON format
+ * Delete a picture
  */
-export const listModels = <ThrowOnError extends boolean = false>(
-  options?: Options<ListModelsData, ThrowOnError>,
-) =>
-  (options?.client ?? client).get<ListModelsResponses, ListModelsErrors, ThrowOnError>({
-    url: "/api/models",
+export const delPicture = <ThrowOnError extends boolean = false>(
+  options: Options<DelPictureData, ThrowOnError>,
+): RequestResult<DelPictureResponses, DelPictureErrors, ThrowOnError> =>
+  (options.client ?? client).delete<DelPictureResponses, DelPictureErrors, ThrowOnError>({
+    url: "/api/picture/{name}",
     ...options,
   });
 
 /**
- * Upload models.json
+ * Get a picture
  *
- * Upload the models in JSON format
+ * What a picture's frames are
  */
-export const uploadModels = <ThrowOnError extends boolean = false>(
-  options: Options<UploadModelsData, ThrowOnError>,
-) =>
-  (options.client ?? client).post<UploadModelsResponses, UploadModelsErrors, ThrowOnError>({
-    url: "/api/models",
+export const getPicture = <ThrowOnError extends boolean = false>(
+  options: Options<GetPictureData, ThrowOnError>,
+): RequestResult<GetPictureResponses, GetPictureErrors, ThrowOnError> =>
+  (options.client ?? client).get<GetPictureResponses, GetPictureErrors, ThrowOnError>({
+    url: "/api/picture/{name}",
+    ...options,
+  });
+
+/**
+ * Save a picture
+ *
+ * Replaces any picture of the same name. The browser converts the picture to frames,
+ * and sends those, a description of them, and the original.
+ */
+export const savePicture = <ThrowOnError extends boolean = false>(
+  options: Options<SavePictureData, ThrowOnError>,
+): RequestResult<SavePictureResponses, SavePictureErrors, ThrowOnError> =>
+  (options.client ?? client).put<SavePictureResponses, SavePictureErrors, ThrowOnError>({
+    ...formDataBodySerializer,
+    url: "/api/picture/{name}",
     ...options,
     headers: {
-      "Content-Type": "application/json",
+      "Content-Type": null,
       ...options.headers,
     },
+  });
+
+/**
+ * List a picture's files
+ *
+ * `picture.json`, the sheets of frames, and the original, as they can be asked for
+ * one at a time
+ */
+export const listPictureFiles = <ThrowOnError extends boolean = false>(
+  options: Options<ListPictureFilesData, ThrowOnError>,
+): RequestResult<ListPictureFilesResponses, ListPictureFilesErrors, ThrowOnError> =>
+  (options.client ?? client).get<
+    ListPictureFilesResponses,
+    ListPictureFilesErrors,
+    ThrowOnError
+  >({ url: "/api/picture/{name}/files", ...options });
+
+/**
+ * Get one of a picture's files
+ *
+ * `picture.json`, a sheet of frames such as `frames-0.png`, or the original
+ */
+export const getPictureFile = <ThrowOnError extends boolean = false>(
+  options: Options<GetPictureFileData, ThrowOnError>,
+): RequestResult<GetPictureFileResponses, GetPictureFileErrors, ThrowOnError> =>
+  (options.client ?? client).get<GetPictureFileResponses, GetPictureFileErrors, ThrowOnError>({
+    url: "/api/picture/{name}/{file}",
+    ...options,
+  });
+
+/**
+ * List pictures
+ *
+ * Every picture, GIF and video, as the frames it was converted to
+ */
+export const listPictures = <ThrowOnError extends boolean = false>(
+  options?: Options<ListPicturesData, ThrowOnError>,
+): RequestResult<ListPicturesResponses, ListPicturesErrors, ThrowOnError> =>
+  (options?.client ?? client).get<ListPicturesResponses, ListPicturesErrors, ThrowOnError>({
+    url: "/api/pictures",
+    ...options,
   });
 
 /**
@@ -478,9 +789,46 @@ export const uploadModels = <ThrowOnError extends boolean = false>(
  */
 export const getStatus = <ThrowOnError extends boolean = false>(
   options?: Options<GetStatusData, ThrowOnError>,
-) =>
+): RequestResult<GetStatusResponses, GetStatusErrors, ThrowOnError> =>
   (options?.client ?? client).get<GetStatusResponses, GetStatusErrors, ThrowOnError>({
     url: "/api/player",
+    ...options,
+  });
+
+/**
+ * What needs attention
+ *
+ * Anything that would stop the show looking right, each with where it's put right
+ */
+export const getAttention = <ThrowOnError extends boolean = false>(
+  options?: Options<GetAttentionData, ThrowOnError>,
+): RequestResult<GetAttentionResponses, GetAttentionErrors, ThrowOnError> =>
+  (options?.client ?? client).get<GetAttentionResponses, GetAttentionErrors, ThrowOnError>({
+    url: "/api/player/attention",
+    ...options,
+  });
+
+/**
+ * What's playing
+ *
+ * What the player is doing, and the sequence it's playing, with how far through it is
+ */
+export const getNowPlaying = <ThrowOnError extends boolean = false>(
+  options?: Options<GetNowPlayingData, ThrowOnError>,
+): RequestResult<GetNowPlayingResponses, unknown, ThrowOnError> =>
+  (options?.client ?? client).get<GetNowPlayingResponses, unknown, ThrowOnError>({
+    url: "/api/player/now",
+    ...options,
+  });
+
+/**
+ * Play a single playlist
+ */
+export const runPlaylist = <ThrowOnError extends boolean = false>(
+  options: Options<RunPlaylistData, ThrowOnError>,
+): RequestResult<RunPlaylistResponses, RunPlaylistErrors, ThrowOnError> =>
+  (options.client ?? client).post<RunPlaylistResponses, RunPlaylistErrors, ThrowOnError>({
+    url: "/api/player/playlist/{playlist}",
     ...options,
   });
 
@@ -489,9 +837,19 @@ export const getStatus = <ThrowOnError extends boolean = false>(
  */
 export const startScheduler = <ThrowOnError extends boolean = false>(
   options?: Options<StartSchedulerData, ThrowOnError>,
-) =>
-  (options?.client ?? client).get<StartSchedulerResponses, StartSchedulerErrors, ThrowOnError>({
-    url: "/api/player/schedule",
+): RequestResult<StartSchedulerResponses, StartSchedulerErrors, ThrowOnError> =>
+  (options?.client ?? client).post<StartSchedulerResponses, StartSchedulerErrors, ThrowOnError>(
+    { url: "/api/player/schedule", ...options },
+  );
+
+/**
+ * Play a single sequence
+ */
+export const runSequence = <ThrowOnError extends boolean = false>(
+  options: Options<RunSequenceData, ThrowOnError>,
+): RequestResult<RunSequenceResponses, RunSequenceErrors, ThrowOnError> =>
+  (options.client ?? client).post<RunSequenceResponses, RunSequenceErrors, ThrowOnError>({
+    url: "/api/player/sequence/{sequence}",
     ...options,
   });
 
@@ -500,8 +858,8 @@ export const startScheduler = <ThrowOnError extends boolean = false>(
  */
 export const stop = <ThrowOnError extends boolean = false>(
   options?: Options<StopData, ThrowOnError>,
-) =>
-  (options?.client ?? client).get<StopResponses, StopErrors, ThrowOnError>({
+): RequestResult<StopResponses, StopErrors, ThrowOnError> =>
+  (options?.client ?? client).post<StopResponses, StopErrors, ThrowOnError>({
     url: "/api/player/stop",
     ...options,
   });
@@ -511,7 +869,7 @@ export const stop = <ThrowOnError extends boolean = false>(
  */
 export const runTest = <ThrowOnError extends boolean = false>(
   options: Options<RunTestData, ThrowOnError>,
-) =>
+): RequestResult<RunTestResponses, RunTestErrors, ThrowOnError> =>
   (options.client ?? client).post<RunTestResponses, RunTestErrors, ThrowOnError>({
     url: "/api/player/test",
     ...options,
@@ -528,7 +886,7 @@ export const runTest = <ThrowOnError extends boolean = false>(
  */
 export const newPlaylist = <ThrowOnError extends boolean = false>(
   options: Options<NewPlaylistData, ThrowOnError>,
-) =>
+): RequestResult<NewPlaylistResponses, NewPlaylistErrors, ThrowOnError> =>
   (options.client ?? client).post<NewPlaylistResponses, NewPlaylistErrors, ThrowOnError>({
     url: "/api/playlist",
     ...options,
@@ -545,7 +903,7 @@ export const newPlaylist = <ThrowOnError extends boolean = false>(
  */
 export const delPlaylist = <ThrowOnError extends boolean = false>(
   options: Options<DelPlaylistData, ThrowOnError>,
-) =>
+): RequestResult<DelPlaylistResponses, DelPlaylistErrors, ThrowOnError> =>
   (options.client ?? client).delete<DelPlaylistResponses, DelPlaylistErrors, ThrowOnError>({
     url: "/api/playlist/{playlist}",
     ...options,
@@ -558,7 +916,7 @@ export const delPlaylist = <ThrowOnError extends boolean = false>(
  */
 export const getPlaylist = <ThrowOnError extends boolean = false>(
   options: Options<GetPlaylistData, ThrowOnError>,
-) =>
+): RequestResult<GetPlaylistResponses, GetPlaylistErrors, ThrowOnError> =>
   (options.client ?? client).get<GetPlaylistResponses, GetPlaylistErrors, ThrowOnError>({
     url: "/api/playlist/{playlist}",
     ...options,
@@ -567,11 +925,12 @@ export const getPlaylist = <ThrowOnError extends boolean = false>(
 /**
  * Update a playlist
  *
- * Create or update the given playlist
+ * Create or update the given playlist. A different name in the body renames it, keeping
+ * the schedules that play it.
  */
 export const updatePlaylist = <ThrowOnError extends boolean = false>(
   options: Options<UpdatePlaylistData, ThrowOnError>,
-) =>
+): RequestResult<UpdatePlaylistResponses, UpdatePlaylistErrors, ThrowOnError> =>
   (options.client ?? client).put<UpdatePlaylistResponses, UpdatePlaylistErrors, ThrowOnError>({
     url: "/api/playlist/{playlist}",
     ...options,
@@ -588,7 +947,7 @@ export const updatePlaylist = <ThrowOnError extends boolean = false>(
  */
 export const listPlaylists = <ThrowOnError extends boolean = false>(
   options?: Options<ListPlaylistsData, ThrowOnError>,
-) =>
+): RequestResult<ListPlaylistsResponses, ListPlaylistsErrors, ThrowOnError> =>
   (options?.client ?? client).get<ListPlaylistsResponses, ListPlaylistsErrors, ThrowOnError>({
     url: "/api/playlists",
     ...options,
@@ -601,12 +960,70 @@ export const listPlaylists = <ThrowOnError extends boolean = false>(
  */
 export const listPlaylistsNumbered = <ThrowOnError extends boolean = false>(
   options?: Options<ListPlaylistsNumberedData, ThrowOnError>,
-) =>
+): RequestResult<ListPlaylistsNumberedResponses, ListPlaylistsNumberedErrors, ThrowOnError> =>
   (options?.client ?? client).get<
     ListPlaylistsNumberedResponses,
     ListPlaylistsNumberedErrors,
     ThrowOnError
   >({ url: "/api/playlists/numbered", ...options });
+
+/**
+ * Delete a sequence-editor project
+ *
+ * Remove a saved project document
+ */
+export const delProject = <ThrowOnError extends boolean = false>(
+  options: Options<DelProjectData, ThrowOnError>,
+): RequestResult<DelProjectResponses, DelProjectErrors, ThrowOnError> =>
+  (options.client ?? client).delete<DelProjectResponses, DelProjectErrors, ThrowOnError>({
+    url: "/api/project/{name}",
+    ...options,
+  });
+
+/**
+ * Get a sequence-editor project
+ *
+ * Fetch the raw JSON document for a saved project
+ */
+export const getProject = <ThrowOnError extends boolean = false>(
+  options: Options<GetProjectData, ThrowOnError>,
+): RequestResult<GetProjectResponses, GetProjectErrors, ThrowOnError> =>
+  (options.client ?? client).get<GetProjectResponses, GetProjectErrors, ThrowOnError>({
+    url: "/api/project/{name}",
+    ...options,
+  });
+
+/**
+ * Save a sequence-editor project
+ *
+ * Create or overwrite the raw JSON document for a project
+ */
+export const saveProject = <ThrowOnError extends boolean = false>(
+  options: Options<SaveProjectData, ThrowOnError>,
+): RequestResult<SaveProjectResponses, SaveProjectErrors, ThrowOnError> =>
+  (options.client ?? client).put<SaveProjectResponses, SaveProjectErrors, ThrowOnError>({
+    url: "/api/project/{name}",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * List all sequence-editor projects
+ *
+ * List a summary of every saved sequence-editor project (name, audio
+ * track, layer count, duration) - not the full documents, which are
+ * frontend-shaped and only meaningful once opened in the editor.
+ */
+export const listProjects = <ThrowOnError extends boolean = false>(
+  options?: Options<ListProjectsData, ThrowOnError>,
+): RequestResult<ListProjectsResponses, ListProjectsErrors, ThrowOnError> =>
+  (options?.client ?? client).get<ListProjectsResponses, ListProjectsErrors, ThrowOnError>({
+    url: "/api/projects",
+    ...options,
+  });
 
 /**
  * New scene
@@ -615,7 +1032,7 @@ export const listPlaylistsNumbered = <ThrowOnError extends boolean = false>(
  */
 export const newScene = <ThrowOnError extends boolean = false>(
   options: Options<NewSceneData, ThrowOnError>,
-) =>
+): RequestResult<NewSceneResponses, NewSceneErrors, ThrowOnError> =>
   (options.client ?? client).post<NewSceneResponses, NewSceneErrors, ThrowOnError>({
     url: "/api/scene",
     ...options,
@@ -632,7 +1049,7 @@ export const newScene = <ThrowOnError extends boolean = false>(
  */
 export const delScene = <ThrowOnError extends boolean = false>(
   options: Options<DelSceneData, ThrowOnError>,
-) =>
+): RequestResult<DelSceneResponses, DelSceneErrors, ThrowOnError> =>
   (options.client ?? client).delete<DelSceneResponses, DelSceneErrors, ThrowOnError>({
     url: "/api/scene/{scene}",
     ...options,
@@ -645,7 +1062,7 @@ export const delScene = <ThrowOnError extends boolean = false>(
  */
 export const listScenes = <ThrowOnError extends boolean = false>(
   options?: Options<ListScenesData, ThrowOnError>,
-) =>
+): RequestResult<ListScenesResponses, ListScenesErrors, ThrowOnError> =>
   (options?.client ?? client).get<ListScenesResponses, ListScenesErrors, ThrowOnError>({
     url: "/api/scenes",
     ...options,
@@ -658,7 +1075,7 @@ export const listScenes = <ThrowOnError extends boolean = false>(
  */
 export const getScene = <ThrowOnError extends boolean = false>(
   options: Options<GetSceneData, ThrowOnError>,
-) =>
+): RequestResult<GetSceneResponses, GetSceneErrors, ThrowOnError> =>
   (options.client ?? client).get<GetSceneResponses, GetSceneErrors, ThrowOnError>({
     url: "/api/scenes/{scene}",
     ...options,
@@ -671,7 +1088,7 @@ export const getScene = <ThrowOnError extends boolean = false>(
  */
 export const updateScene = <ThrowOnError extends boolean = false>(
   options: Options<UpdateSceneData, ThrowOnError>,
-) =>
+): RequestResult<UpdateSceneResponses, UpdateSceneErrors, ThrowOnError> =>
   (options.client ?? client).put<UpdateSceneResponses, UpdateSceneErrors, ThrowOnError>({
     url: "/api/scenes/{scene}",
     ...options,
@@ -688,7 +1105,7 @@ export const updateScene = <ThrowOnError extends boolean = false>(
  */
 export const newSchedule = <ThrowOnError extends boolean = false>(
   options: Options<NewScheduleData, ThrowOnError>,
-) =>
+): RequestResult<NewScheduleResponses, NewScheduleErrors, ThrowOnError> =>
   (options.client ?? client).post<NewScheduleResponses, NewScheduleErrors, ThrowOnError>({
     url: "/api/schedule",
     ...options,
@@ -705,7 +1122,7 @@ export const newSchedule = <ThrowOnError extends boolean = false>(
  */
 export const delSchedule = <ThrowOnError extends boolean = false>(
   options: Options<DelScheduleData, ThrowOnError>,
-) =>
+): RequestResult<DelScheduleResponses, DelScheduleErrors, ThrowOnError> =>
   (options.client ?? client).delete<DelScheduleResponses, DelScheduleErrors, ThrowOnError>({
     url: "/api/schedule/{schedule}",
     ...options,
@@ -718,7 +1135,7 @@ export const delSchedule = <ThrowOnError extends boolean = false>(
  */
 export const getSchedule = <ThrowOnError extends boolean = false>(
   options: Options<GetScheduleData, ThrowOnError>,
-) =>
+): RequestResult<GetScheduleResponses, GetScheduleErrors, ThrowOnError> =>
   (options.client ?? client).get<GetScheduleResponses, GetScheduleErrors, ThrowOnError>({
     url: "/api/schedule/{schedule}",
     ...options,
@@ -731,7 +1148,7 @@ export const getSchedule = <ThrowOnError extends boolean = false>(
  */
 export const updateSchedule = <ThrowOnError extends boolean = false>(
   options: Options<UpdateScheduleData, ThrowOnError>,
-) =>
+): RequestResult<UpdateScheduleResponses, UpdateScheduleErrors, ThrowOnError> =>
   (options.client ?? client).put<UpdateScheduleResponses, UpdateScheduleErrors, ThrowOnError>({
     url: "/api/schedule/{schedule}",
     ...options,
@@ -748,7 +1165,7 @@ export const updateSchedule = <ThrowOnError extends boolean = false>(
  */
 export const listSchedules = <ThrowOnError extends boolean = false>(
   options?: Options<ListSchedulesData, ThrowOnError>,
-) =>
+): RequestResult<ListSchedulesResponses, ListSchedulesErrors, ThrowOnError> =>
   (options?.client ?? client).get<ListSchedulesResponses, ListSchedulesErrors, ThrowOnError>({
     url: "/api/schedules",
     ...options,
@@ -761,7 +1178,7 @@ export const listSchedules = <ThrowOnError extends boolean = false>(
  */
 export const delSequence = <ThrowOnError extends boolean = false>(
   options: Options<DelSequenceData, ThrowOnError>,
-) =>
+): RequestResult<DelSequenceResponses, DelSequenceErrors, ThrowOnError> =>
   (options.client ?? client).delete<DelSequenceResponses, DelSequenceErrors, ThrowOnError>({
     url: "/api/sequence/{filename}",
     ...options,
@@ -774,11 +1191,63 @@ export const delSequence = <ThrowOnError extends boolean = false>(
  */
 export const getSequence = <ThrowOnError extends boolean = false>(
   options: Options<GetSequenceData, ThrowOnError>,
-) =>
+): RequestResult<GetSequenceResponses, GetSequenceErrors, ThrowOnError> =>
   (options.client ?? client).get<GetSequenceResponses, GetSequenceErrors, ThrowOnError>({
     url: "/api/sequence/{filename}",
     ...options,
   });
+
+/**
+ * Update a sequence
+ *
+ * Update sequence metadata
+ */
+export const updateSequence = <ThrowOnError extends boolean = false>(
+  options: Options<UpdateSequenceData, ThrowOnError>,
+): RequestResult<UpdateSequenceResponses, UpdateSequenceErrors, ThrowOnError> =>
+  (options.client ?? client).put<UpdateSequenceResponses, UpdateSequenceErrors, ThrowOnError>({
+    url: "/api/sequence/{filename}",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Bake a sequence-editor project into a playable sequence
+ *
+ * The body is every frame's channels, one frame after another. Each frame has
+ * every node of every model, in the same order as the layout.
+ */
+export const bakeSequence = <ThrowOnError extends boolean = false>(
+  options: Options<BakeSequenceData, ThrowOnError>,
+): RequestResult<BakeSequenceResponses, BakeSequenceErrors, ThrowOnError> =>
+  (options.client ?? client).post<BakeSequenceResponses, BakeSequenceErrors, ThrowOnError>({
+    bodySerializer: null,
+    url: "/api/sequence/{filename}/bake",
+    ...options,
+    headers: {
+      "Content-Type": "application/octet-stream",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Get some of a sequence's frames
+ *
+ * Each frame has every light of every model, in the same order as the layout, so
+ * frames from any sequence can be mixed with each other. Lights the sequence has no
+ * data for are off. The layout's revision is in the `x-layout-revision` header.
+ */
+export const getSequenceFrames = <ThrowOnError extends boolean = false>(
+  options: Options<GetSequenceFramesData, ThrowOnError>,
+): RequestResult<GetSequenceFramesResponses, GetSequenceFramesErrors, ThrowOnError> =>
+  (options.client ?? client).get<
+    GetSequenceFramesResponses,
+    GetSequenceFramesErrors,
+    ThrowOnError
+  >({ url: "/api/sequence/{filename}/frames", ...options });
 
 /**
  * Get a sequence's metadata
@@ -787,9 +1256,22 @@ export const getSequence = <ThrowOnError extends boolean = false>(
  */
 export const getSequenceMeta = <ThrowOnError extends boolean = false>(
   options: Options<GetSequenceMetaData, ThrowOnError>,
-) =>
+): RequestResult<GetSequenceMetaResponses, GetSequenceMetaErrors, ThrowOnError> =>
   (options.client ?? client).get<GetSequenceMetaResponses, GetSequenceMetaErrors, ThrowOnError>(
     { url: "/api/sequence/{filename}/meta", ...options },
+  );
+
+/**
+ * What a sequence needs to be copied
+ *
+ * Its channel map, audio, and the project and layout it was baked from, for copying it
+ * to another LEDPlayr
+ */
+export const getSequenceSync = <ThrowOnError extends boolean = false>(
+  options: Options<GetSequenceSyncData, ThrowOnError>,
+): RequestResult<GetSequenceSyncResponses, GetSequenceSyncErrors, ThrowOnError> =>
+  (options.client ?? client).get<GetSequenceSyncResponses, GetSequenceSyncErrors, ThrowOnError>(
+    { url: "/api/sequence/{filename}/sync", ...options },
   );
 
 /**
@@ -799,24 +1281,68 @@ export const getSequenceMeta = <ThrowOnError extends boolean = false>(
  */
 export const listSequences = <ThrowOnError extends boolean = false>(
   options?: Options<ListSequencesData, ThrowOnError>,
-) =>
+): RequestResult<ListSequencesResponses, ListSequencesErrors, ThrowOnError> =>
   (options?.client ?? client).get<ListSequencesResponses, ListSequencesErrors, ThrowOnError>({
     url: "/api/sequences",
     ...options,
   });
 
 /**
- * Get system info.
+ * Compare with another LEDPlayr
  *
- * Get the high-level system information. This endpoint is used
- * to simulate FPP and make us discoverable by other software such
- * as xLights. Some values are hard-coded to ensure compatibility.
+ * Asks the other LEDPlayr what it has, and says what's the same, what's different and
+ * what's only on one side. Nothing is changed on either.
  */
-export const systemInfo = <ThrowOnError extends boolean = false>(
-  options?: Options<SystemInfoData, ThrowOnError>,
-) =>
-  (options?.client ?? client).get<SystemInfoResponses, unknown, ThrowOnError>({
-    url: "/api/system/info",
+export const compare = <ThrowOnError extends boolean = false>(
+  options: Options<CompareData, ThrowOnError>,
+): RequestResult<CompareResponses, CompareErrors, ThrowOnError> =>
+  (options.client ?? client).get<CompareResponses, CompareErrors, ThrowOnError>({
+    url: "/api/sync/compare",
+    ...options,
+  });
+
+/**
+ * Copy to or from another LEDPlayr
+ *
+ * Copies each thing whole, replacing it if it's already there. The layout is copied
+ * first, then the house, then everything else in the order the comparison lists them.
+ * One that fails doesn't stop the rest.
+ */
+export const copy = <ThrowOnError extends boolean = false>(
+  options: Options<CopyData, ThrowOnError>,
+): RequestResult<CopyResponses, CopyErrors, ThrowOnError> =>
+  (options.client ?? client).post<CopyResponses, CopyErrors, ThrowOnError>({
+    url: "/api/sync/copy",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Everything this LEDPlayr has
+ *
+ * Every file and setting that can be synced, with a hash of each, so that another
+ * LEDPlayr can tell what's different. The first call reads every file, so it can be
+ * slow.
+ */
+export const getManifest = <ThrowOnError extends boolean = false>(
+  options?: Options<GetManifestData, ThrowOnError>,
+): RequestResult<GetManifestResponses, GetManifestErrors, ThrowOnError> =>
+  (options?.client ?? client).get<GetManifestResponses, GetManifestErrors, ThrowOnError>({
+    url: "/api/sync/manifest",
+    ...options,
+  });
+
+/**
+ * Get information about the device LEDPlayr is running on
+ */
+export const getSystem = <ThrowOnError extends boolean = false>(
+  options?: Options<GetSystemData, ThrowOnError>,
+): RequestResult<GetSystemResponses, unknown, ThrowOnError> =>
+  (options?.client ?? client).get<GetSystemResponses, unknown, ThrowOnError>({
+    url: "/api/system",
     ...options,
   });
 
@@ -825,7 +1351,7 @@ export const systemInfo = <ThrowOnError extends boolean = false>(
  */
 export const getTestPattern = <ThrowOnError extends boolean = false>(
   options: Options<GetTestPatternData, ThrowOnError>,
-) =>
+): RequestResult<GetTestPatternResponses, GetTestPatternErrors, ThrowOnError> =>
   (options.client ?? client).post<GetTestPatternResponses, GetTestPatternErrors, ThrowOnError>({
     url: "/api/test_pattern",
     ...options,
@@ -836,16 +1362,18 @@ export const getTestPattern = <ThrowOnError extends boolean = false>(
   });
 
 /**
- * Upload a file
+ * Upload files
  *
- * Accepts fseq sequences or media files such as
- * images and videos. The uploaded file is automatically
- * sorted into the relevant upload directory so a call to
- * `moveFile` isn't required and will be ignore.
+ * Accepts FSEQ sequences and audio files, and works out which is which.
+ *
+ * A sequence has to be for the layout that was imported, as there's no other
+ * way to tell which model each channel is for. Another LEDPlayr copying a sequence
+ * sends a `sequence` field before it, a `SequenceSync` as JSON, saying which channels
+ * are which and what else it needs. A sequence that's playing can't be replaced.
  */
 export const fileUpload = <ThrowOnError extends boolean = false>(
   options: Options<FileUploadData, ThrowOnError>,
-) =>
+): RequestResult<FileUploadResponses, FileUploadErrors, ThrowOnError> =>
   (options.client ?? client).post<FileUploadResponses, FileUploadErrors, ThrowOnError>({
     ...formDataBodySerializer,
     url: "/api/upload",
@@ -854,20 +1382,4 @@ export const fileUpload = <ThrowOnError extends boolean = false>(
       "Content-Type": null,
       ...options.headers,
     },
-  });
-
-/**
- * Run an FPP Command
- *
- * This method isn't really implemented. The only command you
- * can issue is `moveFile` and all that really does is check
- * whether a file exists or not - it doesn't move it because
- * that's handled at upload time.
- */
-export const fppCommand = <ThrowOnError extends boolean = false>(
-  options: Options<FppCommandData, ThrowOnError>,
-) =>
-  (options.client ?? client).get<FppCommandResponses, FppCommandErrors, ThrowOnError>({
-    url: "/fppxml.php",
-    ...options,
   });

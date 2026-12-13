@@ -1,129 +1,91 @@
 <script lang="ts">
-  import type { PerspectiveCamera } from "three";
-  import type { Mesh } from "$lib/client";
-  import type { CamPos } from "$lib/types";
+  import type { Color, Mesh } from "#lib/client/index.js";
+  import type { LayoutIndex } from "#lib/layout.js";
+  import type { CamPos } from "#lib/types.js";
 
   import { T, useThrelte } from "@threlte/core";
-  import { GLTF, OrbitControls } from "@threlte/extras";
-  import { onMount } from "svelte";
-  import { BufferGeometry, MOUSE } from "three";
-  import { OrbitControls as ThreeOrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+  import { Box3, BufferAttribute, BufferGeometry, Vector3 } from "three";
 
-  import { getDisplay } from "$lib/client";
-  import { notify } from "$lib/utils";
+  import ShowScene from "#lib/components/ShowScene.svelte";
+  import { modelOfNode } from "#lib/layout.js";
+  import { LightMaterial } from "#lib/lightMaterial.js";
 
+  /** The show as it would look with every light set to one of `colors`. */
   interface Props {
-    colors: { r: number; g: number; b: number }[];
-    light: number;
+    index: LayoutIndex;
+    /** A color for each of `index.nodes` */
+    colors: Color[];
+    light?: number;
     meshes: Mesh[];
+    selectedId?: string;
+    /** Called when the view is clicked, with the model that was clicked on */
+    onSelect?: (modelId: string | undefined) => void;
   }
-  const { colors, light, meshes }: Props = $props();
-  let display = $state("");
-  let cam: PerspectiveCamera | undefined = $state();
-  let controls: ThreeOrbitControls | undefined = $state();
+  const { index, colors, light, meshes, selectedId, onSelect }: Props = $props();
+
+  let scene: ReturnType<typeof ShowScene> | undefined = $state();
+
   const { invalidate } = useThrelte();
 
-  let points: Float32Array = $derived.by(() => {
-    let ret = [];
-
-    for (const line of display.split("\n")) {
-      const sp = line.split(",");
-      if (line.startsWith("#") || sp.length < 6) {
-        continue;
-      }
-
-      const [x, y, z] = sp.slice(0, 3).map(parseFloat);
-      const node = parseInt(sp[3]);
-      ret.push([x / 100, y / 100, z / 100, node]);
-    }
-
-    return new Float32Array(
-      ret
-        .sort((a, b) => a[3] - b[3])
-        .map((a) => a.slice(0, 3))
-        .flat(),
-    );
+  const geometry = $derived.by(() => {
+    const g = new BufferGeometry();
+    const positions = new Float32Array(index.nodes.flatMap((n) => [n.x, n.y, n.z]));
+    g.setAttribute("position", new BufferAttribute(positions, 3));
+    g.setAttribute("color", new BufferAttribute(new Float32Array(positions.length), 3));
+    return g;
   });
 
-  let flatColors: Float32Array = $derived(
-    new Float32Array(colors.map((c) => [c.r / 255, c.g / 255, c.b / 255]).flat()),
-  );
+  // Lights that are off, or nearly, are drawn as dim grey so the layout can
+  // still be seen. This is only for display: the real lights are off.
+  const UNLIT = 60;
 
-  onMount(async () => {
-    const { data, error } = await getDisplay();
-    if (data) {
-      display = data as string;
-    }
-    if (error) {
-      notify(`${error.error}`, "error");
-    }
+  // Colors change every frame, so reuse the same buffer rather than giving the
+  // graphics card a new one each time
+  $effect(() => {
+    const attribute = geometry.getAttribute("color");
+    colors.forEach((c, i) => {
+      if (i >= attribute.count) return;
+      const grey = Math.max(0, UNLIT - Math.max(c.r, c.g, c.b));
+      attribute.setXYZ(i, (c.r + grey) / 255, (c.g + grey) / 255, (c.b + grey) / 255);
+    });
+    attribute.needsUpdate = true;
+    invalidate();
   });
+
+  const selectionBox = $derived.by(() => {
+    const nodes = selectedId ? index.models.get(selectedId)?.nodes : undefined;
+    if (!nodes?.length) return undefined;
+    const points = nodes.map((n) => new Vector3(n.x, n.y, n.z));
+    return new Box3().setFromPoints(points).expandByScalar(0.06);
+  });
+
+  /** Point the camera at a model, or at everything */
+  export function focus(id?: string) {
+    scene?.focus(id ? index.models.get(id)?.nodes : undefined);
+  }
 
   export function getCamera(): CamPos | undefined {
-    if (cam && controls) {
-      return {
-        cam_pos_x: cam.position.x,
-        cam_pos_y: cam.position.y,
-        cam_pos_z: cam.position.z,
-        cam_rot_x: cam.rotation.x,
-        cam_rot_y: cam.rotation.y,
-        cam_rot_z: cam.rotation.z,
-        cam_zoom: cam.zoom,
-        ctrl_x: controls.target.x,
-        ctrl_y: controls.target.y,
-        ctrl_z: controls.target.z,
-      };
-    }
+    return scene?.getCamera();
   }
 
   export function restoreCamera(pos: CamPos) {
-    if (cam && controls) {
-      cam.position.x = pos.cam_pos_x;
-      cam.position.y = pos.cam_pos_y;
-      cam.position.z = pos.cam_pos_z;
-      cam.rotation.x = pos.cam_rot_x;
-      cam.rotation.y = pos.cam_rot_y;
-      cam.rotation.z = pos.cam_rot_z;
-      cam.zoom = pos.cam_zoom;
-      controls.target.x = pos.ctrl_x;
-      controls.target.y = pos.ctrl_y;
-      controls.target.z = pos.ctrl_z;
-
-      invalidate();
-    }
+    scene?.restoreCamera(pos);
   }
 </script>
 
-<T.PerspectiveCamera makeDefault position={[10, 5, 10]} lookAt.y={0.5} bind:ref={cam}>
-  <OrbitControls
-    bind:ref={controls}
-    mouseButtons={{ LEFT: MOUSE.ROTATE, MIDDLE: MOUSE.PAN, RIGHT: MOUSE.DOLLY }} />
-</T.PerspectiveCamera>
+<ShowScene
+  bind:this={scene}
+  nodes={index.nodes}
+  {meshes}
+  {light}
+  onPick={onSelect && ((node) => onSelect(node && modelOfNode(index, node)?.id))}>
+  <T.Points>
+    <T is={geometry} />
+    <!-- Tone mapping is for the house. LED colors should be shown as they are. -->
+    <T is={LightMaterial} size={0.06} vertexColors toneMapped={false} />
+  </T.Points>
 
-<T.AmbientLight intensity={light} />
-
-<T.Points>
-  <T.BufferGeometry>
-    <T.BufferAttribute
-      args={[points, 3]}
-      attach={({ parent, ref }) => {
-        (parent as BufferGeometry).setAttribute("position", ref);
-        return () => {};
-      }} />
-    <T.BufferAttribute
-      args={[flatColors, 3]}
-      attach={({ parent, ref }) => {
-        (parent as BufferGeometry).setAttribute("color", ref);
-        return () => {};
-      }} />
-  </T.BufferGeometry>
-  <T.PointsMaterial size={0.5} vertexColors />
-</T.Points>
-
-{#each meshes as m (m.name)}
-  <GLTF
-    url={`/api/mesh/${m.name}`}
-    scale={[m.scale_x, m.scale_y, m.scale_z]}
-    position={[m.pos_x, m.pos_y, m.pos_z]}
-    rotation={[m.rot_x, m.rot_y, m.rot_z]} />
-{/each}
+  {#if selectionBox}
+    <T.Box3Helper args={[selectionBox, 0x00ff99]} />
+  {/if}
+</ShowScene>

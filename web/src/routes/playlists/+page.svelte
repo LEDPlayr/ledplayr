@@ -1,163 +1,174 @@
 <script lang="ts">
-  import type { Playlist } from "$lib/client";
+  import type { Playlist } from "#lib/client/index.js";
 
   import PhArrowFatDown from "~icons/ph/arrow-fat-down";
   import PhArrowFatUp from "~icons/ph/arrow-fat-up";
   import PhArrowsClockwise from "~icons/ph/arrows-clockwise";
-  import PhFloppyDiskDuotone from "~icons/ph/floppy-disk-duotone";
+  import PhNotePencilDuotone from "~icons/ph/note-pencil-duotone";
+  import PhPlayDuotone from "~icons/ph/play-duotone";
+  import PhPlusDuotone from "~icons/ph/plus-duotone";
+  import PhXBold from "~icons/ph/x-bold";
 
   import { onMount } from "svelte";
 
   import {
     delPlaylist,
     getPlaylist,
+    getSequenceMeta,
     listPlaylists,
     listSequences,
     newPlaylist,
+    runPlaylist,
     updatePlaylist,
-  } from "$lib/client";
-  import Delete from "$lib/components/Delete.svelte";
-  import { notify } from "$lib/utils";
+  } from "#lib/client/index.js";
+  import FormDialog from "#lib/components/FormDialog.svelte";
+  import Panel from "#lib/components/Panel.svelte";
+  import { formatDuration, sequenceName } from "#lib/nowPlaying.js";
+  import { notify, updateStatus } from "#lib/utils.js";
 
-  let playlistToAdd: Playlist = $state({
+  const emptyPlaylist = (): Playlist => ({
     name: "",
-    desc: "",
-    empty: true,
-    leadIn: [],
-    leadOut: [],
-    loopCount: 1,
-    mainPlaylist: [],
-    random: false,
+    description: "",
     repeat: true,
-    version: 3,
+    loop_count: 1,
+    entries: [],
   });
-  let selectedPlaylistName: string | undefined = $state();
-  let selectedPlaylist: Playlist | undefined = $state();
-  let playlists: string[] = $state([]);
+
+  let playlists: Playlist[] = $state([]);
   let sequences: string[] = $state([]);
-  let selectedSequenceName: string | undefined = $state();
+  /** Each sequence's length in seconds, as playlists give them */
+  let durations: Record<string, number> = $state({});
+
+  /** What's in the dialog, and the name it had, if it's one that's already there */
+  let editing: Playlist = $state(emptyPlaylist());
+  let editingName: string | undefined = $state();
+  let dialogOpen = $state(false);
+  let sequenceToAdd = $state("");
 
   onMount(async () => {
-    await loadPlaylists();
+    await Promise.all([loadPlaylists(), loadSequences()]);
   });
 
   const loadPlaylists = async () => {
     const { data, error } = await listPlaylists();
-    if (data) {
-      playlists = data;
-    } else {
-      playlists = [];
-    }
-    if (error) {
-      notify(`${error.error}`, "error");
-    }
+    if (error) notify(`${error.error}`, "error");
+    const loaded = await Promise.all(
+      (data ?? []).map(async (playlist) => (await getPlaylist({ path: { playlist } })).data),
+    );
+    playlists = loaded.filter((p) => p !== undefined);
   };
 
   const loadSequences = async () => {
     const { data, error } = await listSequences();
-    if (data) {
-      sequences = data;
-    } else {
-      sequences = [];
-    }
-    if (error) {
-      notify(`${error.error}`, "error");
-    }
+    sequences = data ?? [];
+    if (error) notify(`${error.error}`, "error");
+    const metas = await Promise.all(
+      sequences.map(async (filename) => (await getSequenceMeta({ path: { filename } })).data),
+    );
+    durations = Object.fromEntries(
+      metas
+        .filter((m) => m !== undefined)
+        .map((m) => [m.name, (m.frame_count * m.step_time_ms) / 1000]),
+    );
   };
 
-  const addPlaylist = async () => {
-    const { data, error } = await newPlaylist({
-      body: playlistToAdd,
-    });
-    if (data) {
-      playlistToAdd.name = "";
-      playlistToAdd.desc = "";
-      playlistToAdd.repeat = true;
-      playlistToAdd.loopCount = 1;
-      await loadPlaylists();
-    }
-    if (error) {
-      notify(`${error.error}`, "error");
-    }
+  /** The sequences that play: a repeating one plays until the playlist's stopped, so none
+   * after it ever do */
+  function playedOf(p: Playlist) {
+    const on = p.entries.filter((e) => e.enabled);
+    const repeating = on.findIndex((e) => !e.play_once);
+    return { oneShots: repeating < 0 ? on : on.slice(0, repeating), repeating: on[repeating] };
+  }
+
+  const secondsOf = (e: Playlist["entries"][number]) =>
+    e.duration ?? durations[e.sequence] ?? 0;
+
+  /** How long it plays for, once round, or until it gets to the sequence that repeats */
+  function describeLength(p: Playlist): string {
+    const { oneShots, repeating } = playedOf(p);
+    const length = formatDuration(oneShots.reduce((sum, e) => sum + secondsOf(e), 0) * 1000);
+    if (!repeating) return length;
+    const name = sequenceName(repeating.sequence);
+    return oneShots.length > 0 ? `${length}, then ${name} on repeat` : `${name} on repeat`;
+  }
+
+  /** Whether the entry at `i` is after one that repeats, so never plays */
+  function neverPlays(p: Playlist, i: number): boolean {
+    const entry = p.entries[i];
+    return entry.enabled && p.entries.slice(0, i).some((e) => e.enabled && !e.play_once);
+  }
+
+  /** A repeating sequence keeps it going, however many times it's set to go round */
+  const playsFor = (p: Playlist) =>
+    p.repeat || playedOf(p).repeating
+      ? "Until it's stopped"
+      : p.loop_count === 1
+        ? "Once"
+        : `${p.loop_count} times`;
+
+  const addPlaylist = () => {
+    editing = emptyPlaylist();
+    editingName = undefined;
+    sequenceToAdd = "";
+    dialogOpen = true;
   };
 
-  const loadPlaylist = async (playlist: string) => {
-    const { data, error } = await getPlaylist({ path: { playlist } });
-    if (data) {
-      selectedPlaylist = data;
-      await loadSequences();
-    }
-    if (error) {
-      notify(`${error.error}`, "error");
-    }
+  const editPlaylist = (p: Playlist) => {
+    editing = $state.snapshot(p);
+    editingName = p.name;
+    sequenceToAdd = "";
+    dialogOpen = true;
   };
 
-  const onPlaylistChange = async (
-    event: Event & { currentTarget: EventTarget & HTMLSelectElement },
-  ) => {
-    const playlist = event.currentTarget.value;
-    await loadPlaylist(playlist);
-  };
-
-  const deletePlaylist = async () => {
-    if (!selectedPlaylistName) return;
-
-    const { data, error } = await delPlaylist({ path: { playlist: selectedPlaylistName } });
-    if (data) {
-      selectedPlaylistName = "";
-      selectedPlaylist = undefined;
-      await loadPlaylists();
-    }
-    if (error) {
-      notify(`${error.error}`, "error");
-    }
-  };
-
-  const addSequenceToPlaylist = async () => {
-    if (!selectedSequenceName || !selectedPlaylist) return;
-
-    selectedPlaylist.mainPlaylist.push({
-      sequenceName: selectedSequenceName,
-      enabled: true,
-      playOnce: true,
-      type: "sequence",
-    });
-
-    await savePlaylist();
-  };
-
-  const moveSequenceUp = async (idx: number) => {
-    if (!selectedPlaylist || idx - 1 < 0) return;
-    const removed = selectedPlaylist.mainPlaylist.splice(idx, 1);
-    selectedPlaylist.mainPlaylist.splice(idx - 1, 0, ...removed);
-    await savePlaylist();
-  };
-
-  const moveSequenceDown = async (idx: number) => {
-    if (!selectedPlaylist || idx >= selectedPlaylist.mainPlaylist.length) return;
-    const removed = selectedPlaylist.mainPlaylist.splice(idx, 1);
-    selectedPlaylist.mainPlaylist.splice(idx + 1, 0, ...removed);
-    await savePlaylist();
-  };
-
-  const removeSequence = async (idx: number) => {
-    if (!selectedPlaylist) return;
-    selectedPlaylist.mainPlaylist.splice(idx, 1);
-    await savePlaylist();
-  };
+  const nameTaken = $derived(
+    editing.name.trim() !== editingName &&
+      playlists.some((p) => p.name === editing.name.trim()),
+  );
 
   const savePlaylist = async () => {
-    if (!selectedPlaylist || !selectedPlaylist.name) return;
-
-    const { error } = await updatePlaylist({
-      path: { playlist: selectedPlaylist.name },
-      body: selectedPlaylist,
-    });
-
+    const body = { ...editing, name: editing.name.trim() };
+    // Updating with a new name renames it, so schedules that play it still do
+    const { error } =
+      editingName === undefined
+        ? await newPlaylist({ body })
+        : await updatePlaylist({ path: { playlist: editingName }, body });
     if (error) {
       notify(`${error.error}`, "error");
+      return false;
     }
-    await loadPlaylist(selectedPlaylist.name);
+    notify(`Saved ${body.name}`, "success");
+    await loadPlaylists();
+    return true;
+  };
+
+  const removePlaylist = async () => {
+    if (editingName === undefined) return;
+    const { error } = await delPlaylist({ path: { playlist: editingName } });
+    if (error) notify(`${error.error}`, "error");
+    await loadPlaylists();
+  };
+
+  const addSequence = () => {
+    if (!sequenceToAdd) return;
+    editing.entries.push({
+      sequence: sequenceToAdd,
+      enabled: true,
+      play_once: true,
+      duration: durations[sequenceToAdd],
+    });
+    sequenceToAdd = "";
+  };
+
+  const move = (from: number, to: number) => {
+    const [entry] = editing.entries.splice(from, 1);
+    editing.entries.splice(to, 0, entry);
+  };
+
+  const playPlaylist = async (name: string) => {
+    const { error } = await runPlaylist({ path: { playlist: name } });
+    if (error) notify(`${error.error}`, "error");
+    else notify(`Playing ${name}`, "success");
+    await updateStatus();
   };
 </script>
 
@@ -165,228 +176,199 @@
   <title>LEDPlayr: Playlists</title>
 </svelte:head>
 
-<div class="p-5">
-  <h1 class="text-2xl">Manage Playlists</h1>
+<div class="flex flex-col gap-4 p-5">
+  <h1 class="text-2xl">Playlists</h1>
 
-  <div class="divider"></div>
-
-  <fieldset class="fieldset max-w-xl gap-2">
-    <legend class="fieldset-legend text-xl">Create a New Playlist</legend>
-
-    <label class="input input-bordered w-full max-w-xl">
-      <span class="label">Name:</span>
-      <input type="text" bind:value={playlistToAdd.name} placeholder="Name" />
-    </label>
-
-    <label class="input input-bordered w-full max-w-xl">
-      <span class="label">Description:</span>
-      <input type="text" bind:value={playlistToAdd.desc} placeholder="Description" />
-    </label>
-
-    <label class="label">
-      Repeat forever?
-      <input type="checkbox" bind:checked={playlistToAdd.repeat} class="toggle" />
-    </label>
-
-    <label class="input input-bordered w-full max-w-xl">
-      <span class="label">Loop Count:</span>
-      <input
-        type="number"
-        disabled={playlistToAdd.repeat}
-        bind:value={playlistToAdd.loopCount}
-        min={1} />
-    </label>
-  </fieldset>
-
-  <button onclick={addPlaylist} class="btn btn-neutral my-3 w-full max-w-xl">
-    Create Playlist
-  </button>
-
-  <div class="divider"></div>
-
-  <h2 class="text-xl">Edit Playlists</h2>
-
-  <div class="grid-cols-2 gap-4 lg:grid">
-    <div class="join w-full max-w-xl">
-      <label class="select select-bordered w-full">
-        <span class="label">Playlist</span>
-
-        <select
-          onchange={onPlaylistChange}
-          bind:value={selectedPlaylistName}
-          class="join-item flex-grow">
-          {#each playlists as p (p)}
-            <option>{p}</option>
-          {/each}
-        </select>
-      </label>
-
-      <button class="btn join-item" onclick={loadPlaylists}>
-        <PhArrowsClockwise />
-      </button>
-    </div>
-
-    {#if selectedPlaylist}
-      <div>
-        <h3 class="mt-4 text-lg lg:mt-0">Playlist Info.</h3>
-
-        <table class="table">
-          <tbody>
-            <tr>
-              <th>Name</th>
-              <td>
-                <input
-                  type="text"
-                  class="input input-sm input-bordered w-full"
-                  placeholder="Name"
-                  bind:value={selectedPlaylist.name} />
-              </td>
-            </tr>
-            <tr>
-              <th>Description</th>
-              <td>
-                <input
-                  type="text"
-                  class="input input-sm input-bordered w-full"
-                  placeholder="Description"
-                  bind:value={selectedPlaylist.desc} />
-              </td>
-            </tr>
-            <tr>
-              <th>Repeat</th>
-              <td>
-                <select
-                  bind:value={selectedPlaylist.repeat}
-                  class="select select-bordered select-sm w-full">
-                  <option value={true}>True</option>
-                  <option value={false}>False</option>
-                </select>
-              </td>
-            </tr>
-            <tr>
-              <th>Loop Count</th>
-              <td>
-                <input
-                  type="number"
-                  class="input input-sm input-bordered w-full"
-                  min={1}
-                  bind:value={selectedPlaylist.loopCount} />
-              </td>
-            </tr>
-            <tr>
-              <th>Total Sequences</th><td>{selectedPlaylist.playlistInfo?.total_items}</td>
-            </tr>
-            <tr>
-              <th>Total Duration (s)</th>
-              <td>{selectedPlaylist.playlistInfo?.total_duration}</td>
-            </tr>
-          </tbody>
-        </table>
-
-        <div class="grid grid-cols-2 gap-4">
-          <Delete callback={deletePlaylist} />
-
-          <button onclick={savePlaylist} class="btn btn-primary">
-            <PhFloppyDiskDuotone />
-            Save Playlist
-          </button>
-        </div>
-      </div>
-
-      <fieldset class="fieldset w-full max-w-xl">
-        <legend class="fieldset-legend text-lg">Add a sequence</legend>
-
-        <div class="join w-full max-w-xl">
-          <label class="select select-bordered w-full">
-            <span class="label">Sequence</span>
-
-            <select bind:value={selectedSequenceName} class="join-item flex-grow">
-              {#each sequences as s (s)}
-                <option>{s}</option>
-              {/each}
-            </select>
-          </label>
-
-          <button class="btn join-item" onclick={loadSequences}>
-            <PhArrowsClockwise />
-          </button>
-        </div>
-
-        <button
-          onclick={addSequenceToPlaylist}
-          disabled={!selectedSequenceName}
-          class="btn btn-primary mt-4">
-          Add to playlist
+  <Panel title="Playlists">
+    {#snippet headerRight()}
+      <div class="flex gap-2">
+        <button class="btn btn-sm" onclick={loadPlaylists} aria-label="Refresh">
+          <PhArrowsClockwise />
         </button>
-      </fieldset>
-
-      <div>
-        <h3 class="mt-4 text-lg lg:mt-0">List of seqeunces</h3>
-
-        {#if selectedPlaylist.mainPlaylist.length > 0}
-          <ul class="mt-4 flex flex-col gap-4">
-            {#each selectedPlaylist.mainPlaylist as s, i (i)}
-              <li class="border-base-300 rounded-lg border p-4">
-                <div class="flex flex-col gap-2 lg:flex-row">
-                  <span class="flex-grow leading-8 {s.enabled ? '' : 'text-error'}">
-                    {s.sequenceName} ({s.duration}s)
-                  </span>
-
-                  <select
-                    bind:value={s.enabled}
-                    onchange={savePlaylist}
-                    class="select select-bordered select-sm flex-grow"
-                    aria-label="Determines whether this sequences is enabled">
-                    <option value={true}>Enable</option>
-                    <option value={false}>Disable</option>
-                  </select>
-
-                  <select
-                    bind:value={s.playOnce}
-                    onchange={savePlaylist}
-                    class="select select-bordered select-sm flex-grow"
-                    aria-label="Determines whether this sequences play once, or repeats">
-                    <option value={true}>Play Once</option>
-                    <option value={false}>Repeat</option>
-                  </select>
-
-                  <div class="flex flex-row gap-2">
-                    <button
-                      disabled={i == 0}
-                      onclick={async () => {
-                        await moveSequenceUp(i);
-                      }}
-                      class="btn btn-circle btn-ghost btn-sm"
-                      aria-label="Move this sequence up in the playlist order">
-                      <PhArrowFatUp />
-                    </button>
-
-                    <button
-                      disabled={i == selectedPlaylist.mainPlaylist.length - 1}
-                      onclick={async () => {
-                        await moveSequenceDown(i);
-                      }}
-                      class="btn btn-circle btn-ghost btn-sm"
-                      aria-label="Move this sequence down in the playlist order">
-                      <PhArrowFatDown />
-                    </button>
-
-                    <Delete
-                      showText={false}
-                      callback={async () => {
-                        await removeSequence(i);
-                      }}
-                      class="btn-circle btn-sm"
-                      aria-label="Remove this sequence from the playlist" />
-                  </div>
-                </div>
-              </li>
-            {/each}
-          </ul>
-        {:else}
-          <span class="italic">Playlist is currently empty</span>
-        {/if}
+        <button class="btn btn-primary btn-sm" onclick={addPlaylist}>
+          <PhPlusDuotone /> New playlist
+        </button>
       </div>
+    {/snippet}
+
+    {#if playlists.length > 0}
+      <table class="table">
+        <thead class="hidden sm:table-header-group">
+          <tr>
+            <th>Name</th>
+            <th>Sequences</th>
+            <th>Length</th>
+            <th>Plays</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody class="grid grid-cols-1 gap-2 sm:table-row-group">
+          {#each playlists as row (row.name)}
+            <tr
+              class="hover:bg-base-300 card mb-4 flex flex-col border sm:table-row sm:border-none"
+              data-testid="playlist-row">
+              <td class="flex flex-row sm:table-cell">
+                <span class="grow font-semibold sm:hidden">Name:</span>
+                <span>
+                  {row.name}
+                  {#if row.description}
+                    <span class="block text-sm opacity-60">{row.description}</span>
+                  {/if}
+                </span>
+              </td>
+              <td class="flex flex-row sm:table-cell">
+                <span class="grow font-semibold sm:hidden">Sequences:</span>
+                {row.entries.map((e) => sequenceName(e.sequence)).join(", ") || "None"}
+              </td>
+              <td class="flex flex-row tabular-nums sm:table-cell">
+                <span class="grow font-semibold sm:hidden">Length:</span>
+                {describeLength(row)}
+              </td>
+              <td class="flex flex-row sm:table-cell">
+                <span class="grow font-semibold sm:hidden">Plays:</span>
+                {playsFor(row)}
+              </td>
+              <td class="grid grid-cols-2 gap-2 sm:table-cell sm:w-28 sm:whitespace-nowrap">
+                <button
+                  class="btn btn-sm"
+                  onclick={() => playPlaylist(row.name)}
+                  aria-label="Play {row.name}">
+                  <PhPlayDuotone /> <span class="sm:hidden">Play</span>
+                </button>
+                <button
+                  class="btn btn-sm"
+                  onclick={() => editPlaylist(row)}
+                  aria-label="Edit {row.name}">
+                  <PhNotePencilDuotone /> <span class="sm:hidden">Edit</span>
+                </button>
+              </td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    {:else}
+      <p class="italic">No playlists yet. Press New playlist to make one.</p>
+    {/if}
+  </Panel>
+</div>
+
+<FormDialog
+  bind:open={dialogOpen}
+  wide
+  title={editingName === undefined ? "New Playlist" : `Edit ${editingName}`}
+  canSave={!!editing.name.trim() && !nameTaken}
+  onSave={savePlaylist}
+  onDelete={editingName === undefined ? undefined : removePlaylist}>
+  <label class="input w-full">
+    <span class="label">Name</span>
+    <input type="text" bind:value={editing.name} placeholder="Evening" required />
+  </label>
+  {#if nameTaken}
+    <p class="text-error text-sm">There's already a playlist called {editing.name.trim()}.</p>
+  {/if}
+
+  <label class="input w-full">
+    <span class="label">Description</span>
+    <input type="text" bind:value={editing.description} placeholder="Optional" />
+  </label>
+
+  <div class="flex flex-wrap items-center gap-4">
+    <label class="label gap-2">
+      <input type="checkbox" bind:checked={editing.repeat} class="toggle" />
+      Repeat until stopped
+    </label>
+    {#if !editing.repeat}
+      <label class="input input-sm w-40">
+        <span class="label">Times</span>
+        <input type="number" min={1} bind:value={editing.loop_count} />
+      </label>
     {/if}
   </div>
-</div>
+
+  <h4 class="mt-2 font-semibold">
+    Sequences
+    <span class="text-sm font-normal opacity-60">
+      · {describeLength(editing)}
+    </span>
+  </h4>
+  {#if editing.entries.length > 0}
+    <ul class="flex flex-col gap-1" data-testid="playlist-entries">
+      {#each editing.entries as entry, i (i)}
+        <li
+          class="border-base-300 flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2">
+          <label class="label grow gap-2" class:opacity-50={!entry.enabled}>
+            <input
+              type="checkbox"
+              class="checkbox checkbox-sm"
+              bind:checked={entry.enabled}
+              aria-label="Play {sequenceName(entry.sequence)}" />
+            <span class="text-base-content">{sequenceName(entry.sequence)}</span>
+            {#if secondsOf(entry)}
+              <span class="text-sm tabular-nums">
+                {formatDuration(secondsOf(entry) * 1000)}
+              </span>
+            {/if}
+          </label>
+          {#if neverPlays(editing, i)}
+            <span class="text-warning w-full text-sm" data-testid="never-plays">
+              Never plays, as one before it is repeating.
+            </span>
+          {/if}
+          <select
+            class="select select-sm w-auto"
+            bind:value={entry.play_once}
+            aria-label="When {sequenceName(entry.sequence)} plays">
+            <option value={false}>Repeating</option>
+            <option value={true}>One shot</option>
+          </select>
+          <div class="flex">
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm btn-square"
+              disabled={i === 0}
+              onclick={() => move(i, i - 1)}
+              aria-label="Move {sequenceName(entry.sequence)} up">
+              <PhArrowFatUp />
+            </button>
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm btn-square"
+              disabled={i === editing.entries.length - 1}
+              onclick={() => move(i, i + 1)}
+              aria-label="Move {sequenceName(entry.sequence)} down">
+              <PhArrowFatDown />
+            </button>
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm btn-square"
+              onclick={() => editing.entries.splice(i, 1)}
+              aria-label="Remove {sequenceName(entry.sequence)}">
+              <PhXBold />
+            </button>
+          </div>
+        </li>
+      {/each}
+    </ul>
+  {:else}
+    <p class="text-sm italic opacity-70">Nothing in it yet.</p>
+  {/if}
+
+  <div class="join w-full">
+    <label class="select select-sm join-item grow">
+      <span class="label">Add</span>
+      <select bind:value={sequenceToAdd} aria-label="Sequence to add">
+        <option value="" disabled>Choose a sequence…</option>
+        {#each sequences as s (s)}
+          <option value={s}>{sequenceName(s)}</option>
+        {/each}
+      </select>
+    </label>
+    <button
+      type="button"
+      class="btn btn-sm join-item"
+      disabled={!sequenceToAdd}
+      onclick={addSequence}>
+      <PhPlusDuotone /> Add
+    </button>
+  </div>
+</FormDialog>

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Notification, NotificationLevel } from "$lib/types";
+  import type { Notification, NotificationLevel } from "#lib/types.js";
 
   import PhCheckCircle from "~icons/ph/check-circle";
   import PhInfo from "~icons/ph/info";
@@ -8,7 +8,7 @@
 
   import { onMount } from "svelte";
 
-  import { notifications } from "$lib/stores";
+  import { notifications } from "#lib/stores.js";
 
   let toasts: Array<[number, Notification]> = $state([]);
 

@@ -43,7 +43,15 @@ repos:
       rev: v0.9.3
       hooks:
           - id: taplo-format
+          # taplo 0.9.3 can't read the online schema catalog, so use schemas directly
           - id: taplo-lint
+            name: taplo-lint (Cargo.toml)
+            files: ^Cargo\.toml$
+            args: [--schema, https://www.schemastore.org/cargo.json]
+          - id: taplo-lint
+            name: taplo-lint (other)
+            exclude: ^Cargo\.toml$
+            args: [--no-schema]
 
     - repo: local
       hooks:
@@ -53,6 +61,7 @@ repos:
             types: [rust]
             entry: cargo fmt
             args:
+                - --all
                 - --
 
           - id: cargo-clippy
@@ -62,6 +71,7 @@ repos:
             pass_filenames: false
             entry: cargo clippy
             args:
+                - --workspace
                 - --all-features
                 - --all-targets
                 - --

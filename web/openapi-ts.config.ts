@@ -4,9 +4,8 @@ export default defineConfig({
   input: "../openapi.json",
   output: {
     clean: true,
-    lint: "eslint",
-    format: "prettier",
     path: "src/lib/client",
+    postProcess: ["prettier"],
   },
   plugins: [
     "@hey-api/client-fetch",

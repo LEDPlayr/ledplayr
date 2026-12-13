@@ -7,9 +7,8 @@ use axum::{
 };
 use chrono;
 use parking_lot::Mutex;
-use serde::{Deserialize, Serialize};
 
-use crate::state::State;
+use crate::{audio, bluetooth, config, models::*, state::State};
 
 use super::error::APIError;
 
@@ -30,14 +29,6 @@ fn get_zoneinfo_base() -> Option<String> {
     None
 }
 
-#[derive(Serialize, Deserialize, utoipa::ToSchema)]
-pub struct TimeAndTimezone {
-    /// Current server time in RFC3339 format
-    time: String,
-    /// Current server timezone name (e.g., "Europe/London")
-    timezone: String,
-}
-
 /// List available timezones
 ///
 /// List all available timezone names
@@ -46,7 +37,7 @@ pub struct TimeAndTimezone {
     path = "/api/config/timezones",
     responses(
         (status = 200, description = "List of timezones", body = Vec<String>),
-        (status = 500, description = "Something went wrong", body = crate::models::Status)
+        (status = 500, description = "Something went wrong", body = Status)
     ),
     tag = "Config"
 )]
@@ -89,10 +80,10 @@ pub async fn list_timezones(extract::State(_state): extract::State<Arc<Mutex<Sta
     path = "/api/config/timezone",
     request_body(content = TimeAndTimezone),
     responses(
-        (status = 200, description = "Time and timezone set successfully", body = crate::models::Status),
-        (status = 403, description = "Insufficient privileges", body = crate::models::Status),
-        (status = 400, description = "Invalid input", body = crate::models::Status),
-        (status = 500, description = "Something went wrong", body = crate::models::Status)
+        (status = 200, description = "Time and timezone set successfully", body = Status),
+        (status = 403, description = "Insufficient privileges", body = Status),
+        (status = 400, description = "Invalid input", body = Status),
+        (status = 500, description = "Something went wrong", body = Status)
     ),
     tag = "Config"
 )]
@@ -170,7 +161,7 @@ pub async fn set_timezone(Json(config): Json<TimeAndTimezone>) -> Response {
     path = "/api/config/timezone",
     responses(
         (status = 200, description = "Current time and timezone", body = TimeAndTimezone),
-        (status = 500, description = "Something went wrong", body = crate::models::Status)
+        (status = 500, description = "Something went wrong", body = Status)
     ),
     tag = "Config"
 )]
@@ -193,4 +184,153 @@ pub async fn get_current_time_and_timezone() -> Response {
     };
 
     Json(TimeAndTimezone { time, timezone }).into_response()
+}
+
+/// List available Bluetooth devices
+///
+/// Returns a list of discoverable Bluetooth devices
+#[utoipa::path(
+    get,
+    path = "/api/config/bluetooth/devices",
+    responses(
+        (status = 200, description = "List of Bluetooth devices", body = Vec<BluetoothDevice>),
+        (status = 500, description = "Something went wrong", body = Status)
+    ),
+    tag = "Config"
+)]
+pub async fn list_bluetooth_devices(
+    extract::State(_state): extract::State<Arc<Mutex<State>>>,
+) -> Response {
+    match bluetooth::list_devices().await {
+        Ok(devices) => Json(devices).into_response(),
+        Err(e) => {
+            APIError::UnexpectedError(anyhow::anyhow!("Failed to list Bluetooth devices: {}", e))
+                .into_response()
+        }
+    }
+}
+
+/// Connect to a Bluetooth device
+///
+/// Connect to the specified Bluetooth device by MAC address
+#[utoipa::path(
+    post,
+    path = "/api/config/bluetooth/connect",
+    request_body(content = BluetoothConnect),
+    responses(
+        (status = 200, description = "Device connected successfully", body = Status),
+        (status = 400, description = "Invalid MAC address or device not found", body = Status),
+        (status = 500, description = "Something went wrong", body = Status)
+    ),
+    tag = "Config"
+)]
+pub async fn connect_bluetooth_device(
+    extract::State(_state): extract::State<Arc<Mutex<State>>>,
+    Json(request): Json<BluetoothConnect>,
+) -> Response {
+    match bluetooth::connect(&request.mac_address).await {
+        Ok(_) => APIError::Ok.into_response(),
+        Err(e) => {
+            APIError::BadRequest(format!("Failed to connect to device: {}", e)).into_response()
+        }
+    }
+}
+
+/// Disconnect from a Bluetooth device
+///
+/// Disconnect from the specified Bluetooth device by MAC address
+#[utoipa::path(
+    post,
+    path = "/api/config/bluetooth/disconnect",
+    request_body(content = BluetoothConnect),
+    responses(
+        (status = 200, description = "Device disconnected successfully", body = crate::models::Status),
+        (status = 400, description = "Invalid MAC address or device not found", body = crate::models::Status),
+        (status = 500, description = "Something went wrong", body = crate::models::Status)
+    ),
+    tag = "Config"
+)]
+pub async fn disconnect_bluetooth_device(
+    extract::State(_state): extract::State<Arc<Mutex<State>>>,
+    Json(request): Json<BluetoothConnect>,
+) -> Response {
+    match bluetooth::disconnect(&request.mac_address).await {
+        Ok(_) => APIError::Ok.into_response(),
+        Err(e) => {
+            APIError::BadRequest(format!("Failed to disconnect from device: {}", e)).into_response()
+        }
+    }
+}
+
+/// List available audio devices
+///
+/// Returns a list of available audio output devices
+#[utoipa::path(
+    get,
+    path = "/api/config/audio/devices",
+    responses(
+        (status = 200, description = "List of audio devices", body = Vec<AudioDevice>),
+        (status = 500, description = "Something went wrong", body = crate::models::Status)
+    ),
+    tag = "Config"
+)]
+pub async fn list_audio_devices(
+    extract::State(state): extract::State<Arc<Mutex<State>>>,
+) -> Response {
+    match audio::list_devices().await {
+        Ok(mut devices) => {
+            let state = state.lock();
+            if let Some(audio) = &state.cfg.audio {
+                if let Some(default_name) = &audio.default_device {
+                    for device in &mut devices {
+                        device.is_default = device.name == *default_name;
+                    }
+                }
+            }
+            Json(devices).into_response()
+        }
+        Err(e) => APIError::UnexpectedError(anyhow::anyhow!("Failed to list audio devices: {}", e))
+            .into_response(),
+    }
+}
+
+/// Set default audio device
+///
+/// Set the specified audio device as the default output device
+#[utoipa::path(
+    post,
+    path = "/api/config/audio/default",
+    request_body(content = SetDefaultAudio),
+    responses(
+        (status = 200, description = "Default audio device set successfully", body = Status),
+        (status = 400, description = "Invalid device name or device not found", body = Status),
+        (status = 500, description = "Something went wrong", body = Status)
+    ),
+    tag = "Config"
+)]
+pub async fn set_default_audio_device(
+    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    Json(request): Json<SetDefaultAudio>,
+) -> Response {
+    match audio::list_devices().await {
+        Ok(devices) => {
+            if devices.iter().any(|d| d.name == request.device_name) {
+                let mut state = state.lock();
+                if let Some(audio) = &mut state.cfg.audio {
+                    audio.default_device = Some(request.device_name);
+                } else {
+                    state.cfg.audio = Some(config::AudioConfig {
+                        default_device: Some(request.device_name),
+                    });
+                }
+                APIError::Ok.into_response()
+            } else {
+                APIError::BadRequest("Audio device not found".into()).into_response()
+            }
+        }
+        Err(e) => {
+            APIError::UnexpectedError(anyhow::anyhow!("Failed to validate audio devices: {}", e))
+                .into_response()
+        }
+    }
 }

@@ -1,0 +1,933 @@
+<script lang="ts">
+  import type { Layout } from "#lib/client/index.js";
+  import type { Dictionary, LyricsTrack, Phrase, Timed } from "#lib/lipSync.js";
+  import type {
+    AudioClip,
+    BlendMode,
+    Clip,
+    Layer,
+    LayerTarget,
+    SequenceProject,
+  } from "#lib/sequenceProject.js";
+  import type { RulerUnits } from "#lib/timecode.js";
+
+  import PhArrowDown from "~icons/ph/arrow-down";
+  import PhArrowUp from "~icons/ph/arrow-up";
+  import PhGearDuotone from "~icons/ph/gear-duotone";
+  import PhMicrophoneStageDuotone from "~icons/ph/microphone-stage-duotone";
+  import PhPlusDuotone from "~icons/ph/plus-duotone";
+  import PhTrashDuotone from "~icons/ph/trash-duotone";
+  import PhUploadSimpleDuotone from "~icons/ph/upload-simple-duotone";
+
+  import { loadDictionary, phraseAt, respell } from "#lib/lipSync.js";
+  import { importLyrics } from "#lib/lyricsImport.js";
+  import {
+    totalFrames as computeTotalFrames,
+    effectName,
+    isImported,
+  } from "#lib/sequenceProject.js";
+  import { formatTime, rulerMarks, snapTo } from "#lib/timecode.js";
+  import { newId, notify } from "#lib/utils.js";
+  import AudioClipModal from "./AudioClipModal.svelte";
+  import AudioWaveform from "./AudioWaveform.svelte";
+  import LyricsLane, { LYRICS_ROW_HEIGHT_PX } from "./LyricsLane.svelte";
+  import PhraseModal from "./PhraseModal.svelte";
+  import WordModal from "./WordModal.svelte";
+
+  /**
+   * The sequence editor's whole layer stack, flat and project-wide (no
+   * `Track` grouping - see the Submodels plan): one row per layer, each
+   * with its own inline target picker, reorderable directly against every
+   * other layer regardless of what it targets. This replaces the old
+   * `TrackPanel` (pick-a-target-then-manage-its-layers) entirely.
+   */
+  interface Props {
+    project: SequenceProject;
+    layout: Layout;
+    mediaFiles: string[];
+    currentFrame: number;
+    onSeek: (frame: number) => void;
+    onRequestAddClip: (layerId: string) => void;
+    onSelectClip: (layerId: string, clip: Clip) => void;
+    pxPerFrame?: number;
+    snap?: boolean;
+    /** What the ruler counts in */
+    units?: RulerUnits;
+  }
+  let {
+    project = $bindable(),
+    layout,
+    mediaFiles,
+    currentFrame,
+    onSeek,
+    onRequestAddClip,
+    onSelectClip,
+    pxPerFrame = 4,
+    snap = false,
+    units = "frames",
+  }: Props = $props();
+
+  const BLEND_MODES: BlendMode[] = ["normal", "screen", "darken", "lighten", "multiply", "add"];
+
+  // Both the label column and the clip-lane column below render one row
+  // per layer from separate `{#each}` blocks (so the clip lanes can scroll
+  // horizontally independently of the fixed label column) - this shared
+  // height keeps every row lined up between the two. Kept small/fixed
+  // deliberately: the full target/blend/opacity editor lives in a popover
+  // (triggered by the row's gear icon) rather than inline, so the row
+  // itself never needs to grow to fit a stack of form controls.
+  const ROW_HEIGHT_PX = 40;
+
+  /** A short, single-line summary of what a layer targets, for its compact
+   * row - the full editable form lives in that row's gear-icon popover. */
+  function layerSummary(layer: Layer): string {
+    const t = layer.target;
+    if (t.type === "all") return "Everything";
+    if (t.type === "group") {
+      const group = layout.groups.find((g) => g.id === t.group_id);
+      return `${group?.name ?? "(choose a group)"} (group)`;
+    }
+    const model = layout.models.find((m) => m.id === t.model_id);
+    const name = model?.name ?? "(choose a model)";
+    if (t.type === "model") return name;
+    const submodel = model?.submodels.find((s) => s.id === t.submodel_id);
+    return `${name} / ${submodel?.name ?? "(choose a submodel)"}`;
+  }
+
+  function addLayer() {
+    const target: LayerTarget = { type: "model", model_id: layout.models[0]?.id ?? "" };
+    project.layers = [
+      ...project.layers,
+      { id: newId(), target, blend_mode: "normal", opacity: 100, clips: [] },
+    ];
+  }
+
+  function removeLayer(layerId: string) {
+    project.layers = project.layers.filter((l) => l.id !== layerId);
+  }
+
+  function moveLayer(index: number, direction: -1 | 1) {
+    const target = index + direction;
+    if (target < 0 || target >= project.layers.length) return;
+    const layers = [...project.layers];
+    [layers[index], layers[target]] = [layers[target], layers[index]];
+    project.layers = layers;
+  }
+
+  function setTargetType(layer: Layer, type: LayerTarget["type"]) {
+    if (type === "all") {
+      layer.target = { type: "all" };
+    } else if (type === "model") {
+      layer.target = { type: "model", model_id: layout.models[0]?.id ?? "" };
+    } else if (type === "group") {
+      layer.target = { type: "group", group_id: layout.groups[0]?.id ?? "" };
+    } else {
+      const model = modelsWithSubmodels[0];
+      layer.target = {
+        type: "submodel",
+        model_id: model?.id ?? "",
+        submodel_id: model?.submodels[0]?.id ?? "",
+      };
+    }
+  }
+
+  const modelsWithSubmodels = $derived(layout.models.filter((m) => m.submodels.length > 0));
+
+  function submodelsOf(modelId: string) {
+    return layout.models.find((m) => m.id === modelId)?.submodels ?? [];
+  }
+
+  function setSubmodelModel(layer: Layer, modelId: string) {
+    if (layer.target.type !== "submodel") return;
+    layer.target.model_id = modelId;
+    layer.target.submodel_id = submodelsOf(modelId)[0]?.id ?? "";
+  }
+
+  function snapFrame(frame: number): number {
+    return snap ? snapTo(frame, pxPerFrame, project.step_time_ms, units) : frame;
+  }
+
+  /** The frame under the pointer, while it's over the timeline */
+  let hoverFrame: number | undefined = $state();
+  function trackHover(event: PointerEvent) {
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    hoverFrame = Math.max(0, Math.round((event.clientX - rect.left) / pxPerFrame));
+  }
+
+  function handleSeek(event: MouseEvent) {
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    onSeek(Math.max(0, Math.round(x / pxPerFrame)));
+  }
+
+  // A pointerdown+pointerup with less movement than this counts as a
+  // click/select rather than a drag.
+  const CLICK_THRESHOLD_PX = 3;
+
+  /**
+   * The allowed frame range for a clip being dragged/resized, derived from
+   * its same-layer neighbors only - two clips in the same layer must never
+   * overlap (a layer can only show one clip at a time; overlap there is
+   * order-dependent/undefined, not just visually messy). Clips in different
+   * layers are completely unrestricted - that's the whole point of layers.
+   */
+  interface Bounds {
+    lower: number;
+    upper: number;
+  }
+  interface Placed {
+    id: string;
+    start_frame: number;
+    length_frames: number;
+  }
+  /** The allowed frame range for a placed item (visual clip or audio clip)
+   * being dragged/resized, derived from its neighbors within the same
+   * ordered list - shared by both the per-layer visual-clip logic and the
+   * project-wide audio-clip lane below, since neither may overlap its own
+   * neighbors. */
+  function boundsAmong(items: Placed[], id: string): Bounds {
+    const sorted = [...items].sort((a, b) => a.start_frame - b.start_frame);
+    const idx = sorted.findIndex((c) => c.id === id);
+    const prev = idx > 0 ? sorted[idx - 1] : undefined;
+    const next = idx >= 0 && idx < sorted.length - 1 ? sorted[idx + 1] : undefined;
+    return {
+      lower: prev ? prev.start_frame + prev.length_frames : 0,
+      upper: next ? next.start_frame : Infinity,
+    };
+  }
+  function neighborBounds(layer: Layer, clipId: string): Bounds {
+    return boundsAmong(layer.clips, clipId);
+  }
+
+  interface DragState {
+    clip: Clip;
+    startClientX: number;
+    originalStartFrame: number;
+    bounds: Bounds;
+  }
+  let dragging: DragState | null = $state(null);
+
+  function startDrag(event: PointerEvent, clip: Clip, layer: Layer) {
+    event.stopPropagation();
+    dragging = {
+      clip,
+      startClientX: event.clientX,
+      originalStartFrame: clip.start_frame,
+      bounds: neighborBounds(layer, clip.id),
+    };
+    (event.currentTarget as Element).setPointerCapture(event.pointerId);
+  }
+
+  function onDragMove(event: PointerEvent) {
+    if (!dragging) return;
+    const deltaFrames = Math.round((event.clientX - dragging.startClientX) / pxPerFrame);
+    const wanted = snapFrame(dragging.originalStartFrame + deltaFrames);
+    const maxStart = dragging.bounds.upper - dragging.clip.length_frames;
+    dragging.clip.start_frame = Math.max(dragging.bounds.lower, Math.min(wanted, maxStart));
+  }
+
+  function endDrag(event: PointerEvent, layerId: string) {
+    if (!dragging) return;
+    const moved = Math.abs(event.clientX - dragging.startClientX);
+    const clip = dragging.clip;
+    dragging = null;
+
+    if (moved < CLICK_THRESHOLD_PX) {
+      onSelectClip(layerId, clip);
+    }
+  }
+
+  const MIN_CLIP_LENGTH_FRAMES = 1;
+
+  interface ResizeState {
+    clip: Clip;
+    edge: "left" | "right";
+    startClientX: number;
+    originalStartFrame: number;
+    originalLengthFrames: number;
+    /** Where an imported clip started in its sequence */
+    originalOffsetMs: number;
+    bounds: Bounds;
+  }
+  let resizing: ResizeState | null = $state(null);
+
+  function startResize(event: PointerEvent, clip: Clip, layer: Layer, edge: "left" | "right") {
+    event.stopPropagation();
+    resizing = {
+      clip,
+      edge,
+      startClientX: event.clientX,
+      originalStartFrame: clip.start_frame,
+      originalLengthFrames: clip.length_frames,
+      originalOffsetMs: isImported(clip.effect) ? clip.effect.offset_ms : 0,
+      bounds: neighborBounds(layer, clip.id),
+    };
+    (event.currentTarget as Element).setPointerCapture(event.pointerId);
+  }
+
+  function onResizeMove(event: PointerEvent) {
+    if (!resizing) return;
+    const deltaFrames = Math.round((event.clientX - resizing.startClientX) / pxPerFrame);
+
+    if (resizing.edge === "right") {
+      const snappedLength = snapFrame(resizing.originalLengthFrames + deltaFrames);
+      resizing.clip.length_frames = Math.max(
+        MIN_CLIP_LENGTH_FRAMES,
+        Math.min(snappedLength, resizing.bounds.upper - resizing.originalStartFrame),
+      );
+    } else {
+      // Moving the left edge right shortens the clip and pushes start_frame
+      // forward (and vice versa); clamp so start_frame never goes below the
+      // previous neighbor's end (or 0) and length never goes below the
+      // minimum. Snapping is applied to the resulting start_frame *before*
+      // this clamp, so a snapped position that would overlap a neighbor is
+      // still pulled back to the exact boundary - the clamp always wins.
+      const snappedStart = snapFrame(resizing.originalStartFrame + deltaFrames);
+      const maxDelta = resizing.originalLengthFrames - MIN_CLIP_LENGTH_FRAMES;
+      const minDelta = resizing.bounds.lower - resizing.originalStartFrame;
+      const clampedDelta = Math.min(
+        maxDelta,
+        Math.max(minDelta, snappedStart - resizing.originalStartFrame),
+      );
+      resizing.clip.start_frame = resizing.originalStartFrame + clampedDelta;
+      resizing.clip.length_frames = resizing.originalLengthFrames - clampedDelta;
+      // An imported clip keeps showing the same frames where it still covers them
+      if (isImported(resizing.clip.effect)) {
+        resizing.clip.effect.offset_ms =
+          resizing.originalOffsetMs + clampedDelta * project.step_time_ms * resizing.clip.speed;
+      }
+    }
+  }
+
+  function endResize() {
+    resizing = null;
+  }
+
+  // --- audio lane: same drag/resize shape as visual clips (reusing
+  // `boundsAmong`), but tracked separately since AudioClip has no `.effect`
+  // and audio clips are never passed to `onSelectClip` (which expects a
+  // visual `Clip` for the ClipModal) - clicking one opens its own small
+  // popover (file picker + delete) instead. ---
+  interface AudioDragState {
+    clip: AudioClip;
+    startClientX: number;
+    originalStartFrame: number;
+    bounds: Bounds;
+  }
+  let audioDragging: AudioDragState | null = $state(null);
+
+  function startAudioDrag(event: PointerEvent, clip: AudioClip) {
+    event.stopPropagation();
+    audioDragging = {
+      clip,
+      startClientX: event.clientX,
+      originalStartFrame: clip.start_frame,
+      bounds: boundsAmong(project.audio_clips, clip.id),
+    };
+    (event.currentTarget as Element).setPointerCapture(event.pointerId);
+  }
+
+  function onAudioDragMove(event: PointerEvent) {
+    if (!audioDragging) return;
+    const deltaFrames = Math.round((event.clientX - audioDragging.startClientX) / pxPerFrame);
+    const wanted = snapFrame(audioDragging.originalStartFrame + deltaFrames);
+    const maxStart = audioDragging.bounds.upper - audioDragging.clip.length_frames;
+    audioDragging.clip.start_frame = Math.max(
+      audioDragging.bounds.lower,
+      Math.min(wanted, maxStart),
+    );
+  }
+
+  function endAudioDrag(event: PointerEvent) {
+    if (!audioDragging) return;
+    const moved = Math.abs(event.clientX - audioDragging.startClientX);
+    const clip = audioDragging.clip;
+    audioDragging = null;
+
+    if (moved < CLICK_THRESHOLD_PX) audioModal = { clip };
+  }
+
+  interface AudioResizeState {
+    clip: AudioClip;
+    edge: "left" | "right";
+    startClientX: number;
+    originalStartFrame: number;
+    originalLengthFrames: number;
+    originalSourceOffsetSeconds: number;
+    bounds: Bounds;
+  }
+  let audioResizing: AudioResizeState | null = $state(null);
+
+  function startAudioResize(event: PointerEvent, clip: AudioClip, edge: "left" | "right") {
+    event.stopPropagation();
+    audioResizing = {
+      clip,
+      edge,
+      startClientX: event.clientX,
+      originalStartFrame: clip.start_frame,
+      originalLengthFrames: clip.length_frames,
+      originalSourceOffsetSeconds: clip.source_offset_seconds,
+      bounds: boundsAmong(project.audio_clips, clip.id),
+    };
+    (event.currentTarget as Element).setPointerCapture(event.pointerId);
+  }
+
+  function onAudioResizeMove(event: PointerEvent) {
+    if (!audioResizing) return;
+    const deltaFrames = Math.round((event.clientX - audioResizing.startClientX) / pxPerFrame);
+
+    if (audioResizing.edge === "right") {
+      const snappedLength = snapFrame(audioResizing.originalLengthFrames + deltaFrames);
+      audioResizing.clip.length_frames = Math.max(
+        MIN_CLIP_LENGTH_FRAMES,
+        Math.min(snappedLength, audioResizing.bounds.upper - audioResizing.originalStartFrame),
+      );
+    } else {
+      // As with visual clips: shortening from the left pushes start_frame
+      // forward and shrinks length by the same amount, clamped to the
+      // previous neighbor and the minimum length. The trimmed-away audio is
+      // genuinely skipped (not just visually shortened): source_offset_seconds
+      // advances by the same number of frames' worth of seconds, so the
+      // clip keeps playing the same underlying content from a later point.
+      const snappedStart = snapFrame(audioResizing.originalStartFrame + deltaFrames);
+      const maxDelta = audioResizing.originalLengthFrames - MIN_CLIP_LENGTH_FRAMES;
+      const minDelta = audioResizing.bounds.lower - audioResizing.originalStartFrame;
+      const clampedDelta = Math.min(
+        maxDelta,
+        Math.max(minDelta, snappedStart - audioResizing.originalStartFrame),
+      );
+      audioResizing.clip.start_frame = audioResizing.originalStartFrame + clampedDelta;
+      audioResizing.clip.length_frames = audioResizing.originalLengthFrames - clampedDelta;
+      audioResizing.clip.source_offset_seconds =
+        audioResizing.originalSourceOffsetSeconds +
+        (clampedDelta * project.step_time_ms) / 1000;
+    }
+  }
+
+  function endAudioResize() {
+    audioResizing = null;
+  }
+
+  /** The audio clip being added or changed, if any */
+  let audioModal: { clip: AudioClip | undefined } | undefined = $state();
+  const audioEnd = $derived(
+    project.audio_clips.reduce((max, c) => Math.max(max, c.start_frame + c.length_frames), 0),
+  );
+
+  function saveAudioClip(data: Omit<AudioClip, "id">) {
+    const editing = audioModal?.clip;
+    if (editing) {
+      project.audio_clips = project.audio_clips.map((c) =>
+        c.id === editing.id ? { ...c, ...data } : c,
+      );
+    } else {
+      project.audio_clips = [...project.audio_clips, { id: newId(), ...data }];
+    }
+    audioModal = undefined;
+  }
+
+  function removeAudioClip(clipId: string) {
+    project.audio_clips = project.audio_clips.filter((c) => c.id !== clipId);
+  }
+
+  // --- lyrics: see docs/internals/LipSync.md ---
+
+  /** The pronouncing dictionary, loaded once there are lyrics to edit */
+  let dictionary: Dictionary | undefined = $state();
+
+  async function useDictionary(): Promise<Dictionary | undefined> {
+    try {
+      dictionary ??= await loadDictionary();
+    } catch (e) {
+      notify(e instanceof Error ? e.message : String(e), "error", 8000);
+    }
+    return dictionary;
+  }
+
+  $effect(() => {
+    if (project.lyrics.length > 0 && !dictionary) void useDictionary();
+  });
+
+  function addLyrics() {
+    const name = `Singer ${project.lyrics.length + 1}`;
+    project.lyrics = [...project.lyrics, { id: newId(), name, phrases: [], spellings: {} }];
+  }
+
+  function removeLyrics(id: string) {
+    project.lyrics = project.lyrics.filter((t) => t.id !== id);
+  }
+
+  /** Lyrics from an xLights sequence or timing file */
+  async function importLyricsFrom(input: HTMLInputElement) {
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+    const words = await useDictionary();
+    if (!words) return;
+    const found = importLyrics(await file.text(), project.step_time_ms, words);
+    if (found.length === 0) {
+      notify(
+        `There are no lyrics in ${file.name}. xLights keeps them in a timing track with rows for phrases and words.`,
+        "warning",
+        8000,
+      );
+      return;
+    }
+    project.lyrics = [...project.lyrics, ...found];
+    notify(`Imported ${found.map((t) => t.name).join(", ")}`, "success");
+  }
+
+  /** The phrase being added or changed, if any */
+  let phraseModal: { track: LyricsTrack; phrase: Phrase | undefined } | undefined = $state();
+  /** The word whose shapes are being looked at, if any */
+  let wordModal: { track: LyricsTrack; word: string } | undefined = $state();
+
+  /** A new phrase goes at the playhead, for up to two seconds */
+  function newPhraseSpan(track: LyricsTrack): Timed {
+    const start = currentFrame;
+    const next = Math.min(
+      Infinity,
+      ...track.phrases.map((p) => p.start_frame).filter((f) => f > start),
+    );
+    const twoSeconds = Math.round(2000 / project.step_time_ms);
+    return {
+      start_frame: start,
+      length_frames: Math.max(1, Math.min(twoSeconds, next - start)),
+    };
+  }
+
+  async function savePhrase(text: string, span: Timed) {
+    const modal = phraseModal;
+    const words = await useDictionary();
+    if (!modal || !words) return;
+    const { track, phrase } = modal;
+    const made = phraseAt(text, span, words, track.spellings, phrase?.id);
+    const kept = track.phrases.filter((p) => p.id !== made.id);
+    track.phrases = [...kept, made].sort((a, b) => a.start_frame - b.start_frame);
+    phraseModal = undefined;
+  }
+
+  function deletePhrase() {
+    const modal = phraseModal;
+    if (modal?.phrase) {
+      const id = modal.phrase.id;
+      modal.track.phrases = modal.track.phrases.filter((p) => p.id !== id);
+    }
+    phraseModal = undefined;
+  }
+
+  const total = $derived(computeTotalFrames(project));
+
+  const marks = $derived(rulerMarks(total, pxPerFrame, project.step_time_ms, units));
+
+  const timelineWidth = $derived(total * pxPerFrame);
+</script>
+
+<div class="flex">
+  <!-- Narrower on phones, so there's room for the timeline -->
+  <div class="shrink-0 basis-36 overflow-x-hidden sm:basis-80">
+    <div class="border-base-300 h-6 border-l pl-1"></div>
+
+    <div
+      class="bg-base-200 border-base-300 flex items-center gap-1 border-b px-2 text-xs"
+      style="height: {ROW_HEIGHT_PX}px;">
+      <span class="grow truncate font-semibold">Audio</span>
+      <button
+        class="btn btn-ghost btn-xs"
+        aria-label="Add audio clip"
+        title={mediaFiles.length === 0
+          ? "Upload some audio on the Sequences page first"
+          : "Add audio clip"}
+        disabled={mediaFiles.length === 0}
+        onclick={() => (audioModal = { clip: undefined })}>
+        <PhPlusDuotone />
+      </button>
+    </div>
+
+    {#each project.lyrics as track, index (track.id)}
+      <div
+        class="bg-base-200/50 border-base-300 flex items-center gap-1 border-b px-2 text-xs"
+        style="height: {LYRICS_ROW_HEIGHT_PX}px;">
+        <PhMicrophoneStageDuotone class="shrink-0 opacity-60" />
+        <span class="grow truncate font-semibold" title={track.name}>{track.name}</span>
+        <button
+          popovertarget="lyrics-popover-{track.id}"
+          style="anchor-name:--lyrics-anchor-{track.id}"
+          class="btn btn-ghost btn-xs"
+          aria-label="Edit {track.name}">
+          <PhGearDuotone />
+        </button>
+        <button
+          class="btn btn-ghost btn-xs"
+          aria-label="Add phrase to {track.name}"
+          onclick={() => (phraseModal = { track, phrase: undefined })}>
+          <PhPlusDuotone />
+        </button>
+      </div>
+      <!-- Like the layer popover below: no display utilities on the popover itself -->
+      <div
+        popover
+        id="lyrics-popover-{track.id}"
+        class="dropdown rounded-box bg-base-100 border-base-300 w-72 max-w-[calc(100vw-1rem)] border p-3 text-sm shadow-sm"
+        style="position-anchor:--lyrics-anchor-{track.id};">
+        <div class="flex flex-col gap-2">
+          <label class="input input-sm w-full">
+            <span class="label">Name</span>
+            <input type="text" bind:value={project.lyrics[index].name} />
+          </label>
+          <p class="text-xs opacity-70">
+            Drag a phrase to move it, or its ends to change how long it is. Drag the lines
+            between words to fit them to the singing. Click a word to see how it's sung.
+          </p>
+          <button
+            class="btn btn-sm btn-error btn-soft"
+            onclick={() => {
+              if (confirm(`Remove ${track.name}, and all its words?`)) removeLyrics(track.id);
+            }}>
+            <PhTrashDuotone /> Remove
+          </button>
+        </div>
+      </div>
+    {/each}
+
+    {#each project.layers as layer, index (layer.id)}
+      <div
+        class="bg-base-100 border-base-300 flex items-center gap-1 border-b px-2 text-xs"
+        style="height: {ROW_HEIGHT_PX}px;">
+        <span class="grow truncate" title={layerSummary(layer)}>
+          {layerSummary(layer)}
+        </span>
+        <button
+          popovertarget="layer-popover-{layer.id}"
+          style="anchor-name:--layer-anchor-{layer.id}"
+          class="btn btn-ghost btn-xs"
+          aria-label="Edit layer">
+          <PhGearDuotone />
+        </button>
+        <button
+          class="btn btn-ghost btn-xs"
+          aria-label="Add clip ({layer.clips.length} so far)"
+          onclick={() => onRequestAddClip(layer.id)}>
+          <PhPlusDuotone />
+        </button>
+        <button
+          class="btn btn-ghost btn-xs max-sm:hidden"
+          aria-label="Move layer up"
+          disabled={index === 0}
+          onclick={() => moveLayer(index, -1)}>
+          <PhArrowUp />
+        </button>
+        <button
+          class="btn btn-ghost btn-xs max-sm:hidden"
+          aria-label="Move layer down"
+          disabled={index === project.layers.length - 1}
+          onclick={() => moveLayer(index, 1)}>
+          <PhArrowDown />
+        </button>
+        <button
+          class="btn btn-ghost btn-xs max-sm:hidden"
+          aria-label="Remove layer"
+          onclick={() => removeLayer(layer.id)}>
+          <PhTrashDuotone />
+        </button>
+      </div>
+
+      <!-- Anchored to the gear button above via CSS anchor positioning (the
+           same native-popover pattern PatternPicker.svelte already uses) -
+           this is where all the "heavy" editing controls live, so the row
+           itself never has to grow to fit them.
+
+           Deliberately no `display`-affecting utility (flex, etc.) on this
+           `[popover]` element itself: the browser's UA stylesheet hides a
+           closed popover via `[popover] { display: none }`, and a Tailwind
+           utility class of equal specificity loaded later in the cascade
+           can win that fight, leaving the "closed" popover still laid out
+           in-flow (and able to intercept clicks on whatever's below it,
+           e.g. the Add Layer button) even though it's invisible. All
+           layout classes live on the inner wrapper instead, which is only
+           ever rendered while its ancestor popover is actually open. -->
+      <div
+        popover
+        id="layer-popover-{layer.id}"
+        class="dropdown rounded-box bg-base-100 border-base-300 w-72 max-w-[calc(100vw-1rem)] border p-3 text-sm shadow-sm"
+        style="position-anchor:--layer-anchor-{layer.id};">
+        <div class="flex flex-col gap-2">
+          <span class="font-semibold">Target</span>
+          <select
+            class="select select-sm"
+            value={layer.target.type}
+            onchange={(e) =>
+              setTargetType(layer, e.currentTarget.value as LayerTarget["type"])}>
+            <option value="all">Everything</option>
+            <option value="model">Model</option>
+            <option value="group">Group</option>
+            <option value="submodel">Submodel</option>
+          </select>
+
+          {#if layer.target.type === "model"}
+            <select class="select select-sm" bind:value={layer.target.model_id}>
+              {#each layout.models as m (m.id)}
+                <option value={m.id}>{m.name}</option>
+              {/each}
+            </select>
+          {:else if layer.target.type === "group"}
+            <select class="select select-sm" bind:value={layer.target.group_id}>
+              {#each layout.groups as g (g.id)}
+                <option value={g.id}>{g.name}</option>
+              {/each}
+            </select>
+          {:else if layer.target.type === "submodel"}
+            <label class="flex flex-col gap-1">
+              <span class="text-xs opacity-70">Model</span>
+              <select
+                class="select select-sm"
+                value={layer.target.model_id}
+                onchange={(e) => setSubmodelModel(layer, e.currentTarget.value)}>
+                {#each modelsWithSubmodels as m (m.id)}
+                  <option value={m.id}>{m.name}</option>
+                {/each}
+              </select>
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-xs opacity-70">Submodel</span>
+              <select class="select select-sm" bind:value={layer.target.submodel_id}>
+                {#each submodelsOf(layer.target.model_id) as s (s.id)}
+                  <option value={s.id}>{s.name}</option>
+                {/each}
+              </select>
+            </label>
+          {/if}
+
+          <div class="divider my-0"></div>
+
+          <span class="font-semibold">Blend</span>
+          <select class="select select-sm" bind:value={layer.blend_mode}>
+            {#each BLEND_MODES as mode (mode)}
+              <option value={mode}>{mode}</option>
+            {/each}
+          </select>
+          <label class="flex items-center gap-2">
+            <span class="text-xs opacity-70">Opacity</span>
+            <input
+              type="range"
+              min="0"
+              max="100"
+              bind:value={layer.opacity}
+              class="range range-sm grow" />
+            <span class="w-10 text-right text-xs">{layer.opacity}%</span>
+          </label>
+
+          <!-- On phones, the row only has room for the gear and adding a clip -->
+          <div class="flex gap-1 sm:hidden">
+            <button
+              class="btn btn-sm grow"
+              disabled={index === 0}
+              onclick={() => moveLayer(index, -1)}>
+              <PhArrowUp /> Up
+            </button>
+            <button
+              class="btn btn-sm grow"
+              disabled={index === project.layers.length - 1}
+              onclick={() => moveLayer(index, 1)}>
+              <PhArrowDown /> Down
+            </button>
+            <button
+              class="btn btn-sm btn-error btn-soft grow"
+              onclick={() => removeLayer(layer.id)}>
+              <PhTrashDuotone /> Remove
+            </button>
+          </div>
+        </div>
+      </div>
+    {/each}
+    <button class="btn btn-sm mt-1 w-full" onclick={addLayer}>
+      <PhPlusDuotone />
+      Add Layer
+    </button>
+    <div class="mt-1 grid gap-1 sm:grid-cols-2">
+      <button class="btn btn-sm" onclick={addLyrics}>
+        <PhMicrophoneStageDuotone />
+        Add Lyrics
+      </button>
+      <label
+        class="btn btn-sm"
+        title="From an xLights sequence (.xsq) or timing file (.xtiming)">
+        <PhUploadSimpleDuotone />
+        Import Lyrics
+        <input
+          type="file"
+          accept=".xsq,.xtiming"
+          class="hidden"
+          aria-label="Import lyrics"
+          onchange={(e) => importLyricsFrom(e.currentTarget)} />
+      </label>
+    </div>
+  </div>
+  <div class="min-w-0 grow overflow-x-auto">
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <div
+      style="width: {timelineWidth}px;"
+      class="relative cursor-pointer"
+      onclick={handleSeek}
+      onpointermove={trackHover}
+      onpointerleave={() => (hoverFrame = undefined)}>
+      <div class="border-base-300 relative flex h-6 border-b text-xs">
+        {#each marks as mark (mark.frame)}
+          <div
+            class="border-base-300 absolute top-0 h-full border-l pl-1 whitespace-nowrap"
+            style="left: {mark.frame * pxPerFrame}px;">
+            {mark.label}
+          </div>
+        {/each}
+      </div>
+
+      {#if hoverFrame !== undefined}
+        <!-- Where the pointer is, in frames and time -->
+        <div
+          class="border-base-content/40 pointer-events-none absolute inset-y-0 z-20 border-l border-dashed"
+          style="left: {hoverFrame * pxPerFrame}px;">
+          <span
+            class="bg-base-content text-base-100 absolute top-0 left-1 rounded-sm px-1 text-xs whitespace-nowrap">
+            {hoverFrame} · {formatTime(hoverFrame, project.step_time_ms)}
+          </span>
+        </div>
+      {/if}
+
+      <div
+        class="bg-base-200 border-base-300 relative border-b"
+        style="height: {ROW_HEIGHT_PX}px;">
+        {#each project.audio_clips as clip (clip.id)}
+          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+          <div
+            class="bg-secondary/70 text-secondary-content absolute top-0 h-full cursor-grab touch-none overflow-hidden rounded-sm px-1 text-xs whitespace-nowrap active:cursor-grabbing"
+            style="left: {clip.start_frame * pxPerFrame}px; width: {clip.length_frames *
+              pxPerFrame}px; "
+            onclick={(e) => e.stopPropagation()}
+            onpointerdown={(e) => startAudioDrag(e, clip)}
+            onpointermove={onAudioDragMove}
+            onpointerup={endAudioDrag}>
+            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+            <div
+              class="absolute top-0 left-0 z-10 h-full w-1.5 cursor-ew-resize touch-none pointer-coarse:w-4"
+              onclick={(e) => e.stopPropagation()}
+              onpointerdown={(e) => startAudioResize(e, clip, "left")}
+              onpointermove={onAudioResizeMove}
+              onpointerup={endAudioResize}>
+            </div>
+            <AudioWaveform
+              file={clip.file}
+              sourceOffsetSeconds={clip.source_offset_seconds}
+              lengthFrames={clip.length_frames}
+              stepTimeMs={project.step_time_ms}
+              widthPx={clip.length_frames * pxPerFrame}
+              heightPx={ROW_HEIGHT_PX} />
+            <span class="relative z-10">{clip.file}</span>
+            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+            <div
+              class="absolute top-0 right-0 z-10 h-full w-1.5 cursor-ew-resize touch-none pointer-coarse:w-4"
+              onclick={(e) => e.stopPropagation()}
+              onpointerdown={(e) => startAudioResize(e, clip, "right")}
+              onpointermove={onAudioResizeMove}
+              onpointerup={endAudioResize}>
+            </div>
+          </div>
+        {/each}
+      </div>
+
+      {#each project.lyrics as track, index (track.id)}
+        <LyricsLane
+          bind:track={project.lyrics[index]}
+          {pxPerFrame}
+          {snapFrame}
+          {dictionary}
+          onEditPhrase={(phrase) => (phraseModal = { track: project.lyrics[index], phrase })}
+          onEditWord={async (phrase, i) => {
+            if (await useDictionary()) {
+              wordModal = { track: project.lyrics[index], word: phrase.words[i].text };
+            }
+          }} />
+      {/each}
+
+      {#each project.layers as layer (layer.id)}
+        <div
+          class="bg-base-100 border-base-300 relative border-b"
+          style="height: {ROW_HEIGHT_PX}px;">
+          {#each layer.clips as clip (clip.id)}
+            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+            <div
+              class="bg-primary/70 text-primary-content absolute top-0 h-full cursor-grab touch-none overflow-hidden rounded-sm px-1 text-xs whitespace-nowrap active:cursor-grabbing"
+              style="left: {clip.start_frame * pxPerFrame}px; width: {clip.length_frames *
+                pxPerFrame}px;"
+              onclick={(e) => e.stopPropagation()}
+              onpointerdown={(e) => startDrag(e, clip, layer)}
+              onpointermove={onDragMove}
+              onpointerup={(e) => endDrag(e, layer.id)}>
+              <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+              <div
+                class="absolute top-0 left-0 h-full w-1.5 cursor-ew-resize touch-none pointer-coarse:w-4"
+                onclick={(e) => e.stopPropagation()}
+                onpointerdown={(e) => startResize(e, clip, layer, "left")}
+                onpointermove={onResizeMove}
+                onpointerup={endResize}>
+              </div>
+              {effectName(clip.effect)}
+              <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+              <div
+                class="absolute top-0 right-0 h-full w-1.5 cursor-ew-resize touch-none pointer-coarse:w-4"
+                onclick={(e) => e.stopPropagation()}
+                onpointerdown={(e) => startResize(e, clip, layer, "right")}
+                onpointermove={onResizeMove}
+                onpointerup={endResize}>
+              </div>
+            </div>
+          {/each}
+        </div>
+      {/each}
+
+      <div
+        class="bg-error pointer-events-none absolute top-0 z-20 h-full w-0.5"
+        style="left: {currentFrame * pxPerFrame}px;">
+      </div>
+    </div>
+  </div>
+</div>
+
+{#if phraseModal}
+  <PhraseModal
+    phrase={phraseModal.phrase}
+    others={phraseModal.track.phrases.filter((p) => p.id !== phraseModal?.phrase?.id)}
+    stepTimeMs={project.step_time_ms}
+    defaultSpan={newPhraseSpan(phraseModal.track)}
+    onSave={savePhrase}
+    onDelete={deletePhrase}
+    onClose={() => (phraseModal = undefined)} />
+{/if}
+
+{#if wordModal && dictionary}
+  <WordModal
+    word={wordModal.word}
+    {dictionary}
+    spellings={wordModal.track.spellings}
+    onSave={(spelling) => {
+      if (wordModal && dictionary)
+        respell(wordModal.track, wordModal.word, spelling, dictionary);
+      wordModal = undefined;
+    }}
+    onClose={() => (wordModal = undefined)} />
+{/if}
+
+{#if audioModal}
+  <AudioClipModal
+    clip={audioModal.clip}
+    others={project.audio_clips.filter((c) => c.id !== audioModal?.clip?.id)}
+    {mediaFiles}
+    stepTimeMs={project.step_time_ms}
+    defaultStart={audioEnd}
+    onSave={saveAudioClip}
+    onDelete={() => {
+      const id = audioModal?.clip?.id;
+      if (id) removeAudioClip(id);
+      audioModal = undefined;
+    }}
+    onClose={() => (audioModal = undefined)} />
+{/if}

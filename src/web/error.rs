@@ -1,6 +1,6 @@
 use axum::{http::StatusCode, response::IntoResponse, Json};
 
-use crate::models::Status;
+use crate::{models::Status, storage::InvalidFilename};
 
 #[derive(Debug)]
 pub enum APIError {
@@ -8,7 +8,16 @@ pub enum APIError {
     NotFound(String),
     BadRequest(String),
     Forbidden(String),
+    Conflict(String),
+    /// Another server, such as one being synced with, couldn't be reached or failed
+    BadGateway(String),
     UnexpectedError(anyhow::Error),
+}
+
+impl From<anyhow::Error> for APIError {
+    fn from(e: anyhow::Error) -> Self {
+        Self::UnexpectedError(e)
+    }
 }
 
 impl IntoResponse for APIError {
@@ -43,6 +52,25 @@ impl IntoResponse for APIError {
                 }),
             )
                 .into_response(),
+            APIError::Conflict(e) => (
+                StatusCode::CONFLICT,
+                Json(Status {
+                    status: "error".into(),
+                    error: Some(e),
+                }),
+            )
+                .into_response(),
+            APIError::BadGateway(e) => (
+                StatusCode::BAD_GATEWAY,
+                Json(Status {
+                    status: "error".into(),
+                    error: Some(e),
+                }),
+            )
+                .into_response(),
+            APIError::UnexpectedError(e) if e.is::<InvalidFilename>() => {
+                APIError::BadRequest(e.to_string()).into_response()
+            }
             APIError::UnexpectedError(e) => {
                 tracing::error!("An unexpected error occured: {e}");
                 (

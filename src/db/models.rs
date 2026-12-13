@@ -8,9 +8,12 @@ use diesel::{
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::db::schema;
+use crate::{db::schema, fseq::parser::FSeq};
 
-#[derive(diesel_derive_enum::DbEnum, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
+/// What pressing a button does
+#[derive(
+    diesel_derive_enum::DbEnum, Debug, Clone, Copy, PartialEq, Serialize, Deserialize, ToSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum Action {
     NoAction,
@@ -20,33 +23,71 @@ pub enum Action {
     Stop,
 }
 
+/// How a button was pressed. The button decides, as only it knows the timing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PressKind {
+    #[default]
+    Short,
+    Double,
+    Long,
+}
+
+/// A button, which tells LEDPlayr when it's pressed. See docs/ButtonProtocol.md.
 #[derive(Queryable, Selectable, Identifiable, PartialEq, Debug, Serialize, ToSchema)]
 #[diesel(table_name = schema::buttons)]
 #[diesel(check_for_backend(diesel::sqlite::Sqlite))]
 pub struct Button {
+    /// From 1 to 65535, given out when it's added
     pub id: i32,
-    pub status: String,
+    pub name: String,
+    /// Sent with every message, to show it's this button
+    pub key: String,
+    /// The receiver it's heard through, or none for HTTP
+    pub receiver: Option<String>,
+    pub short_action: Action,
+    /// The playlist or sequence a short press plays, if it plays one
+    pub short_target: String,
+    pub double_action: Action,
+    pub double_target: String,
+    pub long_action: Action,
+    pub long_target: String,
+    /// The percentage left, from its last status report, if it's on a battery
+    pub battery: Option<f32>,
+    /// What's wrong, from its last status report, or empty
     pub error: String,
-    pub battery: f32,
-    pub input: bool,
-    pub last: i32,
-    pub now: i32,
-    pub action: Action,
-    pub action_target: String,
+    /// When it was last heard from, in Unix seconds
+    pub last_heard: Option<i64>,
+    /// When it was last pressed, in Unix seconds
+    pub last_pressed: Option<i64>,
 }
 
-#[derive(Insertable, PartialEq, Debug, AsChangeset, Deserialize, ToSchema)]
+impl Button {
+    /// What a kind of press does, and the playlist or sequence it plays
+    pub fn action(&self, kind: PressKind) -> (Action, &str) {
+        match kind {
+            PressKind::Short => (self.short_action, &self.short_target),
+            PressKind::Double => (self.double_action, &self.double_target),
+            PressKind::Long => (self.long_action, &self.long_target),
+        }
+    }
+}
+
+/// A button's settings: what it's called, where it's heard, and what it does
+#[derive(Insertable, AsChangeset, PartialEq, Debug, Serialize, Deserialize, ToSchema)]
 #[diesel(table_name = schema::buttons)]
 #[diesel(check_for_backend(diesel::sqlite::Sqlite))]
-pub struct NewButton {
-    pub status: String,
-    pub error: String,
-    pub battery: f32,
-    pub input: bool,
-    pub last: i32,
-    pub now: Option<i32>,
-    pub action: Option<Action>,
-    pub action_target: Option<String>,
+#[diesel(treat_none_as_null = true)]
+pub struct ButtonSettings {
+    pub name: String,
+    /// The receiver it's heard through, or none for HTTP
+    pub receiver: Option<String>,
+    pub short_action: Action,
+    pub short_target: String,
+    pub double_action: Action,
+    pub double_target: String,
+    pub long_action: Action,
+    pub long_target: String,
 }
 
 #[derive(Queryable, Selectable, Identifiable, PartialEq, Debug, Serialize, ToSchema)]
@@ -64,6 +105,9 @@ pub struct Mesh {
     pub rot_x: f32,
     pub rot_y: f32,
     pub rot_z: f32,
+    /// The power the house's colours are raised to: 1 shows them as they are, and more
+    /// than 1 darkens the middle tones
+    pub gamma: f32,
 }
 
 #[derive(Insertable, PartialEq, Debug, AsChangeset, Deserialize, ToSchema)]
@@ -80,6 +124,13 @@ pub struct NewMesh {
     pub rot_x: f32,
     pub rot_y: f32,
     pub rot_z: f32,
+    /// Left out by older LEDPlayrs, which show the house's colours as they are
+    #[serde(default = "plain_gamma")]
+    pub gamma: f32,
+}
+
+fn plain_gamma() -> f32 {
+    1.0
 }
 
 #[derive(Queryable, Selectable, Identifiable, PartialEq, Debug)]
@@ -158,6 +209,13 @@ pub struct Sequence {
     pub step_time: i32,
     pub frames: i32,
     pub channels: i32,
+    pub audio_track: Option<String>,
+    pub source_project: Option<String>,
+    /// Describes the sequence's frames. Sequences without one use the layout's
+    /// imported map.
+    pub channel_map_id: Option<String>,
+    /// Identifies the layout the sequence was baked from
+    pub layout_fingerprint: Option<String>,
 }
 
 #[derive(Queryable, Selectable, Identifiable, Associations, PartialEq, Debug)]
@@ -208,15 +266,37 @@ pub struct PlaylistSequence {
     pub play_once: bool,
 }
 
-#[derive(Insertable, PartialEq, Debug, Deserialize, AsChangeset)]
+#[derive(Insertable, PartialEq, Debug, AsChangeset)]
 #[diesel(table_name = schema::sequences)]
 #[diesel(check_for_backend(diesel::sqlite::Sqlite))]
+#[diesel(treat_none_as_null = true)]
 pub struct NewSequence {
     pub name: String,
     pub timestamp: String,
     pub step_time: i32,
     pub frames: i32,
     pub channels: i32,
+    pub audio_track: Option<String>,
+    pub source_project: Option<String>,
+    pub channel_map_id: Option<String>,
+    pub layout_fingerprint: Option<String>,
+}
+
+impl NewSequence {
+    /// What can be worked out from the sequence itself
+    pub fn new(name: &str, fseq: &FSeq) -> Self {
+        Self {
+            name: name.into(),
+            timestamp: fseq.uuid.to_string(),
+            step_time: fseq.step_time_ms.into(),
+            frames: fseq.frame_count as i32,
+            channels: fseq.channel_count as i32,
+            audio_track: None,
+            source_project: None,
+            channel_map_id: None,
+            layout_fingerprint: None,
+        }
+    }
 }
 
 #[derive(Insertable, PartialEq, Debug, AsChangeset)]

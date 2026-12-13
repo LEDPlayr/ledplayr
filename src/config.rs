@@ -19,10 +19,14 @@ impl LogPeriod {
     // https://docs.rs/tracing-appender/latest/src/tracing_appender/rolling.rs.html#495
     pub fn date_format(&self) -> Vec<format_description::FormatItem<'static>> {
         match *self {
-            LogPeriod::Minute => format_description::parse("[year]-[month]-[day]-[hour]-[minute]"),
-            LogPeriod::Hour => format_description::parse("[year]-[month]-[day]-[hour]"),
-            LogPeriod::Day => format_description::parse("[year]-[month]-[day]"),
-            LogPeriod::Never => format_description::parse("[year]-[month]-[day]"),
+            LogPeriod::Minute => {
+                format_description::parse_borrowed::<1>("[year]-[month]-[day]-[hour]-[minute]")
+            }
+            LogPeriod::Hour => {
+                format_description::parse_borrowed::<1>("[year]-[month]-[day]-[hour]")
+            }
+            LogPeriod::Day => format_description::parse_borrowed::<1>("[year]-[month]-[day]"),
+            LogPeriod::Never => format_description::parse_borrowed::<1>("[year]-[month]-[day]"),
         }
         .expect("Unable to create a formatter; this is a bug in tracing-appender")
     }
@@ -32,19 +36,17 @@ impl LogPeriod {
 #[derive(Debug, Deserialize)]
 pub struct Config {
     pub database_url: String,
-    pub multicast: Option<bool>,
     pub storage: String,
-    #[serde(default = "default_uuid")]
-    pub uuid: String,
 
     pub web: Option<WebConfig>,
     pub log: Option<LogConfig>,
     pub scheduler: Option<SchedulerConfig>,
-    pub buttons: Option<Vec<ButtonConfig>>,
-}
-
-fn default_uuid() -> String {
-    "8891cdc5-6565-4218-b583-da11a8fc85b6".into()
+    /// Serial ports that buttons are heard through. See docs/ButtonProtocol.md.
+    pub receivers: Option<Vec<ReceiverConfig>>,
+    /// Replaced by `receivers`. Only read to say so.
+    pub buttons: Option<toml::Value>,
+    pub bluetooth: Option<BluetoothConfig>,
+    pub audio: Option<AudioConfig>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -66,9 +68,22 @@ pub struct SchedulerConfig {
     pub auto_start: Option<bool>,
 }
 
+/// A serial port that passes on messages from buttons, such as from a radio
 #[derive(Debug, Deserialize, Clone)]
-pub struct ButtonConfig {
-    pub id: i32,
+pub struct ReceiverConfig {
+    /// Shown on the Buttons page, and what buttons are added to
+    pub name: String,
     pub device: String,
     pub baudrate: Option<u32>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct BluetoothConfig {
+    pub enabled: Option<bool>,
+    pub auto_connect: Option<Vec<String>>, // MAC addresses
+}
+
+#[derive(Debug, Deserialize)]
+pub struct AudioConfig {
+    pub default_device: Option<String>,
 }

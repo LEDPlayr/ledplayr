@@ -1,19 +1,31 @@
 // @generated automatically by Diesel CLI.
 
 diesel::table! {
-    use diesel::sql_types::{Integer, Text, Float, Bool};
+    use diesel::sql_types::{Integer, Text, Float, BigInt, Nullable};
     use crate::db::models::ActionMapping;
 
     buttons (id) {
         id -> Integer,
-        status -> Text,
+        name -> Text,
+        key -> Text,
+        receiver -> Nullable<Text>,
+        short_action -> ActionMapping,
+        short_target -> Text,
+        double_action -> ActionMapping,
+        double_target -> Text,
+        long_action -> ActionMapping,
+        long_target -> Text,
+        battery -> Nullable<Float>,
         error -> Text,
-        battery -> Float,
-        input -> Bool,
-        last -> Integer,
-        now -> Integer,
-        action -> ActionMapping,
-        action_target -> Text,
+        last_heard -> Nullable<BigInt>,
+        last_pressed -> Nullable<BigInt>,
+    }
+}
+
+diesel::table! {
+    channel_maps (id) {
+        id -> Text,
+        map -> Text,
     }
 }
 
@@ -30,6 +42,7 @@ diesel::table! {
         rot_x -> Float,
         rot_y -> Float,
         rot_z -> Float,
+        gamma -> Float,
     }
 }
 
@@ -98,6 +111,10 @@ diesel::table! {
         step_time -> Integer,
         frames -> Integer,
         channels -> Integer,
+        audio_track -> Nullable<Text>,
+        source_project -> Nullable<Text>,
+        channel_map_id -> Nullable<Text>,
+        layout_fingerprint -> Nullable<Text>,
     }
 }
 
@@ -113,10 +130,12 @@ diesel::table! {
 diesel::joinable!(playlists_sequences -> playlists (playlist_id));
 diesel::joinable!(playlists_sequences -> sequences (sequence_id));
 diesel::joinable!(schedules -> playlists (playlist_id));
+diesel::joinable!(sequences -> channel_maps (channel_map_id));
 diesel::joinable!(variables -> sequences (sequence_id));
 
 diesel::allow_tables_to_appear_in_same_query!(
     buttons,
+    channel_maps,
     meshes,
     playlists,
     playlists_sequences,
