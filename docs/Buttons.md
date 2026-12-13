@@ -47,8 +47,9 @@ Buttons already sync between LEDPlayrs.
   which go into its firmware. Every message carries both, and one without the right key
   is ignored. That stops anyone on the network, or near a radio receiver, from pressing a
   button they haven't been given.
-- **Receivers are set up in the UI,** not in the config file: which serial ports to
-  listen on, and how fast.
+- **Receivers are in the config file,** and each can have many buttons. A receiver is a
+  serial port, named in the config. On the Buttons page, each button belongs to a
+  receiver, or to HTTP for buttons on WiFi, and its messages are only taken from there.
 - **What a button does is set in the UI.** Messages can't change it. It's kept in the
   database and synced between LEDPlayrs like the rest.
 - **The sample button code lives outside this repo.** The protocol document is the
@@ -60,7 +61,7 @@ The protocol gets its own document, `docs/ButtonProtocol.md`, so it can be linke
 button code's repo. This is a draft of what it would say.
 
 **Framing:** UTF-8 JSON, one object per line, ending in `\n`, at most 1 KB a line. Serial
-runs at the speed set for the receiver on the Buttons page, 9600 baud unless it's changed. Over HTTP, the same object is sent with
+runs at the speed set for the receiver in the config, 9600 baud unless it's changed. Over HTTP, the same object is sent with
 `POST /api/buttons/message`.
 
 **Every message:**
@@ -95,7 +96,8 @@ runs at the speed set for the receiver on the Buttons page, 9600 baud unless it'
 
 - `done` is whether it did something. It's `false` when that kind of press has no
   action, or when the press was a resend, in which case it was done the first time.
-- A press from a button LEDPlayr doesn't have, or with the wrong key, gets
+- A press from a button LEDPlayr doesn't have, with the wrong key, or from the wrong
+  receiver, gets
   `{"v":1,"button":3,"type":"ack","seq":17,"done":false,"error":"unknown"}`, so a button
   being set up can show it's not been added, or has an old key. Nothing else about the
   button is given away.
@@ -111,8 +113,9 @@ runs at the speed set for the receiver on the Buttons page, 9600 baud unless it'
 - A line it can't read, or a field of the wrong type, is logged and skipped. It never
   stops the listener.
 - A serial port that fails, or that isn't there yet, is opened again every few seconds.
-- A message from a button it doesn't have, or with the wrong key, is logged and does
-  nothing. Buttons never add themselves.
+- A message from a button it doesn't have, with the wrong key, or arriving another way
+  than the button was added for, is logged and does nothing. Buttons never add
+  themselves.
 - Unknown fields are ignored, so later versions can add to messages.
 
 **Keys and radio:** a key stops anyone pressing a button without being given it. But over
@@ -122,18 +125,30 @@ receiver's and buttons' firmware.
 
 ## Setting up
 
-On the Buttons page:
+**Receivers** are in the config file, replacing `[[buttons]]`:
 
-- **Receivers:** add a serial port to listen on, chosen from the ones the computer has,
-  and its speed. The ports under `/dev/serial/by-id` are offered first, because their
-  names don't change when they're plugged in in a different order. Receivers belong to
-  the computer they're plugged into, so they aren't synced. `[[buttons]]` in the config
-  file goes.
-- **Buttons:** add a button, and LEDPlayr gives it the next free id and a new key, shown
-  ready to copy into the firmware. The key can be shown again, or replaced if it's got
-  out, which stops the old one working. Buttons on WiFi need nothing more than this.
+```toml
+[[receivers]]
+name = "Garden" # Required, shown on the Buttons page
+device = "/dev/serial/by-id/usb-…" # Required
+baudrate = 9600 # Optional, defaults to 9600
+```
 
-Buttons are synced with their keys, so a spare LEDPlayr works with the same buttons. Like
+A port under `/dev/serial/by-id` is best, because its name doesn't change when things are
+plugged in in a different order.
+
+**Buttons** are added on the Buttons page, which shows them grouped by receiver: each
+receiver from the config, whether it's open, and its buttons, then the buttons on HTTP.
+Adding a button to a receiver, or to HTTP, gives it the next free id and a new key, shown
+ready to copy into the firmware. The key can be shown again, or replaced if it's got out,
+which stops the old one working. A button can be moved to another receiver.
+
+A button whose receiver isn't in the config, after it's been removed or renamed, is shown
+on its own, and its messages are refused until it's moved.
+
+Buttons are synced with their keys and the name of their receiver, so a spare LEDPlayr
+with a receiver of the same name works with the same buttons. Receivers aren't synced,
+as they're in the config. Like
 everything else Sync sends, the keys go over plain HTTP.
 
 ## Milestones
@@ -161,8 +176,8 @@ everything else Sync sends, the keys go over plain HTTP.
 4. Check every message's key, and ignore ones from buttons it doesn't have, or with the
    wrong key.
 5. Log and skip bad lines, and open failed ports again.
-6. Keep receivers in the database, with the listeners following them as they're added and
-   removed, instead of the config file.
+6. Read receivers from `[[receivers]]`, and keep which receiver, or HTTP, each button
+   belongs to.
 7. Give buttons a key, and drop the old fields from the database and the API, and keep an action for each kind of
    press, with the current action becoming the short press's.
 
@@ -180,25 +195,26 @@ everything else Sync sends, the keys go over plain HTTP.
 
 **Goal:** Set buttons up, and see how they are, from the UI.
 
-1. Add and remove receivers.
-2. List each button with its name, what it does, when it was last heard from, its battery,
+1. Show each receiver from the config, and whether its port is open.
+2. List each button under its receiver, or under HTTP, with its name, what it does, when it was last heard from, its battery,
    and any error, with old ones marked.
 3. Name a button, and choose what each kind of press does: a sequence or playlist (as the
    home page's play chooser does), the schedule, stop, or nothing.
 4. A button for each kind of press that does its action, to try it without the hardware.
-5. Add a button, which shows its id and key to copy into the firmware. Show its key
-   again, replace it, or delete the button.
+5. Add a button to a receiver or to HTTP, which shows its id and key to copy into the firmware. Show its key
+   again, replace it, move the button to another receiver, or delete it.
 6. Update by itself, so a press or status shows up without refreshing.
 
 **Success criteria:**
 
 - A button added on the page, with its id and key in the firmware, works by serial and by
   HTTP. With an old key after replacing it, its presses are refused with `unknown`.
-- A receiver added on the page starts listening without restarting LEDPlayr, and
-  removing it stops it.
+- A receiver with several buttons passes on presses from each, and a button's message
+  arriving through another receiver, or by HTTP, is refused.
 - Every action can be set and tried from the page, on a phone too.
 - A button set up on one LEDPlayr arrives on another through Sync, with its name, action
-  and key, and the same hardware works with either. Receivers don't sync.
+  key and receiver, and the same hardware works with either, given a receiver of the same
+  name.
 
 ## Not in this plan
 
