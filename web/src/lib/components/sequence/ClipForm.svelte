@@ -2,12 +2,14 @@
   import type { Scene, SequenceMeta } from "#lib/client/index.js";
   import type { Dimension, EffectDefinition } from "#lib/effects.js";
   import type { Clip, ClipEffect } from "#lib/sequenceProject.js";
+  import type { Transition } from "#lib/transitions.js";
 
   import { onMount, untrack } from "svelte";
 
   import { getSequenceMeta, listSequences } from "#lib/client/index.js";
   import EffectPicker from "#lib/components/sequence/EffectPicker.svelte";
   import EffectSettings from "#lib/components/sequence/EffectSettings.svelte";
+  import TransitionField from "#lib/components/sequence/TransitionField.svelte";
   import {
     carryOver,
     DIMENSION_NAMES,
@@ -27,12 +29,7 @@
     currentFrame: number;
     stepTimeMs: number;
     projectName: string;
-    onSave: (clipData: {
-      start_frame: number;
-      length_frames: number;
-      speed: number;
-      effect: ClipEffect;
-    }) => void;
+    onSave: (clipData: Omit<Clip, "id">) => void;
     /** Whether an effect has been chosen, so the clip can be saved */
     canSubmit: boolean;
     /** How many lights each wire of the layer has, for effects that move along them */
@@ -64,6 +61,8 @@
   let startFrame = $state(initial?.start_frame ?? currentFrame);
   let lengthFrames = $state(initial?.length_frames ?? 100);
   let speed = $state(initial?.speed ?? 1);
+  let transitionIn: Transition | undefined = $state($state.snapshot(initial?.transition_in));
+  let transitionOut: Transition | undefined = $state($state.snapshot(initial?.transition_out));
 
   let tab: "effect" | "imported" = $state(
     initial && isImported(initial.effect) ? "imported" : "effect",
@@ -182,7 +181,17 @@
     }
     if (!effect) return;
 
-    onSave({ start_frame: startFrame, length_frames: lengthFrames, speed, effect });
+    // Each fits in the clip, though they can overlap
+    const fitted = (t: Transition | undefined) =>
+      t && { ...$state.snapshot(t), frames: Math.min(t.frames, lengthFrames) };
+    onSave({
+      start_frame: startFrame,
+      length_frames: lengthFrames,
+      speed,
+      effect,
+      transition_in: fitted(transitionIn),
+      transition_out: fitted(transitionOut),
+    });
   }
 
   $effect(() => {
@@ -293,4 +302,12 @@
       {/if}
     </div>
   {/if}
+  <div
+    class="border-base-300 flex flex-col gap-2 border-t pt-2"
+    role="group"
+    aria-labelledby="transitions-heading">
+    <span id="transitions-heading" class="text-sm font-semibold">Transitions</span>
+    <TransitionField label="In" bind:value={transitionIn} {stepTimeMs} />
+    <TransitionField label="Out" bind:value={transitionOut} {stepTimeMs} />
+  </div>
 </div>

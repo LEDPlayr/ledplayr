@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Scene } from "#lib/client/index.js";
   import type { LayoutIndex } from "#lib/layout.js";
-  import type { Clip, ClipEffect, Layer } from "#lib/sequenceProject.js";
+  import type { Clip, Layer } from "#lib/sequenceProject.js";
 
   import PhFloppyDiskDuotone from "~icons/ph/floppy-disk-duotone";
   import PhTrashDuotone from "~icons/ph/trash-duotone";
@@ -29,12 +29,7 @@
     projectName: string;
     /** The project's lyrics tracks, for a face to sing */
     lyrics?: { id: string; name: string }[];
-    onSave: (clipData: {
-      start_frame: number;
-      length_frames: number;
-      speed: number;
-      effect: ClipEffect;
-    }) => void;
+    onSave: (clipData: Omit<Clip, "id">) => void;
     onDelete: () => void;
     onClose: () => void;
   }

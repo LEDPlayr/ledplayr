@@ -3,6 +3,7 @@ import type { Color, Scene } from "#lib/client/index.js";
 import type { DisplayNode, LayoutIndex, ResolvedMember } from "#lib/layout.js";
 import type { Light } from "#lib/lightEffects.js";
 import type { LyricsTrack } from "#lib/lipSync.js";
+import type { UV } from "#lib/projection.js";
 import type {
   BlendMode,
   Clip,
@@ -14,8 +15,10 @@ import type {
 import { findEffect } from "#lib/effects.js";
 import { importedColors } from "#lib/importedFrames.js";
 import { resolveGroup, resolveMember } from "#lib/layout.js";
+import { projectNodes } from "#lib/projection.js";
 import { hashString } from "#lib/rng.js";
 import { activeClip, isImported } from "#lib/sequenceProject.js";
+import { transitionAlphas } from "#lib/transitions.js";
 
 const OFF: Color = { r: 0, g: 0, b: 0 };
 
@@ -125,6 +128,23 @@ export function targetNodeSets(index: LayoutIndex, target: Layer["target"]): Dis
   return together ? [sets.flat()] : sets;
 }
 
+// Where a layer's lights are, seen straight on, for its clips' transitions. They're the
+// same for every frame, so they're kept for each layout.
+const positionCache = new WeakMap<LayoutIndex, Map<string, UV[]>>();
+
+function transitionPositions(
+  index: LayoutIndex,
+  target: Layer["target"],
+  nodes: DisplayNode[],
+): UV[] {
+  let byTarget = positionCache.get(index);
+  if (!byTarget) positionCache.set(index, (byTarget = new Map()));
+  const key = JSON.stringify(target);
+  let uv = byTarget.get(key);
+  if (!uv) byTarget.set(key, (uv = projectNodes(null, nodes, true)));
+  return uv;
+}
+
 /**
  * Composite every layer/clip of `project` at `frame` into one color per light,
  * in the same order as `index.nodes`.
@@ -165,14 +185,30 @@ export function composite(
     const clip = activeClip(layer, frame);
     if (!clip) continue;
 
-    for (const nodes of targetNodeSets(index, layer.target)) {
+    const sets = targetNodeSets(index, layer.target);
+    // A transition runs across all of the layer's lights together, so a wipe goes up the
+    // whole house rather than up each model
+    const all = sets.flat();
+    const shown = transitionAlphas(
+      clip,
+      frame,
+      all.map((n) => n.node),
+      () => transitionPositions(index, layer.target, all),
+      hashString(clip.id),
+    );
+
+    let offset = 0;
+    for (const nodes of sets) {
+      const first = offset;
+      offset += nodes.length;
       if (nodes.length === 0) continue;
       const colors = evaluate(clip, nodes);
       nodes.forEach(({ node }, i) => {
         const light = colors[i];
         const blended = blendColor(layer.blend_mode, result[node], light);
         // Lights an effect leaves clear show what's below
-        const opacity = light.a === undefined ? layer.opacity : layer.opacity * light.a;
+        let opacity = light.a === undefined ? layer.opacity : layer.opacity * light.a;
+        if (shown) opacity *= shown[first + i];
         result[node] = applyOpacity(result[node], blended, opacity);
       });
     }

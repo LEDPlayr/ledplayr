@@ -53,6 +53,23 @@ timing if its frame rate is different.
 opened. The page says when there are changes that aren't saved, and asks before leaving
 it.
 
+### Transitions
+
+A clip can come in and go out gradually, showing the layers below as it does. Choose
+them under **Transitions** when changing a clip, with how many seconds each takes:
+
+- **Fade:** every light at once.
+- **Wipe:** upwards, downwards, to the left or to the right, as the house is seen from the
+  front.
+- **Middle:** out from the middle, or in to it.
+- **Dissolve:** a light at a time, in a random order.
+
+A wipe, the middle or a dissolve can have a **soft edge**, so lights fade as the edge
+passes rather than coming on at once. Going out, the lights go in the same order, so a
+wipe upwards leaves from the bottom. A transition runs across all of the layer's lights
+together: a wipe upwards on a layer for everything goes up the whole house. The ends of a
+clip with transitions are shaded on the timeline.
+
 | Key | Does |
 | --- | --- |
 | Ctrl+Z | Undo |

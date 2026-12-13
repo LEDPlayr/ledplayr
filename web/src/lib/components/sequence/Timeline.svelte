@@ -992,6 +992,21 @@
                 onpointermove={onResizeMove}
                 onpointerup={endResize}>
               </div>
+              <!-- Shading over the frames of its transitions -->
+              {#if clip.transition_in}
+                <div
+                  class="from-base-content/50 pointer-events-none absolute inset-y-0 left-0 bg-linear-to-r to-transparent"
+                  style="width: {Math.min(clip.transition_in.frames, clip.length_frames) *
+                    pxPerFrame}px;">
+                </div>
+              {/if}
+              {#if clip.transition_out}
+                <div
+                  class="from-base-content/50 pointer-events-none absolute inset-y-0 right-0 bg-linear-to-l to-transparent"
+                  style="width: {Math.min(clip.transition_out.frames, clip.length_frames) *
+                    pxPerFrame}px;">
+                </div>
+              {/if}
               {effectName(clip.effect)}
               <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
               <div

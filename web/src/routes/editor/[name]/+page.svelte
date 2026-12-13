@@ -3,7 +3,7 @@
   import type { Layout, Mesh, Scene } from "#lib/client/index.js";
   import type { ClipBoard, Placement } from "#lib/clipEdit.js";
   import type { ClipModalTarget } from "#lib/components/sequence/ClipModal.svelte";
-  import type { Clip, ClipEffect, SequenceProject } from "#lib/sequenceProject.js";
+  import type { Clip, SequenceProject } from "#lib/sequenceProject.js";
   import type { RulerUnits } from "#lib/timecode.js";
 
   import PhArrowLeft from "~icons/ph/arrow-left";
@@ -672,12 +672,7 @@
     clipModalTarget = { layerId, clip };
   }
 
-  function saveClip(clipData: {
-    start_frame: number;
-    length_frames: number;
-    speed: number;
-    effect: ClipEffect;
-  }) {
+  function saveClip(clipData: Omit<Clip, "id">) {
     if (!project || !clipModalTarget) return;
 
     const layer = project.layers.find((l) => l.id === clipModalTarget?.layerId);

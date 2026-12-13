@@ -36,6 +36,8 @@ interface Clip {
   start_frame: number;
   length_frames: number;
   speed: number;
+  transition_in?: Transition;   // see Compositing
+  transition_out?: Transition;
   effect:
     | { kind: "effect"; effect: string; dimension: Dimension; params: object;
         projection_scene: string | null; straight_on?: boolean }
@@ -84,6 +86,17 @@ the rest of the model alone.
 
 A group with `projection_mode: "group"` is drawn once across all its members' lights
 together, so an effect runs from one to the next. Otherwise each member gets its own.
+
+A clip's `transition_in` and `transition_out` (`web/src/lib/transitions.ts`) are masks
+over its first and last frames. `transitionAlphas` gives each light how much of the clip
+shows, from 0 to 1, and `composite` multiplies the opacity by it. Each kind puts the
+lights in an order from 0 to 1, and an edge passes along it as the transition goes:
+a wipe by where they are seen straight on, the middle by how far they are from it, and a
+dissolve by a hash of the clip's id and the light's number. A transition runs across all
+of a layer's lights together, whatever its projection, so a wipe goes up the house rather
+than up each model. Where the lights are is worked out once for each layout and target.
+On the transition in's last frame the clip shows fully, and on the transition out's first
+frame it still does. Their lengths are in frames, and change with the frame rate.
 
 The preview and the bake both call `composite`. There's no other way of drawing a frame.
 

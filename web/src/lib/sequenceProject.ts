@@ -1,9 +1,11 @@
 import type { Color, Pattern } from "#lib/client/index.js";
 import type { Dimension } from "#lib/effects.js";
 import type { LyricsTrack } from "#lib/lipSync.js";
+import type { Transition } from "#lib/transitions.js";
 
 import { DIMENSION_LABELS, dimensionsOf, findEffect } from "#lib/effects.js";
 import { lyricsEnd, retimeTrack } from "#lib/lipSync.js";
+import { rescaleTransitions } from "#lib/transitions.js";
 import { newId } from "#lib/utils.js";
 
 export type BlendMode = "normal" | "screen" | "darken" | "lighten" | "multiply" | "add";
@@ -176,6 +178,10 @@ export interface Clip {
   length_frames: number;
   effect: ClipEffect;
   speed: number;
+  /** Over its first frames, it's shown a bit at a time over what's below */
+  transition_in?: Transition;
+  /** Over its last frames, it goes a bit at a time to show what's below */
+  transition_out?: Transition;
 }
 
 /**
@@ -348,7 +354,8 @@ export function changeFrameRate(project: SequenceProject, stepTimeMs: number): S
       ...layer,
       clips: layer.clips.map((clip) => {
         const byFrame = clip.effect.kind === "effect" && BY_FRAME.has(clip.effect.effect);
-        return { ...moved(clip), speed: byFrame ? clip.speed / ratio : clip.speed };
+        const retimed = rescaleTransitions(moved(clip), ratio);
+        return { ...retimed, speed: byFrame ? clip.speed / ratio : clip.speed };
       }),
     })),
   };

@@ -4,6 +4,7 @@
  */
 import type { Clip, SequenceProject } from "#lib/sequenceProject.js";
 
+import { rescaleTransitions } from "#lib/transitions.js";
 import { newId } from "#lib/utils.js";
 
 /**
@@ -75,12 +76,10 @@ export function placeClips(
     }
     placement.push({
       layerId: target.id,
-      clip: {
-        ...structuredClone(clip),
-        id: makeId(),
-        start_frame: start,
-        length_frames: length,
-      },
+      clip: rescaleTransitions(
+        { ...structuredClone(clip), id: makeId(), start_frame: start, length_frames: length },
+        scale,
+      ),
     });
   }
 
