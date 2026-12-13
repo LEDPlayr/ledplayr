@@ -5122,7 +5122,8 @@
           "missing_file",
           "low_battery",
           "receiver_closed",
-          "button_quiet"
+          "button_quiet",
+          "receiver_gone"
         ]
       },
       "ProjectDocument": {

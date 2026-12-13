@@ -42,6 +42,8 @@ pub enum ProblemKind {
     ReceiverClosed,
     /// A button that was heard from hasn't been for a while
     ButtonQuiet,
+    /// Buttons added to a receiver that isn't in the config any more
+    ReceiverGone,
 }
 
 /// One thing that needs attention
@@ -162,6 +164,35 @@ fn check_buttons(facts: &Facts, problems: &mut Vec<Problem>) {
                 Some("/buttons"),
             ));
         }
+    }
+
+    // Buttons on a receiver that's gone, by receiver, in the order they're first found
+    let mut gone: Vec<(&str, Vec<String>)> = Vec::new();
+    for b in facts.buttons {
+        let Some(receiver) = b.receiver.as_deref() else {
+            continue;
+        };
+        if facts.receivers.iter().any(|r| r.name == receiver) {
+            continue;
+        }
+        match gone.iter_mut().find(|(r, _)| *r == receiver) {
+            Some((_, names)) => names.push(button_name(b)),
+            None => gone.push((receiver, vec![button_name(b)])),
+        }
+    }
+    for (receiver, names) in gone {
+        let one = names.len() == 1;
+        problems.push(problem(
+            ProblemKind::ReceiverGone,
+            format!(
+                "{} {} on receiver {receiver}, which isn't in the config, so {} refused. Move {} to another receiver, or add {receiver} back to the config.",
+                list(&names),
+                if one { "is" } else { "are" },
+                if one { "it's" } else { "they're" },
+                if one { "it" } else { "them" },
+            ),
+            Some("/buttons"),
+        ));
     }
 
     // Only ones heard from before: a new button hasn't had a chance yet
@@ -643,6 +674,42 @@ mod tests {
                 ProblemKind::ReceiverClosed,
                 "Receiver Porch at /dev/Porch isn't open, so its buttons can't be heard. Check it's plugged in.".into()
             )]
+        );
+    }
+
+    #[test]
+    fn buttons_on_a_receiver_thats_gone_are_said() {
+        let mut world = World::new();
+        world.receivers = vec![ReceiverConfig {
+            name: "Garden".into(),
+            device: "/dev/garden".into(),
+            baudrate: None,
+        }];
+        world.open.insert("Garden".into());
+        let on = |id, name: &str, receiver: Option<&str>| {
+            let mut b = button(id, name, None);
+            b.receiver = receiver.map(Into::into);
+            b
+        };
+        world.buttons = vec![
+            on(1, "Gate", Some("Old")),
+            on(2, "Garden gate", Some("Garden")),
+            on(3, "", Some("Old")),
+            on(4, "Wifi", None),
+            on(5, "Shed", Some("Barn")),
+        ];
+        assert_eq!(
+            world.check(),
+            [
+                (
+                    ProblemKind::ReceiverGone,
+                    "Gate and Button 3 are on receiver Old, which isn't in the config, so they're refused. Move them to another receiver, or add Old back to the config.".into()
+                ),
+                (
+                    ProblemKind::ReceiverGone,
+                    "Shed is on receiver Barn, which isn't in the config, so it's refused. Move it to another receiver, or add Barn back to the config.".into()
+                ),
+            ]
         );
     }
 

@@ -595,6 +595,7 @@ export const ProblemKind = {
   LOW_BATTERY: "low_battery",
   RECEIVER_CLOSED: "receiver_closed",
   BUTTON_QUIET: "button_quiet",
+  RECEIVER_GONE: "receiver_gone",
 } as const;
 
 /**

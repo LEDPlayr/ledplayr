@@ -149,7 +149,8 @@ by receiver, then HTTP, then any receivers that have gone from the config, and a
 Copying falls back to selecting the key, as browsers only copy on HTTPS. Trying a press
 saves the dialog first, so what's tried is what's shown. Checked in the browser, on a
 phone width too. The home page says what needs attention: buttons under 20% battery, buttons
-heard from before but not for 15 minutes, and receivers whose port isn't open. Pushed to a second LEDPlayr, a button arrived with its key, receiver and
+heard from before but not for 15 minutes, receivers whose port isn't open, and buttons
+on a receiver that's gone from the config. Pushed to a second LEDPlayr, a button arrived with its key, receiver and
 actions but not its battery or when it was heard, the same key worked there, and the two
 then compared the same.
 
