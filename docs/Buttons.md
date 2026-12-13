@@ -55,73 +55,9 @@ Buttons already sync between LEDPlayrs.
 - **The sample button code lives outside this repo.** The protocol document is the
   contract that code follows.
 
-## The protocol (draft)
+## The protocol
 
-The protocol gets its own document, `docs/ButtonProtocol.md`, so it can be linked from the
-button code's repo. This is a draft of what it would say.
-
-**Framing:** UTF-8 JSON, one object per line, ending in `\n`, at most 1 KB a line. Serial
-runs at the speed set for the receiver in the config, 9600 baud unless it's changed. Over HTTP, the same object is sent with
-`POST /api/buttons/message`.
-
-**Every message:**
-
-| Field | Type | |
-|---|---|---|
-| `v` | number | The protocol version, `1`. |
-| `button` | number | Which button, from 1 to 65535. LEDPlayr gives it out when the button is added. |
-| `key` | string | The button's key, given out with its id: 22 letters and digits. |
-| `type` | string | `press` or `status`. |
-
-**A press:** `{"v":1,"button":3,"key":"…","type":"press","kind":"short","seq":17}`
-
-- `kind` is `short`, `double` or `long`, and is `short` if it's left out. The button
-  decides which, from how it was pressed.
-- `seq` is a number the button increases with each press, from 0, going back to 0 after
-  65535. A press with the same `seq` as the button's last one, within 10 seconds, is a
-  resend: it's acknowledged again but not done again. So a button can keep sending a
-  press until it's acknowledged.
-
-**A status report:** `{"v":1,"button":3,"key":"…","type":"status","battery":87,"error":""}`
-
-- `battery` is optional: the percentage left, from 0 to 100.
-- `error` is optional: what's wrong, or empty when nothing is. It's shown on the Buttons
-  page until a status without one arrives.
-- Buttons should send one now and then, every few minutes for example, so the page can
-  show when each was last heard from.
-
-**Acknowledgements:** LEDPlayr answers every press it understood, resends included:
-
-`{"v":1,"button":3,"type":"ack","seq":17,"done":true}`
-
-- `done` is whether it did something. It's `false` when that kind of press has no
-  action, or when the press was a resend, in which case it was done the first time.
-- A press from a button LEDPlayr doesn't have, with the wrong key, or from the wrong
-  receiver, gets
-  `{"v":1,"button":3,"type":"ack","seq":17,"done":false,"error":"unknown"}`, so a button
-  being set up can show it's not been added, or has an old key. Nothing else about the
-  button is given away.
-- On serial, the ack is written back down the same port as a line, so a receiver can pass
-  it on to the button. Over HTTP, it's the response's body.
-- A button should resend a press that isn't acknowledged within a second or so, a few
-  times, with the same `seq`.
-- Status reports aren't acknowledged. Over HTTP, the response's status code says whether
-  one was understood.
-
-**What LEDPlayr does with a message:**
-
-- A line it can't read, or a field of the wrong type, is logged and skipped. It never
-  stops the listener.
-- A serial port that fails, or that isn't there yet, is opened again every few seconds.
-- A message from a button it doesn't have, with the wrong key, or arriving another way
-  than the button was added for, is logged and does nothing. Buttons never add
-  themselves.
-- Unknown fields are ignored, so later versions can add to messages.
-
-**Keys and radio:** a key stops anyone pressing a button without being given it. But over
-radio that isn't encrypted, someone nearby who listens can copy a key from a button's
-messages. Protecting the radio link itself, by encrypting or pairing, is up to the
-receiver's and buttons' firmware.
+Written out in `docs/ButtonProtocol.md`, for whoever writes a button's firmware.
 
 ## Setting up
 
@@ -148,8 +84,7 @@ on its own, and its messages are refused until it's moved.
 
 Buttons are synced with their keys and the name of their receiver, so a spare LEDPlayr
 with a receiver of the same name works with the same buttons. Receivers aren't synced,
-as they're in the config. Like
-everything else Sync sends, the keys go over plain HTTP.
+as they're in the config. Like everything else Sync sends, the keys go over plain HTTP.
 
 ## Milestones
 
@@ -157,8 +92,13 @@ everything else Sync sends, the keys go over plain HTTP.
 
 **Goal:** A written contract that button code can be built against.
 
-1. Write `docs/ButtonProtocol.md` from the draft above, with examples of each message.
-2. Link it from the README.
+**Status:** Done. `docs/ButtonProtocol.md` settles what the draft left open: `seq` is
+required, the serial line is 8N1, a press is resent after about a second up to 5 times,
+status comes at least every 5 minutes and a button is marked after 15 minutes without
+one, and HTTP answers `200` with the ack, `204`, `403` or `400`. It isn't linked from the
+README yet, as the README describes buttons as they are until milestone 2.
+
+1. Write `docs/ButtonProtocol.md` from the draft, with examples of each message.
 
 **Success criteria:**
 
@@ -178,8 +118,9 @@ everything else Sync sends, the keys go over plain HTTP.
 5. Log and skip bad lines, and open failed ports again.
 6. Read receivers from `[[receivers]]`, and keep which receiver, or HTTP, each button
    belongs to.
-7. Give buttons a key, and drop the old fields from the database and the API, and keep an action for each kind of
-   press, with the current action becoming the short press's.
+7. Give buttons a key, and drop the old fields from the database and the API. Keep an
+   action for each kind of press, with the current action becoming the short press's.
+8. Update the README: `[[receivers]]` in the config sample, and a link to the protocol.
 
 **Success criteria:**
 
@@ -196,13 +137,15 @@ everything else Sync sends, the keys go over plain HTTP.
 **Goal:** Set buttons up, and see how they are, from the UI.
 
 1. Show each receiver from the config, and whether its port is open.
-2. List each button under its receiver, or under HTTP, with its name, what it does, when it was last heard from, its battery,
-   and any error, with old ones marked.
+2. List each button under its receiver, or under HTTP, with its name, what it does, when
+   it was last heard from, its battery, and any error. Mark ones not heard from for 15
+   minutes.
 3. Name a button, and choose what each kind of press does: a sequence or playlist (as the
    home page's play chooser does), the schedule, stop, or nothing.
 4. A button for each kind of press that does its action, to try it without the hardware.
-5. Add a button to a receiver or to HTTP, which shows its id and key to copy into the firmware. Show its key
-   again, replace it, move the button to another receiver, or delete it.
+5. Add a button to a receiver or to HTTP, which shows its id and key to copy into the
+   firmware. Show its key again, replace it, move the button to another receiver, or
+   delete it.
 6. Update by itself, so a press or status shows up without refreshing.
 
 **Success criteria:**
