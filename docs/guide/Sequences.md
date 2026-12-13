@@ -115,6 +115,12 @@ but different from clip to clip.
 The Music effects follow the project's audio: its loudness, its bass, middle and
 treble, and its beats.
 
+Some effects use a **palette**: colours along a gradient, shown above them. Slide a
+colour to move it along. It stops at the colours either side, and two in the same place
+make a hard edge between them. The arrows swap a colour with the one before or after,
+and **Space evenly** spreads them out. **Add stop** puts a colour in the widest gap, in
+the colour the gradient already is there.
+
 ### Imported sequences
 
 A clip can also be an imported sequence, rather than an effect. It shows what that

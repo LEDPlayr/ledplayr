@@ -1,7 +1,18 @@
 <script lang="ts">
   import type { Palette } from "#lib/effects2d.js";
 
+  import PhArrowDown from "~icons/ph/arrow-down";
+  import PhArrowUp from "~icons/ph/arrow-up";
+
   import { normalizePalette } from "#lib/effects2d.js";
+  import {
+    addStop,
+    clampPosition,
+    paletteCss,
+    setPosition,
+    spaceEvenly,
+    swapColors,
+  } from "#lib/paletteEdit.js";
   import { hexToRGB8, rgb8ToHex } from "#lib/utils.js";
 
   interface Props {
@@ -10,16 +21,9 @@
 
   let { palette = $bindable() }: Props = $props();
 
-  // Always edit a fully-positioned, sorted copy so stop order in the list
-  // matches stop order along the gradient, regardless of how the stops were
-  // authored (e.g. loaded from an older clip with implicit even spacing).
+  // Every stop has a position, in order along the gradient, whatever was saved. Stops
+  // can't be dragged past each other, so a row is always the same stop.
   const stops = $derived(normalizePalette(palette));
-
-  function addStop() {
-    const last = stops[stops.length - 1];
-    const position = last ? Math.min(1, last.position + 0.1) : 0;
-    palette = [...stops, { color: { r: 255, g: 255, b: 255 }, position }];
-  }
 
   function removeStop(index: number) {
     if (stops.length <= 2) return; // a palette needs at least two stops to interpolate between
@@ -30,19 +34,36 @@
     palette = stops.map((s, i) => (i === index ? { ...s, color: hexToRGB8(hex) } : s));
   }
 
-  function setPosition(index: number, position: number) {
-    palette = stops.map((s, i) => (i === index ? { ...s, position } : s));
+  function slide(index: number, input: HTMLInputElement) {
+    const position = clampPosition(stops, index, parseFloat(input.value));
+    // Held at the neighbour, even when the pointer goes past it
+    input.value = String(position);
+    palette = setPosition(stops, index, position);
   }
 </script>
 
 <div class="flex flex-col gap-1">
-  <span class="text-sm opacity-70">Palette</span>
+  <div class="flex items-center justify-between">
+    <span class="text-sm opacity-70">Palette</span>
+    <button
+      class="btn btn-ghost btn-xs"
+      onclick={() => (palette = spaceEvenly(stops))}
+      title="Spread the colours out evenly, in the same order">
+      Space evenly
+    </button>
+  </div>
+  <div
+    class="border-base-300 h-3 rounded-sm border"
+    style="background: {paletteCss(stops)};"
+    aria-hidden="true">
+  </div>
   {#each stops as stop, index (index)}
-    <div class="flex items-center gap-2">
+    <div class="flex items-center gap-1">
       <input
         type="color"
         value={rgb8ToHex(stop.color)}
         onchange={(e) => setColor(index, e.currentTarget.value)}
+        aria-label="Colour {index + 1}"
         class="cursor-pointer" />
       <input
         type="range"
@@ -50,17 +71,34 @@
         max="1"
         step="0.01"
         value={stop.position}
-        oninput={(e) => setPosition(index, parseFloat(e.currentTarget.value))}
-        class="range range-sm grow" />
-      <span class="w-12 text-right text-sm">{stop.position.toFixed(2)}</span>
+        oninput={(e) => slide(index, e.currentTarget)}
+        aria-label="Where colour {index + 1} is"
+        class="range range-sm mx-1 grow" />
+      <span class="w-10 text-right text-sm">{stop.position.toFixed(2)}</span>
       <button
-        class="btn btn-ghost btn-xs"
-        aria-label="Remove stop"
+        class="btn btn-ghost btn-xs btn-square"
+        aria-label="Swap with the colour before"
+        disabled={index === 0}
+        onclick={() => (palette = swapColors(stops, index, index - 1))}>
+        <PhArrowUp />
+      </button>
+      <button
+        class="btn btn-ghost btn-xs btn-square"
+        aria-label="Swap with the colour after"
+        disabled={index === stops.length - 1}
+        onclick={() => (palette = swapColors(stops, index, index + 1))}>
+        <PhArrowDown />
+      </button>
+      <button
+        class="btn btn-ghost btn-xs btn-square"
+        aria-label="Remove colour {index + 1}"
         disabled={stops.length <= 2}
         onclick={() => removeStop(index)}>
         ✕
       </button>
     </div>
   {/each}
-  <button class="btn btn-ghost btn-xs w-fit" onclick={addStop}>+ Add stop</button>
+  <button class="btn btn-ghost btn-xs w-fit" onclick={() => (palette = addStop(stops))}>
+    + Add stop
+  </button>
 </div>
