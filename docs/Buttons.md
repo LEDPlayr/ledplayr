@@ -177,9 +177,6 @@ Buttons on WiFi need no config.
 
 ## Open questions
 
-- **More actions:** as well as playing a sequence or playlist, the schedule and stop, a
-  button might want "play or stop", so one button starts and stops a show, or "next in
-  the playlist". Worth adding while the page is being redone?
 - **Security:** anyone on the network can send `POST /api/buttons/message`, as they can use
   the rest of the API. That seems fine for now.
 
@@ -187,4 +184,6 @@ Buttons on WiFi need no config.
 
 - The sample button code. That's yours, outside this repo.
 - A button doing something different depending on what's playing.
+- New actions, such as "play or stop" or "next in the playlist". They'd need work in the
+  player and scheduler, so buttons keep the actions they have.
 - Fixing `[bluetooth]` in the config, which is parsed but never used.
