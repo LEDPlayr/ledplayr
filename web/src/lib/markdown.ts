@@ -1,13 +1,17 @@
 /**
- * Just enough Markdown for LEDPlayr's own documents, such as the release notes: headings,
- * paragraphs, lists, fenced code, and bold, code and links within text. It's parsed into
- * blocks for a component to draw, rather than into HTML, so nothing in a document can
- * become markup.
+ * Markdown for LEDPlayr's own documents, such as the release notes. It's parsed by
+ * `mdast-util-from-markdown`, which follows CommonMark, then turned into the few kinds of
+ * block a component draws. Nothing becomes HTML: raw HTML in a document is shown as text.
  */
+
+import type { Nodes, PhrasingContent, RootContent } from "mdast";
+
+import { fromMarkdown } from "mdast-util-from-markdown";
 
 export type Inline =
   | { kind: "text"; text: string }
   | { kind: "strong"; children: Inline[] }
+  | { kind: "emphasis"; children: Inline[] }
   | { kind: "code"; text: string }
   | { kind: "link"; href: string; children: Inline[] };
 
@@ -15,11 +19,9 @@ export type Block =
   | { kind: "heading"; level: number; id: string; children: Inline[] }
   | { kind: "paragraph"; children: Inline[] }
   | { kind: "list"; ordered: boolean; items: Block[][] }
-  | { kind: "code"; text: string };
-
-const HEADING = /^(#{1,6})\s+(.*)$/;
-const FENCE = /^```/;
-const ITEM = /^(-|\d+\.)\s+/;
+  | { kind: "code"; text: string }
+  | { kind: "quote"; children: Block[] }
+  | { kind: "rule" };
 
 /** An anchor for a heading, as GitHub makes them: "v1.0.0" is "v100" */
 export function slug(text: string): string {
@@ -35,118 +37,71 @@ export function plainText(inlines: Inline[]): string {
   return inlines.map((i) => ("children" in i ? plainText(i.children) : i.text)).join("");
 }
 
-/** Bold, code and links within a line of text */
-export function parseInline(text: string): Inline[] {
-  const out: Inline[] = [];
-  let plain = "";
-  const flush = () => {
-    if (plain) out.push({ kind: "text", text: plain });
-    plain = "";
-  };
-
-  let i = 0;
-  while (i < text.length) {
-    const rest = text.slice(i);
-    const code = /^`([^`]+)`/.exec(rest);
-    const strong = /^\*\*(.+?)\*\*/.exec(rest);
-    const link = /^\[([^\]]+)\]\(([^)\s]+)\)/.exec(rest);
-    if (code) {
-      flush();
-      out.push({ kind: "code", text: code[1] });
-      i += code[0].length;
-    } else if (strong) {
-      flush();
-      out.push({ kind: "strong", children: parseInline(strong[1]) });
-      i += strong[0].length;
-    } else if (link) {
-      flush();
-      out.push({ kind: "link", href: link[2], children: parseInline(link[1]) });
-      i += link[0].length;
-    } else {
-      plain += text[i];
-      i += 1;
-    }
+function inline(node: PhrasingContent): Inline[] {
+  switch (node.type) {
+    case "text":
+    case "html":
+      return [{ kind: "text", text: node.value }];
+    case "inlineCode":
+      return [{ kind: "code", text: node.value }];
+    case "strong":
+      return [{ kind: "strong", children: node.children.flatMap(inline) }];
+    case "emphasis":
+      return [{ kind: "emphasis", children: node.children.flatMap(inline) }];
+    case "link":
+      return [{ kind: "link", href: node.url, children: node.children.flatMap(inline) }];
+    case "image":
+      return [
+        { kind: "link", href: node.url, children: [{ kind: "text", text: node.alt ?? "" }] },
+      ];
+    case "break":
+      return [{ kind: "text", text: " " }];
+    default:
+      // Anything else, such as footnotes, shows its text if it has any
+      return "value" in node ? [{ kind: "text", text: String(node.value) }] : [];
   }
-  flush();
-  return out;
 }
 
-const indentOf = (line: string) => line.length - line.trimStart().length;
-
-/** Blocks from lines of Markdown */
-function parseLines(lines: string[]): Block[] {
-  const blocks: Block[] = [];
-  let i = 0;
-
-  while (i < lines.length) {
-    const line = lines[i];
-
-    if (line.trim() === "") {
-      i += 1;
-    } else if (FENCE.test(line)) {
-      const code: string[] = [];
-      i += 1;
-      while (i < lines.length && !FENCE.test(lines[i])) code.push(lines[i++]);
-      i += 1; // The closing fence
-      blocks.push({ kind: "code", text: code.join("\n") });
-    } else if (HEADING.test(line)) {
-      const [, hashes, text] = HEADING.exec(line)!;
-      blocks.push({
-        kind: "heading",
-        level: hashes.length,
-        id: slug(text),
-        children: parseInline(text.trim()),
-      });
-      i += 1;
-    } else if (ITEM.test(line)) {
-      const ordered = /^\d/.test(line);
-      const items: Block[][] = [];
-      while (i < lines.length && ITEM.test(lines[i]) && /^\d/.test(lines[i]) === ordered) {
-        const marker = ITEM.exec(lines[i])![0];
-        // Lines that are indented past the marker are part of the item, even after a
-        // blank line
-        const content = [lines[i].slice(marker.length)];
-        i += 1;
-        while (i < lines.length) {
-          if (lines[i].trim() === "") {
-            const next = lines.slice(i).findIndex((l) => l.trim() !== "");
-            if (next < 0 || indentOf(lines[i + next]) < marker.length) break;
-            content.push("");
-          } else if (indentOf(lines[i]) >= marker.length) {
-            content.push(lines[i].slice(marker.length));
-          } else {
-            break;
-          }
-          i += 1;
-        }
-        items.push(parseLines(content));
-      }
-      blocks.push({ kind: "list", ordered, items });
-    } else {
-      const text: string[] = [];
-      while (
-        i < lines.length &&
-        lines[i].trim() !== "" &&
-        !HEADING.test(lines[i]) &&
-        !FENCE.test(lines[i]) &&
-        !ITEM.test(lines[i])
-      ) {
-        text.push(lines[i].trim());
-        i += 1;
-      }
-      blocks.push({ kind: "paragraph", children: parseInline(text.join(" ")) });
+function block(node: RootContent | Nodes): Block[] {
+  switch (node.type) {
+    case "heading": {
+      const children = node.children.flatMap(inline);
+      return [{ kind: "heading", level: node.depth, id: slug(plainText(children)), children }];
     }
+    case "paragraph":
+      return [{ kind: "paragraph", children: node.children.flatMap(inline) }];
+    case "list":
+      return [
+        {
+          kind: "list",
+          ordered: !!node.ordered,
+          items: node.children.map((item) => item.children.flatMap(block)),
+        },
+      ];
+    case "code":
+      return [{ kind: "code", text: node.value }];
+    case "html":
+      return [{ kind: "paragraph", children: [{ kind: "text", text: node.value }] }];
+    case "blockquote":
+      return [{ kind: "quote", children: node.children.flatMap(block) }];
+    case "thematicBreak":
+      return [{ kind: "rule" }];
+    default:
+      return [];
   }
-
-  return blocks;
 }
 
 export function parseMarkdown(text: string): Block[] {
-  return parseLines(text.replace(/\r\n/g, "\n").split("\n"));
+  return fromMarkdown(text).children.flatMap(block);
 }
 
-/** Where a link goes: links within the repository go to it on GitHub */
+/**
+ * Where a link goes: links within the repository go to it on GitHub. Only web and email
+ * links go anywhere else, so a `javascript:` link can't run anything.
+ */
 export function resolveLink(href: string, base: string): string {
-  if (/^[a-z]+:/i.test(href) || href.startsWith("#") || href.startsWith("/")) return href;
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(href)?.[1].toLowerCase();
+  if (scheme) return ["http", "https", "mailto"].includes(scheme) ? href : "#";
+  if (href.startsWith("#") || href.startsWith("/")) return href;
   return `${base}/${href.replace(/^\.\//, "")}`;
 }

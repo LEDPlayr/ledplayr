@@ -39,6 +39,7 @@
     "@tailwindcss/vite": "^4.3.5",
     "@threlte/core": "8.7.0",
     "@threlte/extras": "9.23.1",
+    "@types/mdast": "^4.0.4",
     "@types/node": "^26.6.11",
     "@types/three": "^0.187.0",
     "@typescript-eslint/eslint-plugin": "^8.74.0",
@@ -71,6 +72,8 @@
   },
   "type": "module",
   "dependencies": {
+    "fflate": "^0.8.3",
+    "mdast-util-from-markdown": "^2.1.0",
     "simplex-noise": "^4.0.3"
   }
 }

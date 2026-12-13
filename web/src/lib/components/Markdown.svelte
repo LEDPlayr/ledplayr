@@ -24,6 +24,8 @@
       {item.text}
     {:else if item.kind === "strong"}
       <strong>{@render inlines(item.children)}</strong>
+    {:else if item.kind === "emphasis"}
+      <em>{@render inlines(item.children)}</em>
     {:else if item.kind === "code"}
       <code class="bg-base-300 rounded-sm px-1 font-mono text-[0.9em]">{item.text}</code>
     {:else if item.href.startsWith("#")}
@@ -56,6 +58,12 @@
     {:else if block.kind === "code"}
       <pre class="bg-base-300 overflow-x-auto rounded-lg p-3 text-sm"><code
           >{block.text}</code></pre>
+    {:else if block.kind === "quote"}
+      <blockquote class="border-base-300 border-l-4 pl-4 opacity-80">
+        {@render render(block.children)}
+      </blockquote>
+    {:else if block.kind === "rule"}
+      <hr class="border-base-300" />
     {:else}
       <svelte:element
         this={block.ordered ? "ol" : "ul"}

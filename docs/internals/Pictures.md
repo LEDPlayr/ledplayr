@@ -65,7 +65,7 @@ half-written.
 
 A picture can be made from several images, a frame each, such as a face with a frame for
 each mouth shape. Each frame keeps the name of its image in `frame_names`, and the images
-are kept together as the original, in a zip without compression (`zip.ts`), as they're
+are kept together as the original, in a zip without compression (made with `fflate`), as they're
 compressed already. So converting again, and downloading the original, still work. See
 [Lip sync](LipSync.md).
 

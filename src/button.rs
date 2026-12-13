@@ -1,9 +1,10 @@
 //! Buttons, which tell LEDPlayr when they're pressed, through a receiver on a serial port or
 //! over HTTP. The protocol is in docs/ButtonProtocol.md.
 
-use std::{io, io::Read, sync::Arc, time::Duration};
+use std::{io, sync::Arc, time::Duration};
 
 use parking_lot::Mutex;
+use rand::RngExt;
 use serde::{Deserialize, Serialize};
 use tokio::{
     io::{AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader},
@@ -107,26 +108,14 @@ pub fn parse(line: &[u8]) -> Result<Message, String> {
     Ok(message)
 }
 
-/// A new key for a button: letters and digits, each as likely as the others
-pub fn new_key() -> io::Result<String> {
-    const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-    // The largest multiple of the alphabet's length that fits in a byte, so taking the
-    // remainder doesn't favour any letter
-    const LIMIT: u8 = (256 / ALPHABET.len() * ALPHABET.len()) as u8;
-    let mut random = std::fs::File::open("/dev/urandom")?;
-    let mut key = String::with_capacity(KEY_LENGTH);
-    let mut bytes = [0u8; 32];
-    while key.len() < KEY_LENGTH {
-        random.read_exact(&mut bytes)?;
-        key.extend(
-            bytes
-                .iter()
-                .filter(|b| **b < LIMIT)
-                .map(|b| ALPHABET[usize::from(*b) % ALPHABET.len()] as char)
-                .take(KEY_LENGTH - key.len()),
-        );
-    }
-    Ok(key)
+/// A new key for a button: letters and digits, each as likely as the others, from a
+/// cryptographically secure generator
+pub fn new_key() -> String {
+    rand::rng()
+        .sample_iter(rand::distr::Alphanumeric)
+        .take(KEY_LENGTH)
+        .map(char::from)
+        .collect()
 }
 
 /// Whether two keys are the same, taking as long whichever letters differ
@@ -497,7 +486,7 @@ mod tests {
             long_action: Action::Stop,
             long_target: String::new(),
         };
-        db::add_button(&mut state.lock().db_conn, &settings, &new_key().unwrap()).unwrap()
+        db::add_button(&mut state.lock().db_conn, &settings, &new_key()).unwrap()
     }
 
     fn press(button: &Button, kind: &str, seq: u16) -> String {
@@ -542,12 +531,12 @@ mod tests {
 
     #[test]
     fn keys_are_letters_and_digits() {
-        let a = new_key().unwrap();
+        let a = new_key();
         assert_eq!(a.len(), KEY_LENGTH);
         assert!(a.bytes().all(|b| b.is_ascii_alphanumeric()));
-        assert_ne!(a, new_key().unwrap());
+        assert_ne!(a, new_key());
         assert!(keys_match(&a, &a.clone()));
-        assert!(!keys_match(&a, &new_key().unwrap()));
+        assert!(!keys_match(&a, &new_key()));
         assert!(!keys_match(&a, &a[1..]));
     }
 
@@ -643,7 +632,7 @@ mod tests {
 
         // The wrong key, a button on another receiver, and one on HTTP are all refused
         let mut wrong = press(&gate, "short", 10);
-        wrong = wrong.replace(&gate.key, &new_key().unwrap());
+        wrong = wrong.replace(&gate.key, &new_key());
         for refused in [wrong, press(&other, "short", 1), press(&wifi, "short", 1)] {
             send(&refused).await;
             let ack = answers.next_line().await.unwrap().unwrap();

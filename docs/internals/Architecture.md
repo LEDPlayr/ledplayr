@@ -16,7 +16,7 @@ plays them.
 | `ledplayr` (`src/`) | The server |
 | `crates/ledplayr-layout` | The layout's types, its checks, and how a controller's data is built from a frame. See [The layout model](Layout.md). |
 | `crates/ledplayr-fseq` | Reads and writes FSEQ files |
-| `crates/ledplayr-client` | A small HTTP/1.1 client for LEDPlayr's API, used by the importer and by sync |
+| `crates/ledplayr-client` | LEDPlayr's API, over `ureq`, for the importer and sync |
 | `crates/ledplayr-import` | `ledplayr-import`, which brings a show over from xLights |
 | `web/` | The web app: SvelteKit, built as static files, with Three.js for 3D |
 

@@ -55,10 +55,6 @@ pub struct Tried {
     pub done: bool,
 }
 
-fn new_key() -> Result<String, APIError> {
-    button::new_key().map_err(|e| APIError::UnexpectedError(e.into()))
-}
-
 /// List all buttons
 #[utoipa::path(
     get,
@@ -186,10 +182,7 @@ pub async fn new_button(
     extract::State(state): extract::State<Arc<Mutex<State>>>,
     Json(settings): Json<ButtonSettings>,
 ) -> Response {
-    let key = match new_key() {
-        Ok(key) => key,
-        Err(e) => return e.into_response(),
-    };
+    let key = button::new_key();
     let mut state = state.lock();
     match db::add_button(&mut state.db_conn, &settings, &key) {
         Ok(b) => (StatusCode::CREATED, Json(b)).into_response(),
@@ -228,11 +221,8 @@ pub async fn update_button(
             return APIError::BadRequest("A key is 22 letters and digits".into()).into_response();
         }
     }
-    // Made before it's known whether it's needed, so the lock isn't held reading it
-    let fresh = match new_key() {
-        Ok(key) => key,
-        Err(e) => return e.into_response(),
-    };
+    // Made before it's known whether it's needed, so the lock isn't held making it
+    let fresh = button::new_key();
     let mut state = state.lock();
     match db::put_button(
         &mut state.db_conn,
@@ -266,10 +256,7 @@ pub async fn new_button_key(
     extract::State(state): extract::State<Arc<Mutex<State>>>,
     extract::Path(button_id): extract::Path<i32>,
 ) -> Response {
-    let key = match new_key() {
-        Ok(key) => key,
-        Err(e) => return e.into_response(),
-    };
+    let key = button::new_key();
     let mut state = state.lock();
     match db::set_button_key(&mut state.db_conn, button_id, &key) {
         Ok(Some(b)) => Json(b).into_response(),

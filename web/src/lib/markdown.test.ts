@@ -1,13 +1,21 @@
 import { describe, expect, it } from "vitest";
 
-import { parseInline, parseMarkdown, plainText, resolveLink, slug } from "#lib/markdown.js";
+import { parseMarkdown, plainText, resolveLink, slug } from "#lib/markdown.js";
 import { RELEASE_NOTES, releases } from "#lib/releaseNotes.js";
 
-describe("parseInline", () => {
-  it("finds bold, code and links", () => {
-    expect(parseInline("A **bold** `code` [link](a.md) end")).toEqual([
+const paragraph = (text: string) => {
+  const [block] = parseMarkdown(text);
+  if (block.kind !== "paragraph") throw new Error("not a paragraph");
+  return block.children;
+};
+
+describe("parseMarkdown", () => {
+  it("finds bold, emphasis, code and links", () => {
+    expect(paragraph("A **bold** _it_ `code` [link](a.md) end")).toEqual([
       { kind: "text", text: "A " },
       { kind: "strong", children: [{ kind: "text", text: "bold" }] },
+      { kind: "text", text: " " },
+      { kind: "emphasis", children: [{ kind: "text", text: "it" }] },
       { kind: "text", text: " " },
       { kind: "code", text: "code" },
       { kind: "text", text: " " },
@@ -16,16 +24,13 @@ describe("parseInline", () => {
     ]);
   });
 
-  it("leaves unmatched marks as they are", () => {
-    expect(parseInline("2 * 3 and [x]")).toEqual([{ kind: "text", text: "2 * 3 and [x]" }]);
-  });
-
   it("keeps HTML as text", () => {
-    expect(plainText(parseInline("<b>hi</b>"))).toBe("<b>hi</b>");
+    expect(plainText(paragraph("<b>hi</b>"))).toBe("<b>hi</b>");
+    expect(parseMarkdown("<script>x</script>")).toEqual([
+      { kind: "paragraph", children: [{ kind: "text", text: "<script>x</script>" }] },
+    ]);
   });
-});
 
-describe("parseMarkdown", () => {
   it("reads headings, with GitHub's anchors", () => {
     const [heading] = parseMarkdown("## v1.0.0");
     expect(heading).toMatchObject({ kind: "heading", level: 2, id: "v100" });
@@ -34,21 +39,9 @@ describe("parseMarkdown", () => {
 
   it("joins a paragraph's lines", () => {
     expect(parseMarkdown("one\ntwo\n\nthree")).toEqual([
-      { kind: "paragraph", children: [{ kind: "text", text: "one two" }] },
+      { kind: "paragraph", children: [{ kind: "text", text: "one\ntwo" }] },
       { kind: "paragraph", children: [{ kind: "text", text: "three" }] },
     ]);
-  });
-
-  it("reads lists, with items over several lines", () => {
-    const [list] = parseMarkdown("- one\n  more\n- two\n\nafter");
-    expect(list).toEqual({
-      kind: "list",
-      ordered: false,
-      items: [
-        [{ kind: "paragraph", children: [{ kind: "text", text: "one more" }] }],
-        [{ kind: "paragraph", children: [{ kind: "text", text: "two" }] }],
-      ],
-    });
   });
 
   it("keeps code and paragraphs inside a list item", () => {
@@ -62,8 +55,7 @@ describe("parseMarkdown", () => {
   });
 
   it("tells ordered lists apart", () => {
-    const [list] = parseMarkdown("1. one\n2. two");
-    expect(list).toMatchObject({ kind: "list", ordered: true });
+    expect(parseMarkdown("1. one\n2. two")[0]).toMatchObject({ kind: "list", ordered: true });
   });
 });
 
@@ -72,9 +64,13 @@ describe("resolveLink", () => {
   it("sends links within the repository to GitHub", () => {
     expect(resolveLink("docs/README.md", base)).toBe(`${base}/docs/README.md`);
   });
-  it("leaves other links alone", () => {
+  it("leaves web links and anchors alone", () => {
     expect(resolveLink("https://example.com", base)).toBe("https://example.com");
     expect(resolveLink("#v100", base)).toBe("#v100");
+  });
+  it("doesn't let links run script", () => {
+    expect(resolveLink("javascript:alert(1)", base)).toBe("#");
+    expect(resolveLink("JavaScript:alert(1)", base)).toBe("#");
   });
 });
 

@@ -1,5 +1,9 @@
 import type { Picture } from "#lib/client/index.js";
 
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, test, vi } from "vitest";
 
 import {
@@ -9,6 +13,8 @@ import {
   frameSize,
   pictureName,
   sheetLayout,
+  unzipImages,
+  zipImages,
 } from "#lib/pictures.js";
 
 vi.mock("#lib/client/index.js", () => ({}));
@@ -81,4 +87,30 @@ test("frames show for their own times, and go round", () => {
     0, 0, 1, 1, 2, 2, 0,
   ]);
   expect(frameAtTime(picture, 1000, false)).toBe(2);
+});
+
+test("images are zipped and unzipped in order, with names used twice numbered", () => {
+  const bytes = (s: string) => new TextEncoder().encode(s);
+  const images = [
+    { name: "b_mbp.png", data: bytes("one") },
+    { name: "a_ai.png", data: bytes("two") },
+    { name: "b_mbp.png", data: bytes("three") },
+  ];
+  expect(unzipImages(zipImages(images))).toEqual([
+    images[0],
+    images[1],
+    { name: "b_mbp (2).png", data: bytes("three") },
+  ]);
+});
+
+test("zipped images can be opened by other tools", () => {
+  const dir = mkdtempSync(join(tmpdir(), "zip-"));
+  try {
+    const zip = zipImages([{ name: "a.png", data: new TextEncoder().encode("hello") }]);
+    writeFileSync(join(dir, "test.zip"), zip);
+    execFileSync("python3", ["-I", "-m", "zipfile", "-e", join(dir, "test.zip"), dir]);
+    expect(readFileSync(join(dir, "a.png"), "utf8")).toBe("hello");
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
 });

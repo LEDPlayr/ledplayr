@@ -1,10 +1,9 @@
-//! Talks to LEDPlayr's public API, over plain HTTP/1.1. The importer uses it, and so does
-//! one LEDPlayr syncing with another.
+//! Talks to LEDPlayr's public API, over plain HTTP, using `ureq`. The importer uses it, and
+//! so does one LEDPlayr syncing with another.
 
 use std::{
     fs::File,
-    io::{self, Read, Write},
-    net::{TcpStream, ToSocketAddrs},
+    io::{Cursor, Read},
     path::Path,
     time::Duration,
 };
@@ -12,17 +11,20 @@ use std::{
 use anyhow::{bail, Context, Result};
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::Value;
+use ureq::{http, Agent, SendBody};
 
 pub struct Server {
     /// `host:port`
     address: String,
-    /// How long to wait for an answer. Some, such as a sync's comparison, have to read
-    /// every file first.
-    timeout: Duration,
+    agent: Agent,
 }
 
 /// Long enough for a Pi on Wi-Fi, short enough not to hang on an address that's wrong
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// How long to wait for an answer, unless told otherwise. Some, such as a sync's
+/// comparison, have to read every file first.
+const TIMEOUT: Duration = Duration::from_secs(600);
 
 /// One part of a form
 pub struct Part {
@@ -96,6 +98,18 @@ impl Response {
     }
 }
 
+fn agent(timeout: Duration) -> Agent {
+    Agent::config_builder()
+        .timeout_connect(Some(CONNECT_TIMEOUT))
+        .timeout_global(Some(timeout))
+        // Errors are answers too, with a reason in them
+        .http_status_as_error(false)
+        // LEDPlayr never redirects, and a redirect elsewhere shouldn't be followed
+        .max_redirects(0)
+        .build()
+        .into()
+}
+
 impl Server {
     /// `url` is like `http://localhost:3000`
     pub fn new(url: &str) -> Result<Self> {
@@ -118,13 +132,13 @@ impl Server {
         };
         Ok(Self {
             address,
-            timeout: Duration::from_secs(600),
+            agent: agent(TIMEOUT),
         })
     }
 
     /// Gives up waiting for an answer after `timeout`
     pub fn with_timeout(mut self, timeout: Duration) -> Self {
-        self.timeout = timeout;
+        self.agent = agent(timeout);
         self
     }
 
@@ -134,7 +148,7 @@ impl Server {
     }
 
     pub fn get(&self, path: &str) -> Result<Response> {
-        self.request("GET", path, None, 0, |_| Ok(()))
+        self.request("GET", path, None, SendBody::none())
     }
 
     pub fn put_json(&self, path: &str, value: &impl Serialize) -> Result<Response> {
@@ -143,8 +157,7 @@ impl Server {
             "PUT",
             path,
             Some("application/json"),
-            body.len() as u64,
-            |stream| stream.write_all(&body),
+            SendBody::from_owned_reader(Cursor::new(body)),
         )
     }
 
@@ -163,8 +176,7 @@ impl Server {
         const BOUNDARY: &str = "ledplayr-client-8d1f0a2c";
         let quote = |s: &str| s.replace(['"', '\r', '\n'], "_");
 
-        let mut length = 0;
-        let mut sections = Vec::new();
+        let mut form: Box<dyn Read> = Box::new(std::io::empty());
         for part in parts {
             let filename = part
                 .filename
@@ -175,36 +187,25 @@ impl Server {
                  Content-Type: application/octet-stream\r\n\r\n",
                 quote(&part.name)
             );
-            let size = match &part.body {
-                Body::Bytes(b) => b.len() as u64,
-                Body::File(f) => std::fs::metadata(f)
-                    .with_context(|| format!("Couldn't read {f:?}"))?
-                    .len(),
+            let body: Box<dyn Read> = match part.body {
+                Body::Bytes(b) => Box::new(Cursor::new(b)),
+                Body::File(f) => {
+                    Box::new(File::open(&f).with_context(|| format!("Couldn't read {f:?}"))?)
+                }
             };
-            length += head.len() as u64 + size + 2;
-            sections.push((head, part.body));
+            form = Box::new(
+                form.chain(Cursor::new(head))
+                    .chain(body)
+                    .chain(&b"\r\n"[..]),
+            );
         }
-        let tail = format!("--{BOUNDARY}--\r\n");
-        length += tail.len() as u64;
+        let form = form.chain(Cursor::new(format!("--{BOUNDARY}--\r\n")));
 
         self.request(
             method,
             path,
             Some(&format!("multipart/form-data; boundary={BOUNDARY}")),
-            length,
-            |stream| {
-                for (head, body) in sections {
-                    stream.write_all(head.as_bytes())?;
-                    match body {
-                        Body::Bytes(b) => stream.write_all(&b)?,
-                        Body::File(f) => {
-                            io::copy(&mut File::open(f)?, stream)?;
-                        }
-                    }
-                    stream.write_all(b"\r\n")?;
-                }
-                stream.write_all(tail.as_bytes())
-            },
+            SendBody::from_owned_reader(form),
         )
     }
 
@@ -213,85 +214,27 @@ impl Server {
         method: &str,
         path: &str,
         content_type: Option<&str>,
-        length: u64,
-        body: impl FnOnce(&mut TcpStream) -> io::Result<()>,
+        body: SendBody<'static>,
     ) -> Result<Response> {
         let fail = || format!("Couldn't reach LEDPlayr at {}", self.address);
-        let mut stream = self.connect().with_context(fail)?;
-        stream.set_read_timeout(Some(self.timeout))?;
-        stream.set_write_timeout(Some(self.timeout))?;
-
-        let mut head = format!(
-            "{method} {path} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\nContent-Length: {length}\r\n",
-            self.address
-        );
+        let mut request = http::Request::builder()
+            .method(method)
+            .uri(format!("http://{}{path}", self.address));
         if let Some(t) = content_type {
-            head.push_str(&format!("Content-Type: {t}\r\n"));
+            request = request.header(http::header::CONTENT_TYPE, t);
         }
-        head.push_str("\r\n");
-        stream.write_all(head.as_bytes()).with_context(fail)?;
-        body(&mut stream).with_context(fail)?;
-        stream.flush()?;
+        let request = request.body(body).context("The request wasn't valid")?;
 
-        let mut reply = Vec::new();
-        stream.read_to_end(&mut reply).with_context(fail)?;
-        parse_response(&reply)
-    }
-}
-
-impl Server {
-    /// Tries each address the name stands for, giving up on each after a few seconds
-    fn connect(&self) -> io::Result<TcpStream> {
-        let mut last = io::Error::new(io::ErrorKind::NotFound, "The name wasn't found");
-        for address in self.address.to_socket_addrs()? {
-            match TcpStream::connect_timeout(&address, CONNECT_TIMEOUT) {
-                Ok(stream) => return Ok(stream),
-                Err(e) => last = e,
-            }
-        }
-        Err(last)
-    }
-}
-
-fn parse_response(reply: &[u8]) -> Result<Response> {
-    let end =
-        memchr::memmem::find(reply, b"\r\n\r\n").context("LEDPlayr's answer was cut short")?;
-    let head = String::from_utf8_lossy(&reply[..end]);
-    let mut lines = head.lines();
-    let status = lines
-        .next()
-        .and_then(|l| l.split_whitespace().nth(1))
-        .and_then(|s| s.parse().ok())
-        .context("LEDPlayr's answer wasn't understood")?;
-    let chunked = lines.any(|l| {
-        let l = l.to_ascii_lowercase();
-        l.starts_with("transfer-encoding:") && l.contains("chunked")
-    });
-
-    let rest = &reply[end + 4..];
-    let body = if chunked {
-        unchunk(rest)?
-    } else {
-        rest.to_vec()
-    };
-    Ok(Response { status, body })
-}
-
-fn unchunk(mut data: &[u8]) -> Result<Vec<u8>> {
-    let mut body = Vec::new();
-    loop {
-        let line_end = memchr::memmem::find(data, b"\r\n").context("A chunk was cut short")?;
-        let size_text = String::from_utf8_lossy(&data[..line_end]);
-        let size_text = size_text.split(';').next().unwrap_or_default().trim();
-        let size = usize::from_str_radix(size_text, 16).context("A chunk wasn't understood")?;
-        if size == 0 {
-            return Ok(body);
-        }
-        let chunk = data
-            .get(line_end + 2..line_end + 2 + size)
-            .context("A chunk was cut short")?;
-        body.extend(chunk);
-        data = data.get(line_end + 4 + size..).unwrap_or_default();
+        let mut response = self.agent.run(request).with_context(fail)?;
+        let status = response.status().as_u16();
+        // Sequences and pictures can be large
+        let body = response
+            .body_mut()
+            .with_config()
+            .limit(u64::MAX)
+            .read_to_vec()
+            .with_context(fail)?;
+        Ok(Response { status, body })
     }
 }
 
@@ -309,16 +252,104 @@ pub fn escape(name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::{
+        io::{BufRead, BufReader, Write},
+        net::TcpListener,
+        thread,
+    };
+
     use super::*;
+
+    /// Answers one request with `reply`, and returns what was asked
+    fn serve_once(reply: &'static [u8]) -> (String, thread::JoinHandle<Vec<u8>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let handle = thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut request = Vec::new();
+            let mut length = 0;
+            let mut chunked = false;
+            loop {
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                request.extend(line.as_bytes());
+                let lower = line.to_ascii_lowercase();
+                if let Some(v) = lower.strip_prefix("content-length:") {
+                    length = v.trim().parse().unwrap();
+                }
+                chunked |= lower.starts_with("transfer-encoding:") && lower.contains("chunked");
+                if line == "\r\n" {
+                    break;
+                }
+            }
+            if chunked {
+                loop {
+                    let mut size = String::new();
+                    reader.read_line(&mut size).unwrap();
+                    let size = usize::from_str_radix(size.trim(), 16).unwrap();
+                    let mut chunk = vec![0; size + 2];
+                    reader.read_exact(&mut chunk).unwrap();
+                    if size == 0 {
+                        break;
+                    }
+                    request.extend(&chunk[..size]);
+                }
+            } else {
+                let mut body = vec![0; length];
+                reader.read_exact(&mut body).unwrap();
+                request.extend(body);
+            }
+            (&stream).write_all(reply).unwrap();
+            request
+        });
+        (url, handle)
+    }
 
     #[test]
     fn reads_both_kinds_of_body() {
-        let plain =
-            parse_response(b"HTTP/1.1 409 Conflict\r\nContent-Length: 2\r\n\r\n{}").unwrap();
-        assert_eq!((plain.status, plain.body.as_slice()), (409, &b"{}"[..]));
+        let (url, server) =
+            serve_once(b"HTTP/1.1 409 Conflict\r\nContent-Length: 13\r\n\r\n{\"error\":\"x\"}");
+        let reply = Server::new(&url).unwrap().get("/a").unwrap();
+        server.join().unwrap();
+        assert_eq!((reply.status, reply.error()), (409, "x".to_string()));
 
-        let chunked = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n2\r\nde\r\n0\r\n\r\n";
-        assert_eq!(parse_response(chunked).unwrap().body, b"abcde");
+        let (url, server) = serve_once(
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n2\r\nde\r\n0\r\n\r\n",
+        );
+        let reply = Server::new(&url).unwrap().get("/a").unwrap();
+        server.join().unwrap();
+        assert_eq!(reply.body, b"abcde");
+    }
+
+    #[test]
+    fn sends_forms() {
+        let (url, server) = serve_once(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}");
+        let parts = vec![
+            Part::text("name", "Song".into()),
+            Part::bytes("file", "a\"b.txt", b"hello".to_vec()),
+        ];
+        let reply = Server::new(&url)
+            .unwrap()
+            .multipart("PUT", "/api/x", parts)
+            .unwrap();
+        let request = String::from_utf8(server.join().unwrap()).unwrap();
+        assert!(reply.ok());
+        assert!(request.starts_with("PUT /api/x HTTP/1.1\r\n"));
+        assert!(request.contains("multipart/form-data; boundary=ledplayr-client-8d1f0a2c"));
+        assert!(request
+            .contains("name=\"name\"\r\nContent-Type: application/octet-stream\r\n\r\nSong\r\n"));
+        assert!(request.contains("filename=\"a_b.txt\""));
+        assert!(request.ends_with("hello\r\n--ledplayr-client-8d1f0a2c--\r\n"));
+    }
+
+    #[test]
+    fn nothing_listening_is_an_error() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        drop(listener);
+        let error = Server::new(&url).unwrap().get("/").err().unwrap();
+        assert!(format!("{error:#}").starts_with("Couldn't reach LEDPlayr"));
     }
 
     #[test]

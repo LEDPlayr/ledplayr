@@ -7,8 +7,9 @@
  */
 import type { Picture } from "#lib/client/index.js";
 
+import { unzipSync, zipSync } from "fflate";
+
 import { savePicture } from "#lib/client/index.js";
-import { readZip, storeZip } from "#lib/zip.js";
 
 /** The longest side of a frame, unless it's asked for bigger */
 export const DEFAULT_SIZE = 256;
@@ -379,11 +380,11 @@ export async function uploadPicture(
   const { picture, sheets } = await convert(source, size, progress);
   let file: File;
   if (Array.isArray(source)) {
-    const entries = await Promise.all(
+    const images = await Promise.all(
       source.map(async (f) => ({ name: f.name, data: new Uint8Array(await f.arrayBuffer()) })),
     );
     picture.original_name = `${name}.zip`;
-    file = new File([storeZip(entries)], picture.original_name, { type: "application/zip" });
+    file = new File([zipImages(images)], picture.original_name, { type: "application/zip" });
   } else {
     file = source;
   }
@@ -412,13 +413,38 @@ const IMAGE_TYPES: Record<string, string> = {
   svg: "image/svg+xml",
 };
 
+export interface ZippedImage {
+  name: string;
+  data: Uint8Array;
+}
+
+/**
+ * The images a picture was made from, in a zip, in order. They're stored without
+ * compression, as images are compressed already. Entries are kept by name, so a name used
+ * twice, as two images from different folders could be, gets a number.
+ */
+export function zipImages(images: ZippedImage[]): Uint8Array<ArrayBuffer> {
+  const files: Record<string, [Uint8Array, { level: 0 }]> = {};
+  for (const { name, data } of images) {
+    let unique = name;
+    for (let n = 2; unique in files; n++) unique = name.replace(/(\.[^.]*)?$/, ` (${n})$1`);
+    files[unique] = [data, { level: 0 }];
+  }
+  return new Uint8Array(zipSync(files));
+}
+
+/** The images in a zip made by `zipImages`, in order */
+export function unzipImages(zip: Uint8Array): ZippedImage[] {
+  return Object.entries(unzipSync(zip)).map(([name, data]) => ({ name, data }));
+}
+
 /** A picture's original file, to convert it again: or the images it was made from */
 export async function fetchOriginal(picture: Picture): Promise<File | File[]> {
   const response = await fetch(`/api/picture/${encodeURIComponent(picture.name)}/original`);
   if (!response.ok) throw new Error(`Couldn't fetch the original of ${picture.name}`);
   const blob = await response.blob();
   if (!picture.frame_names) return new File([blob], picture.original_name, { type: blob.type });
-  return readZip(new Uint8Array(await blob.arrayBuffer())).map(
+  return unzipImages(new Uint8Array(await blob.arrayBuffer())).map(
     ({ name, data }) =>
       new File([new Uint8Array(data)], name, {
         type: IMAGE_TYPES[/\.([a-z]+)$/i.exec(name)?.[1].toLowerCase() ?? ""] ?? "",
