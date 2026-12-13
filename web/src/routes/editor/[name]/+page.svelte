@@ -32,7 +32,9 @@
   import Panel from "#lib/components/Panel.svelte";
   import ClipModal from "#lib/components/sequence/ClipModal.svelte";
   import Timeline from "#lib/components/sequence/Timeline.svelte";
+  import UndoRedo from "#lib/components/UndoRedo.svelte";
   import VirtualDisplay from "#lib/components/VirtualDisplay.svelte";
+  import { SnapshotHistory } from "#lib/history.svelte.js";
   import { importedFrames, loadImportedFrames } from "#lib/importedFrames.js";
   import { indexLayout, loadLayout } from "#lib/layout.js";
   import { loadProjectPatterns } from "#lib/patterns.js";
@@ -46,10 +48,11 @@
     normalizeProject,
     totalFrames,
   } from "#lib/sequenceProject.js";
+  import { historyKey, isTyping } from "#lib/shortcuts.js";
   import { createPreviewChannel, patterns } from "#lib/stores.js";
   import { formatTime } from "#lib/timecode.js";
   import { newId, notify, updateStatus } from "#lib/utils.js";
-  import { goto } from "$app/navigation";
+  import { beforeNavigate, goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
 
@@ -58,6 +61,50 @@
   const channel = createPreviewChannel(page.params.name ?? "");
 
   let project: SequenceProject | undefined = $state();
+  let history: SnapshotHistory<SequenceProject> | undefined = $state.raw();
+  // While a clip is being dragged or resized, which is one change when it's let go
+  let timelineBusy = $state(false);
+
+  // Every change is recorded, whatever made it. Ones close together, like the moves of a
+  // slider or typing in a field, are one step to undo.
+  $effect(() => {
+    if (!project || !history) return;
+    const now = $state.snapshot(project) as SequenceProject;
+    if (timelineBusy) return;
+    untrack(() => history?.record(now, true));
+  });
+
+  function undo() {
+    const restored = history?.undo();
+    if (restored) project = restored;
+  }
+
+  function redo() {
+    const restored = history?.redo();
+    if (restored) project = restored;
+  }
+
+  function onkeydown(e: KeyboardEvent) {
+    // A dialog's changes aren't in the project until it's saved
+    if (!history || isTyping(e) || document.querySelector("dialog[open]")) return;
+    const action = historyKey(e);
+    if (!action) return;
+    if (action === "undo") undo();
+    else if (action === "redo") redo();
+    else save();
+    e.preventDefault();
+  }
+
+  beforeNavigate((navigation) => {
+    if (!history?.dirty) return;
+    // The browser asks for itself when leaving the app completely
+    if (
+      navigation.willUnload ||
+      !confirm("Leave without saving your changes to the sequence?")
+    ) {
+      navigation.cancel();
+    }
+  });
   let layout: Layout | undefined = $state.raw();
   const index = $derived(layout && indexLayout(layout));
   let meshes: Mesh[] = $state([]);
@@ -394,6 +441,7 @@
     const { data, error } = await getProject({ path: { name: projectName } });
     if (data) {
       project = normalizeProject(data);
+      history = new SnapshotHistory($state.snapshot(project) as SequenceProject);
       // A pop-out window opened after this point would otherwise sit at
       // the channel's default {playing: false, frame: 0} until this
       // window's transport state next changes.
@@ -437,24 +485,27 @@
   let saving = $state(false);
 
   const save = async () => {
-    if (!project) return;
+    if (!project || !history || saving) return;
 
-    // Keep the persisted duration in sync with clip extents: it's only a
-    // floor for `totalFrames()` while editing, but it's also the field the
-    // project-listing summary reads directly (without re-deriving it from
-    // every clip), so it needs to reflect reality by the time we save.
-    project.duration_frames = totalFrames(project);
+    // What's saved is what's been recorded, so it's marked as saved afterwards
+    const body = $state.snapshot(project) as SequenceProject;
+    history.record(body);
+    const checkpoint = history.checkpoint();
+    // The duration saved covers every clip, as it's what the list of projects shows. It's
+    // only a floor for `totalFrames()` while editing, so it isn't changed here.
+    body.duration_frames = totalFrames(body);
 
     saving = true;
     const { error } = await saveProject({
       path: { name: projectName },
-      body: project as unknown as Record<string, unknown>,
+      body: body as unknown as Record<string, unknown>,
     });
     saving = false;
 
     if (error) {
       notify(`${error.error}`, "error");
     } else {
+      history.markSaved(checkpoint);
       notify("Project saved", "success");
     }
   };
@@ -567,6 +618,8 @@
   });
 </script>
 
+<svelte:window {onkeydown} />
+
 <svelte:document onvisibilitychange={reloadLayout} />
 
 <svelte:head>
@@ -589,6 +642,16 @@
 
       {#if project && index}
         <div class="flex flex-wrap items-center gap-2">
+          {#if history?.dirty}
+            <span class="badge badge-warning">Not saved</span>
+          {/if}
+          {#if history}
+            <UndoRedo
+              canUndo={history.canUndo}
+              canRedo={history.canRedo}
+              onUndo={undo}
+              onRedo={redo} />
+          {/if}
           <button class="btn btn-primary btn-sm" disabled={saving} onclick={save}>
             <PhFloppyDiskDuotone />
             Save
@@ -751,6 +814,7 @@
     <Panel title="Timeline">
       <Timeline
         bind:project
+        bind:busy={timelineBusy}
         layout={index.layout}
         {mediaFiles}
         {currentFrame}

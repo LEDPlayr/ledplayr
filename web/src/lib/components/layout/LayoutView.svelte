@@ -65,7 +65,12 @@
 
   let scene: ReturnType<typeof ShowScene> | undefined = $state();
   const groups: Record<string, Group | undefined> = $state({});
-  const selectedGroup = $derived(selectedId ? groups[selectedId] : undefined);
+  // A model that's gone, such as by undoing its adding, leaves its group behind here
+  const selectedGroup = $derived(
+    selectedId && layout.models.some((m) => m.id === selectedId)
+      ? groups[selectedId]
+      : undefined,
+  );
 
   const SELECTED = "#00ff99";
   const UNSELECTED = "#ffd9a0";

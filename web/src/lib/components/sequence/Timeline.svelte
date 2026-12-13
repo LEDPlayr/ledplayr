@@ -53,6 +53,8 @@
     snap?: boolean;
     /** What the ruler counts in */
     units?: RulerUnits;
+    /** Set while a clip is being dragged or resized */
+    busy?: boolean;
   }
   let {
     project = $bindable(),
@@ -65,6 +67,7 @@
     pxPerFrame = 4,
     snap = false,
     units = "frames",
+    busy = $bindable(false),
   }: Props = $props();
 
   const BLEND_MODES: BlendMode[] = ["normal", "screen", "darken", "lighten", "multiply", "add"];
@@ -357,6 +360,10 @@
     bounds: Bounds;
   }
   let audioResizing: AudioResizeState | null = $state(null);
+
+  $effect(() => {
+    busy = !!(dragging || resizing || audioDragging || audioResizing);
+  });
 
   function startAudioResize(event: PointerEvent, clip: AudioClip, edge: "left" | "right") {
     event.stopPropagation();

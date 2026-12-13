@@ -9,11 +9,10 @@ import type {
 import type { Shape } from "#lib/shapes/shape.js";
 
 import { saveLayout } from "#lib/client/index.js";
+import { History } from "#lib/history.svelte.js";
 import { isWiredInParts, reshapeModel, trimWiring } from "#lib/shapes/reshape.js";
 import { generate, scaleShape, shapeOf } from "#lib/shapes/shape.js";
 import { newId } from "#lib/utils.js";
-
-const MAX_HISTORY = 200;
 
 function withoutModel(controller: Controller, modelId: string): Controller {
   const wiring = controller.wiring.filter((w) => !("model_id" in w) || w.model_id !== modelId);
@@ -36,28 +35,31 @@ function uniqueName(name: string, taken: string[]): string {
  * keeping the old ones for undo is cheap. Never modify one in place.
  */
 export class LayoutEditor {
-  current: Layout = $state.raw()!;
-  #saved: Layout = $state.raw()!;
-  #undo: Layout[] = $state.raw([]);
-  #redo: Layout[] = $state.raw([]);
+  #history: History<Layout>;
   // Kept apart from the layouts themselves, as undoing past a save mustn't
   // bring back an old revision
   #revision: number;
 
-  readonly dirty = $derived(this.current !== this.#saved);
-  readonly canUndo = $derived(this.#undo.length > 0);
-  readonly canRedo = $derived(this.#redo.length > 0);
-
   constructor(layout: Layout) {
-    this.current = layout;
-    this.#saved = layout;
+    this.#history = new History(layout);
     this.#revision = layout.revision;
   }
 
+  get current(): Layout {
+    return this.#history.current;
+  }
+  get dirty(): boolean {
+    return this.#history.dirty;
+  }
+  get canUndo(): boolean {
+    return this.#history.canUndo;
+  }
+  get canRedo(): boolean {
+    return this.#history.canRedo;
+  }
+
   #change(next: Layout) {
-    this.#undo = [...this.#undo, this.current].slice(-MAX_HISTORY);
-    this.#redo = [];
-    this.current = next;
+    this.#history.change(next);
   }
 
   #changeModel(id: string, change: (model: Model) => Model) {
@@ -66,24 +68,16 @@ export class LayoutEditor {
   }
 
   undo() {
-    const previous = this.#undo.at(-1);
-    if (!previous) return;
-    this.#undo = this.#undo.slice(0, -1);
-    this.#redo = [...this.#redo, this.current];
-    this.current = previous;
+    this.#history.undo();
   }
 
   /** Undo everything since a layout that was `current` */
   undoTo(layout: Layout) {
-    while (this.canUndo && this.current !== layout) this.undo();
+    this.#history.undoTo(layout);
   }
 
   redo() {
-    const next = this.#redo.at(-1);
-    if (!next) return;
-    this.#redo = this.#redo.slice(0, -1);
-    this.#undo = [...this.#undo, this.current];
-    this.current = next;
+    this.#history.redo();
   }
 
   model(id: string | undefined): Model | undefined {
@@ -141,7 +135,7 @@ export class LayoutEditor {
   rebuild(id: string, shape: Shape, placement: Placement) {
     this.reshape(id, shape);
     const models = this.current.models.map((m) => (m.id === id ? { ...m, placement } : m));
-    this.current = { ...this.current, models };
+    this.#history.amend({ ...this.current, models });
   }
 
   /** What changing a model's shape would do to other things, to ask about first */
@@ -170,7 +164,7 @@ export class LayoutEditor {
       models: this.current.models.map((m) => (m.id === id ? model : m)),
       controllers: this.current.controllers.map((c) => trimWiring(c, id, model.nodes.length)),
     };
-    if (amend) this.current = next;
+    if (amend) this.#history.amend(next);
     else this.#change(next);
   }
 
@@ -281,7 +275,7 @@ export class LayoutEditor {
     if (!data) return error?.error ?? "The layout couldn't be saved";
 
     this.#revision = data.revision;
-    this.#saved = saving;
+    this.#history.markSaved(saving);
     return undefined;
   }
 }

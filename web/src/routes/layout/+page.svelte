@@ -3,8 +3,6 @@
   import type { Path, Point } from "#lib/shapes/path.js";
   import type { Shape } from "#lib/shapes/shape.js";
 
-  import PhArrowClockwise from "~icons/ph/arrow-clockwise";
-  import PhArrowCounterClockwise from "~icons/ph/arrow-counter-clockwise";
   import PhArrowsOutCardinal from "~icons/ph/arrows-out-cardinal";
   import PhBackspace from "~icons/ph/backspace";
   import PhCheck from "~icons/ph/check";
@@ -33,6 +31,7 @@
   import MeshSettings from "#lib/components/layout/MeshSettings.svelte";
   import ShapeSettings from "#lib/components/layout/ShapeSettings.svelte";
   import Panel from "#lib/components/Panel.svelte";
+  import UndoRedo from "#lib/components/UndoRedo.svelte";
   import { distancesBetween, loadLayout, submodelNodes } from "#lib/layout.js";
   import { LayoutEditor } from "#lib/layoutEditor.svelte.js";
   import { outOfDateSequences } from "#lib/rebake.js";
@@ -40,6 +39,7 @@
   import { isWiredInParts } from "#lib/shapes/reshape.js";
   import { generate, measure, PRESETS, shapeOf } from "#lib/shapes/shape.js";
   import { countForSpacing } from "#lib/shapes/wire.js";
+  import { historyKey, isTyping } from "#lib/shortcuts.js";
   import { notify } from "#lib/utils.js";
   import { beforeNavigate } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -60,6 +60,11 @@
   let stick = $state(false);
 
   const selected = $derived(editor?.model(selectedId));
+
+  // Undo or redo can take away the model that's selected
+  $effect(() => {
+    if (selectedId && editor && !editor.model(selectedId)) selectedId = undefined;
+  });
 
   /** The group being edited. Clicking models adds them to it, instead of selecting them. */
   let groupId: string | undefined = $state();
@@ -336,9 +341,7 @@
   }
 
   function onkeydown(e: KeyboardEvent) {
-    const typing =
-      e.target instanceof HTMLElement && e.target.matches("input, select, textarea");
-    if (!editor || typing) return;
+    if (!editor || isTyping(e)) return;
 
     const key = e.key.toLowerCase();
     if (tracing) {
@@ -349,12 +352,11 @@
       e.preventDefault();
       return;
     }
-    if (e.ctrlKey || e.metaKey) {
-      if (key === "z" && e.shiftKey) editor.redo();
-      else if (key === "z") editor.undo();
-      else if (key === "y") editor.redo();
-      else if (key === "s") save();
-      else return;
+    const action = historyKey(e);
+    if (action) {
+      if (action === "undo") editor.undo();
+      else if (action === "redo") editor.redo();
+      else save();
       e.preventDefault();
     } else if (key === "escape") {
       if (groupId) groupId = undefined;
@@ -397,14 +399,11 @@
             {/each}
           </ul>
         </div>
-        <button class="btn btn-sm" disabled={!editor.canUndo} onclick={() => editor?.undo()}>
-          <PhArrowCounterClockwise />
-          Undo
-        </button>
-        <button class="btn btn-sm" disabled={!editor.canRedo} onclick={() => editor?.redo()}>
-          <PhArrowClockwise />
-          Redo
-        </button>
+        <UndoRedo
+          canUndo={editor.canUndo}
+          canRedo={editor.canRedo}
+          onUndo={() => editor?.undo()}
+          onRedo={() => editor?.redo()} />
         <button
           class="btn btn-primary btn-sm"
           disabled={!editor.dirty || saving}
