@@ -3,6 +3,7 @@
   import type { Layout, Mesh, Scene } from "#lib/client/index.js";
   import type { ClipBoard, Placement } from "#lib/clipEdit.js";
   import type { ClipModalTarget } from "#lib/components/sequence/ClipModal.svelte";
+  import type { Tool } from "#lib/components/sequence/Timeline.svelte";
   import type { Clip, SequenceProject } from "#lib/sequenceProject.js";
   import type { RulerUnits } from "#lib/timecode.js";
 
@@ -12,8 +13,10 @@
   import PhClipboardTextDuotone from "~icons/ph/clipboard-text-duotone";
   import PhCopyDuotone from "~icons/ph/copy-duotone";
   import PhCopySimpleDuotone from "~icons/ph/copy-simple-duotone";
+  import PhCursorDuotone from "~icons/ph/cursor-duotone";
   import PhFireDuotone from "~icons/ph/fire-duotone";
   import PhFloppyDiskDuotone from "~icons/ph/floppy-disk-duotone";
+  import PhHandDuotone from "~icons/ph/hand-duotone";
   import PhLightbulbFilamentDuotone from "~icons/ph/lightbulb-filament-duotone";
   import PhNotePencilDuotone from "~icons/ph/note-pencil-duotone";
   import PhPauseDuotone from "~icons/ph/pause-duotone";
@@ -130,6 +133,8 @@
     else if (!ctrl && (key === "delete" || key === "backspace") && any) deleteSelection();
     else if (!ctrl && key === "enter" && selection.length === 1 && !onControl) openSelection();
     else if (key === "escape" && any) selectedIds = [];
+    else if (!ctrl && !e.altKey && key === "v") tool = "select";
+    else if (!ctrl && !e.altKey && key === "h") tool = "pan";
     else return;
     e.preventDefault();
   }
@@ -211,6 +216,7 @@
   }
 
   // Timeline view preferences - not persisted to the project document.
+  let tool: Tool = $state("select");
   let pxPerFrame = $state(4);
   let snapEnabled = $state(false);
 
@@ -1008,6 +1014,27 @@
             onRedo={redo} />
         {/if}
         <div class="divider divider-horizontal mx-0.5"></div>
+        <div class="join" role="group" aria-label="Tool">
+          <button
+            class="btn btn-xs join-item"
+            class:btn-active={tool === "select"}
+            aria-pressed={tool === "select"}
+            onclick={() => (tool = "select")}
+            title="Select (V): drag on an empty part of the lanes to select the clips in a box">
+            <PhCursorDuotone />
+            Select
+          </button>
+          <button
+            class="btn btn-xs join-item"
+            class:btn-active={tool === "pan"}
+            aria-pressed={tool === "pan"}
+            onclick={() => (tool = "pan")}
+            title="Pan (H): drag to move about the timeline. The middle button does too, with either.">
+            <PhHandDuotone />
+            Pan
+          </button>
+        </div>
+        <div class="divider divider-horizontal mx-0.5"></div>
         <label class="flex items-center gap-2 text-xs">
           Zoom
           <input
@@ -1053,6 +1080,8 @@
         onOpenClip={requestEditClip}
         onPickLayer={pickLayer}
         onPlaced={(ids) => (selectedIds = ids)}
+        onSelect={(ids) => (selectedIds = ids)}
+        {tool}
         selectedIds={selection}
         {activeLayerId} />
     </Panel>

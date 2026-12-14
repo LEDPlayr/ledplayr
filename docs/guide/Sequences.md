@@ -35,13 +35,17 @@ the preview to give it more or less of it, and it stays that size.
 
 The timeline scrolls by itself, keeping the ruler and the layers' names in view. The
 wheel scrolls up and down, Shift and the wheel from side to side, and dragging with the
-middle button moves it about. Its toolbar edits clips, and sets the zoom, **Snap**, and
+middle button moves it about. So does the **Pan** tool, with any button: nothing is
+changed or selected with it, so it's handy on a touch screen. **Select** goes back to
+editing. Its toolbar edits clips, and sets the zoom, **Snap**, and
 whether the ruler counts in frames or seconds.
 
 ### Editing clips
 
 Add a clip with the **+** on its layer. Click a clip to select it, and Shift-click or
-Ctrl-click to select more, on any layers. Double-click a clip, or press Enter, to change
+Ctrl-click to select more, on any layers. Or drag a box over them from an empty part of
+the timeline: it selects every clip it touches. Hold Shift to add them to what's already
+selected, or Ctrl to select the ones that weren't and not the ones that were. Double-click a clip, or press Enter, to change
 it. Drag a clip to move it, or drag either end to make it longer or shorter.
 
 Drag a clip up or down to move it to another layer. Selected clips are dragged
@@ -84,6 +88,8 @@ clip with transitions are shaded on the timeline.
 | Key | Does |
 | --- | --- |
 | Space | Play or pause |
+| V | The Select tool |
+| H | The Pan tool |
 | Ctrl+Z | Undo |
 | Ctrl+Shift+Z or Ctrl+Y | Redo |
 | Ctrl+S | Save |

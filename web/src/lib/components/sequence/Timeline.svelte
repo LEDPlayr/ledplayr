@@ -1,4 +1,9 @@
+<script lang="ts" module>
+  export type Tool = "select" | "pan";
+</script>
+
 <script lang="ts">
+  import type { BoxMode } from "#lib/boxSelect.js";
   import type { Layout } from "#lib/client/index.js";
   import type { Dictionary, LyricsTrack, Phrase, Timed } from "#lib/lipSync.js";
   import type {
@@ -20,6 +25,7 @@
   import PhUploadSimpleDuotone from "~icons/ph/upload-simple-duotone";
 
   import { edgeStep, forFrame } from "#lib/autoScroll.js";
+  import { boxSelection, clipsInBox } from "#lib/boxSelect.js";
   import { addClips, removeClips, shiftClips } from "#lib/clipEdit.js";
   import { loadDictionary, phraseAt, respell } from "#lib/lipSync.js";
   import { importLyrics } from "#lib/lyricsImport.js";
@@ -68,6 +74,10 @@
     units?: RulerUnits;
     /** Set while a clip is being dragged or resized */
     busy?: boolean;
+    /** What dragging on the lanes does: selects clips, or moves the view about */
+    tool?: Tool;
+    /** Clips were selected by drawing a box over them */
+    onSelect?: (ids: string[]) => void;
   }
   let {
     project = $bindable(),
@@ -86,6 +96,8 @@
     snap = false,
     units = "frames",
     busy = $bindable(false),
+    tool = "select",
+    onSelect = () => {},
   }: Props = $props();
 
   const BLEND_MODES: BlendMode[] = ["normal", "screen", "darken", "lighten", "multiply", "add"];
@@ -267,7 +279,9 @@
   let panning: { x: number; y: number; left: number; top: number } | undefined = $state();
 
   function startPan(event: PointerEvent) {
-    if (event.button !== 1 || !scroller) return;
+    const onLanes = event.target instanceof Node && !!lanesEl?.contains(event.target);
+    const panButton = event.button === 1 || (event.button === 0 && tool === "pan" && onLanes);
+    if (!panButton || !scroller) return;
     // Before a clip or the lanes see it
     event.preventDefault();
     event.stopPropagation();
@@ -288,6 +302,71 @@
 
   function endPan() {
     panning = undefined;
+  }
+
+  // --- drawing a box on the lanes' empty space selects the clips it touches ---
+  interface Boxing {
+    x0: number;
+    y0: number;
+    x1: number;
+    y1: number;
+    /** What was selected before, for Shift and Ctrl to add to */
+    before: string[];
+    mode: BoxMode;
+    /** Moved far enough to be a box, rather than a click */
+    drawn: boolean;
+  }
+  let boxing: Boxing | undefined = $state();
+  /** The click that ends a box isn't a click on the lanes */
+  let justBoxed = false;
+
+  function startBox(event: PointerEvent) {
+    // A finger scrolls instead
+    if (tool !== "select" || event.button !== 0 || event.pointerType === "touch") return;
+    const { x, y } = at(event);
+    // The ruler moves the playhead
+    if (y < RULER_PX) return;
+    boxing = {
+      x0: x,
+      y0: y,
+      x1: x,
+      y1: y,
+      before: [...selectedIds],
+      mode: event.shiftKey ? "add" : event.ctrlKey || event.metaKey ? "toggle" : "replace",
+      drawn: false,
+    };
+  }
+
+  function moveBox(event: PointerEvent) {
+    if (!boxing || !lanesEl) return;
+    const { x, y } = at(event);
+    boxing.x1 = x;
+    boxing.y1 = y;
+    if (!boxing.drawn) {
+      if (Math.hypot(x - boxing.x0, y - boxing.y0) < CLICK_THRESHOLD_PX) return;
+      // Only once it's a box, so a click still lands on the layer it's on
+      boxing.drawn = true;
+      lanesEl.setPointerCapture(event.pointerId);
+    }
+    const rows = {
+      top: RULER_PX + ROW_HEIGHT_PX + project.lyrics.length * LYRICS_ROW_HEIGHT_PX,
+      rowPx: ROW_HEIGHT_PX,
+      pxPerFrame,
+    };
+    onSelect(
+      boxSelection(boxing.before, clipsInBox(project.layers, boxing, rows), boxing.mode),
+    );
+  }
+
+  function endBox() {
+    justBoxed = !!boxing?.drawn;
+    boxing = undefined;
+  }
+
+  /** Clicks on the lanes do nothing in the Pan tool, or as a box is let go */
+  function swallowClick(event: MouseEvent) {
+    if (tool === "pan" || justBoxed) event.stopPropagation();
+    justBoxed = false;
   }
 
   // A pointerdown+pointerup with less movement than this counts as a
@@ -994,9 +1073,17 @@
       <div
         bind:this={lanesEl}
         style="width: {timelineWidth}px;"
-        class="relative cursor-pointer select-none"
+        class="relative select-none {tool === 'pan' ? 'cursor-grab' : 'cursor-pointer'}"
         onclick={handleSeek}
-        onpointermove={trackHover}
+        onclickcapture={swallowClick}
+        ondblclickcapture={(e) => tool === "pan" && e.stopPropagation()}
+        onpointerdown={startBox}
+        onpointerup={endBox}
+        onpointercancel={endBox}
+        onpointermove={(e) => {
+          trackHover(e);
+          moveBox(e);
+        }}
         onpointerleave={() => (hoverFrame = undefined)}>
         <!-- Held at the top as the lanes scroll -->
         <div class="bg-base-100 border-base-300 sticky top-0 z-30 flex h-6 border-b text-xs">
@@ -1150,6 +1237,19 @@
             {/each}
           </div>
         {/each}
+
+        {#if boxing?.drawn}
+          <div
+            class="border-base-content/80 bg-base-content/5 outline-base-100/80 pointer-events-none absolute z-25 border border-dashed outline"
+            style="left: {Math.min(boxing.x0, boxing.x1)}px; top: {Math.min(
+              boxing.y0,
+              boxing.y1,
+            )}px; width: {Math.abs(boxing.x1 - boxing.x0)}px; height: {Math.abs(
+              boxing.y1 - boxing.y0,
+            )}px;"
+            data-testid="select-box">
+          </div>
+        {/if}
 
         <div
           class="bg-error pointer-events-none absolute top-0 z-35 h-full w-0.5"
