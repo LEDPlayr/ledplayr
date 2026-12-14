@@ -14,7 +14,9 @@
     setTimezone,
   } from "#lib/client/index.js";
   import Panel from "#lib/components/Panel.svelte";
+  import { sysInfo } from "#lib/stores.js";
   import { notify } from "#lib/utils.js";
+  import { resolve } from "$app/paths";
 
   let time = $state("");
   let timezone = $state("");
@@ -170,6 +172,22 @@
 
 <div class="flex flex-col gap-4 p-5">
   <h1 class="text-2xl">Settings</h1>
+
+  <Panel title="System">
+    <dl class="grid w-fit grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm" data-testid="system">
+      <dt class="font-semibold">LEDPlayr</dt>
+      <dd>
+        {$sysInfo?.version ?? "Unknown"} ·
+        <a class="link" href={resolve("/release-notes")}>Release notes</a>
+      </dd>
+      <dt class="font-semibold">Computer</dt>
+      <dd>{$sysInfo?.hostname ?? "Unknown"}</dd>
+      <dt class="font-semibold">Operating system</dt>
+      <dd>{$sysInfo?.os ?? "Unknown"}</dd>
+      <dt class="font-semibold">Linux kernel</dt>
+      <dd>{$sysInfo?.kernel ?? "Unknown"}</dd>
+    </dl>
+  </Panel>
 
   <Panel title="Time & Timezone">
     <div class="mb-4">
