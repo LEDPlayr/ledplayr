@@ -1,8 +1,8 @@
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{bail, Context, Result};
 use chrono::{Datelike, Timelike};
 use diesel::{
-    result::Error::NotFound, sqlite::Sqlite, BelongingToDsl, Connection, ExpressionMethods,
-    Insertable, OptionalExtension, QueryDsl, RunQueryDsl, SelectableHelper, SqliteConnection,
+    sqlite::Sqlite, BelongingToDsl, Connection, ExpressionMethods, Insertable, OptionalExtension,
+    QueryDsl, RunQueryDsl, SelectableHelper, SqliteConnection,
 };
 use diesel_migrations::{embed_migrations, EmbeddedMigrations, MigrationHarness};
 
@@ -35,31 +35,25 @@ pub fn run_migrations(connection: &mut impl MigrationHarness<Sqlite>) -> Result<
 }
 
 pub fn get_sequences(conn: &mut SqliteConnection) -> Result<Vec<Sequence>> {
-    sequences::table
-        .load::<Sequence>(conn)
-        .map_err(|e| anyhow!(e))
+    Ok(sequences::table.load(conn)?)
 }
 
 pub fn get_sequence(
     conn: &mut SqliteConnection,
-    n: String,
+    name: &str,
 ) -> Result<Option<(Sequence, Vec<Variable>)>> {
-    match sequences::table
-        .filter(sequences::name.eq(n))
+    let Some(sequence) = sequences::table
+        .filter(sequences::name.eq(name))
         .select(Sequence::as_select())
         .first(conn)
-    {
-        Ok(seq) => {
-            let vars = Variable::belonging_to(&seq)
-                .select(Variable::as_select())
-                .load(conn)
-                .map_err(|e| anyhow!(e))?;
-
-            Ok(Some((seq, vars)))
-        }
-        Err(NotFound) => Ok(None),
-        Err(e) => Err(anyhow!(e)),
-    }
+        .optional()?
+    else {
+        return Ok(None);
+    };
+    let variables = Variable::belonging_to(&sequence)
+        .select(Variable::as_select())
+        .load(conn)?;
+    Ok(Some((sequence, variables)))
 }
 
 /// Create or replace a sequence
@@ -97,10 +91,10 @@ pub fn save_sequence(
     })
 }
 
-pub fn del_sequence(conn: &mut SqliteConnection, n: String) -> Result<Option<()>> {
+pub fn del_sequence(conn: &mut SqliteConnection, name: &str) -> Result<Option<()>> {
     conn.transaction(|conn| {
         let seq_id = match sequences::table
-            .filter(sequences::name.eq(n))
+            .filter(sequences::name.eq(name))
             .select(sequences::id)
             .first::<i32>(conn)
             .optional()?
@@ -166,26 +160,20 @@ pub fn get_channel_map(conn: &mut SqliteConnection, id: &str) -> Result<Option<C
 }
 
 pub fn get_playlists(conn: &mut SqliteConnection) -> Result<Vec<Playlist>> {
-    playlists::table
-        .load::<Playlist>(conn)
-        .map_err(|e| anyhow!(e))
+    Ok(playlists::table.load(conn)?)
 }
 
-pub fn get_playlist(
-    conn: &mut SqliteConnection,
-    playlist: String,
-) -> Result<Option<PlaylistAndSeq>> {
-    let playlist = match playlists::table
-        .filter(playlists::name.eq(playlist))
+pub fn get_playlist(conn: &mut SqliteConnection, name: &str) -> Result<Option<PlaylistAndSeq>> {
+    let Some(playlist) = playlists::table
+        .filter(playlists::name.eq(name))
         .select(Playlist::as_select())
         .first(conn)
-    {
-        Ok(p) => p,
-        Err(NotFound) => return Ok(None),
-        Err(e) => return Err(anyhow!(e)),
+        .optional()?
+    else {
+        return Ok(None);
     };
 
-    let sequences = match playlists_sequences::table
+    let sequences = playlists_sequences::table
         .filter(playlists_sequences::playlist_id.eq(playlist.id))
         .order_by(playlists_sequences::sort_by.asc())
         .inner_join(sequences::table)
@@ -195,14 +183,7 @@ pub fn get_playlist(
             playlists_sequences::times,
             Sequence::as_select(),
         ))
-        .load::<(bool, bool, i32, Sequence)>(conn)
-    {
-        Ok(v) => v,
-        Err(NotFound) => return Ok(None),
-        Err(e) => return Err(anyhow!(e)),
-    };
-
-    let sequences = sequences
+        .load::<(bool, bool, i32, Sequence)>(conn)?
         .into_iter()
         .map(|(enabled, play_once, times, seq)| SequencePlus {
             enabled,
@@ -221,25 +202,16 @@ pub fn new_playlist(
 ) -> Result<Option<()>> {
     let (playlist, seqs) = to_insert;
 
-    if let Err(e) = diesel::insert_into(playlists::table)
+    diesel::insert_into(playlists::table)
         .values(&playlist)
         .on_conflict(playlists::name)
         .do_update()
         .set(&playlist)
-        .execute(conn)
-    {
-        return Err(anyhow!(e));
-    }
-
-    let playlist_id = match playlists::table
+        .execute(conn)?;
+    let playlist_id = playlists::table
         .filter(playlists::name.eq(playlist.name))
         .select(playlists::id)
-        .first(conn)
-    {
-        Ok(p) => p,
-        Err(NotFound) => return Ok(None),
-        Err(e) => return Err(anyhow!(e)),
-    };
+        .first(conn)?;
 
     set_entries(conn, playlist_id, seqs)
 }
@@ -256,14 +228,13 @@ fn set_entries(
         .execute(conn)?;
 
     for (i, s) in seqs.into_iter().enumerate() {
-        let sequence_id = match sequences::table
+        let Some(sequence_id) = sequences::table
             .filter(sequences::name.eq(&s.sequence))
             .select(sequences::id)
             .first(conn)
-        {
-            Ok(s) => s,
-            Err(NotFound) => return Ok(None),
-            Err(e) => return Err(anyhow!(e)),
+            .optional()?
+        else {
+            return Ok(None);
         };
 
         let link = PlaylistSequence {
@@ -275,12 +246,9 @@ fn set_entries(
             times: s.times.max(1),
         };
 
-        if let Err(e) = diesel::insert_into(playlists_sequences::table)
+        diesel::insert_into(playlists_sequences::table)
             .values(&link)
-            .execute(conn)
-        {
-            return Err(anyhow!(e));
-        }
+            .execute(conn)?;
     }
 
     Ok(Some(()))
@@ -402,10 +370,10 @@ pub fn rename_playlist(conn: &mut SqliteConnection, from: &str, to: &str) -> Res
     Ok((renamed > 0).then_some(()))
 }
 
-pub fn del_playlist(conn: &mut SqliteConnection, playlist_name: String) -> Result<Option<()>> {
+pub fn del_playlist(conn: &mut SqliteConnection, name: &str) -> Result<Option<()>> {
     conn.transaction(|conn| {
         let playlist_id = match playlists::table
-            .filter(playlists::name.eq(&playlist_name))
+            .filter(playlists::name.eq(name))
             .select(playlists::id)
             .first::<i32>(conn)
             .optional()?
@@ -455,7 +423,7 @@ pub fn get_current_schedule(conn: &mut SqliteConnection) -> Result<Option<NextSc
         chrono::Weekday::Sun => q.filter(schedules::sunday.eq(true)),
     };
 
-    let schedule = match q
+    let Some(schedule) = q
         .filter(schedules::enabled.eq(true))
         .filter(schedules::start_date.le(now.date().num_days_from_ce()))
         .filter(schedules::end_date.ge(now.date().num_days_from_ce()))
@@ -465,20 +433,18 @@ pub fn get_current_schedule(conn: &mut SqliteConnection) -> Result<Option<NextSc
         .order(schedules::start_time.asc())
         .select(Schedule::as_select())
         .first(conn)
-    {
-        Ok(s) => s,
-        Err(NotFound) => return Ok(None),
-        Err(e) => return Err(anyhow!(e)),
+        .optional()?
+    else {
+        return Ok(None);
     };
 
-    let playlist = match playlists::table
+    let Some(playlist) = playlists::table
         .filter(playlists::id.eq(schedule.playlist_id))
         .select(Playlist::as_select())
         .first(conn)
-    {
-        Ok(p) => p,
-        Err(NotFound) => return Ok(None),
-        Err(e) => return Err(anyhow!(e)),
+        .optional()?
+    else {
+        return Ok(None);
     };
 
     let sequences = playlists_sequences::table
@@ -500,34 +466,26 @@ pub fn get_current_schedule(conn: &mut SqliteConnection) -> Result<Option<NextSc
 }
 
 pub fn get_schedules(conn: &mut SqliteConnection) -> Result<Vec<Schedule>> {
-    schedules::table
-        .load::<Schedule>(conn)
-        .map_err(|e| anyhow!(e))
+    Ok(schedules::table.load(conn)?)
 }
 
-pub fn get_schedule(conn: &mut SqliteConnection, schedule: String) -> Result<Option<Schedule>> {
-    match schedules::table
-        .filter(schedules::name.eq(schedule))
+pub fn get_schedule(conn: &mut SqliteConnection, name: &str) -> Result<Option<Schedule>> {
+    Ok(schedules::table
+        .filter(schedules::name.eq(name))
         .select(Schedule::as_select())
         .first(conn)
-    {
-        Ok(s) => Ok(Some(s)),
-        Err(NotFound) => Ok(None),
-        Err(e) => Err(anyhow!(e)),
-    }
+        .optional()?)
 }
 
+/// Create a schedule, or replace the one of the same name
 pub fn new_schedule(conn: &mut SqliteConnection, schedule: NewSchedule) -> Result<()> {
-    match diesel::insert_into(schedules::table)
+    diesel::insert_into(schedules::table)
         .values(&schedule)
         .on_conflict(schedules::name)
         .do_update()
         .set(&schedule)
-        .execute(conn)
-    {
-        Ok(_) => Ok(()),
-        Err(e) => Err(anyhow!(e)),
-    }
+        .execute(conn)?;
+    Ok(())
 }
 
 /// Another of the same kind already has the name something's being given
@@ -576,77 +534,57 @@ pub fn put_schedule(
     })
 }
 
-pub fn del_schedule(conn: &mut SqliteConnection, schedule: String) -> Result<Option<()>> {
+pub fn del_schedule(conn: &mut SqliteConnection, name: &str) -> Result<Option<()>> {
     let deleted =
-        diesel::delete(schedules::table.filter(schedules::name.eq(schedule))).execute(conn)?;
+        diesel::delete(schedules::table.filter(schedules::name.eq(name))).execute(conn)?;
     Ok((deleted > 0).then_some(()))
 }
 
 pub fn get_scenes(conn: &mut SqliteConnection) -> Result<Vec<Scene>> {
-    scenes::table.load::<Scene>(conn).map_err(|e| anyhow!(e))
+    Ok(scenes::table.load(conn)?)
 }
 
-pub fn get_scene(conn: &mut SqliteConnection, scene: String) -> Result<Option<Scene>> {
-    match scenes::table
-        .filter(scenes::name.eq(scene))
+pub fn get_scene(conn: &mut SqliteConnection, name: &str) -> Result<Option<Scene>> {
+    Ok(scenes::table
+        .filter(scenes::name.eq(name))
         .select(Scene::as_select())
         .first(conn)
-    {
-        Ok(s) => Ok(Some(s)),
-        Err(NotFound) => Ok(None),
-        Err(e) => Err(anyhow!(e)),
-    }
+        .optional()?)
 }
 
+/// Create a scene, or replace the one of the same name
 pub fn new_scene(conn: &mut SqliteConnection, scene: NewScene) -> Result<()> {
-    match diesel::insert_into(scenes::table)
+    diesel::insert_into(scenes::table)
         .values(&scene)
         .on_conflict(scenes::name)
         .do_update()
         .set(&scene)
-        .execute(conn)
-    {
-        Ok(_) => Ok(()),
-        Err(e) => Err(anyhow!(e)),
-    }
+        .execute(conn)?;
+    Ok(())
 }
 
-pub fn del_scene(conn: &mut SqliteConnection, scene: String) -> Result<Option<()>> {
-    let deleted = diesel::delete(scenes::table.filter(scenes::name.eq(scene))).execute(conn)?;
+pub fn del_scene(conn: &mut SqliteConnection, name: &str) -> Result<Option<()>> {
+    let deleted = diesel::delete(scenes::table.filter(scenes::name.eq(name))).execute(conn)?;
     Ok((deleted > 0).then_some(()))
 }
 
 pub fn get_meshes(conn: &mut SqliteConnection) -> Result<Vec<Mesh>> {
-    meshes::table.load::<Mesh>(conn).map_err(|e| anyhow!(e))
+    Ok(meshes::table.load(conn)?)
 }
 
-pub fn get_mesh(conn: &mut SqliteConnection, mesh: String) -> Result<Option<Mesh>> {
-    match meshes::table
-        .filter(meshes::name.eq(mesh))
-        .select(Mesh::as_select())
-        .first(conn)
-    {
-        Ok(m) => Ok(Some(m)),
-        Err(NotFound) => Ok(None),
-        Err(e) => Err(anyhow!(e)),
-    }
-}
-
+/// Create a mesh, or replace the one of the same name
 pub fn new_mesh(conn: &mut SqliteConnection, mesh: NewMesh) -> Result<()> {
-    match diesel::insert_into(meshes::table)
+    diesel::insert_into(meshes::table)
         .values(&mesh)
         .on_conflict(meshes::name)
         .do_update()
         .set(&mesh)
-        .execute(conn)
-    {
-        Ok(_) => Ok(()),
-        Err(e) => Err(anyhow!(e)),
-    }
+        .execute(conn)?;
+    Ok(())
 }
 
-pub fn del_mesh(conn: &mut SqliteConnection, mesh: String) -> Result<Option<()>> {
-    let deleted = diesel::delete(meshes::table.filter(meshes::name.eq(mesh))).execute(conn)?;
+pub fn del_mesh(conn: &mut SqliteConnection, name: &str) -> Result<Option<()>> {
+    let deleted = diesel::delete(meshes::table.filter(meshes::name.eq(name))).execute(conn)?;
     Ok((deleted > 0).then_some(()))
 }
 
@@ -655,12 +593,11 @@ pub const AUDIO_DEVICE: &str = "audio_device";
 
 /// A setting chosen in the web interface, if it's been chosen
 pub fn get_setting(conn: &mut SqliteConnection, name: &str) -> Result<Option<String>> {
-    settings::table
+    Ok(settings::table
         .find(name)
         .select(settings::value)
         .first(conn)
-        .optional()
-        .map_err(|e| anyhow!(e))
+        .optional()?)
 }
 
 /// Keep a setting, or forget it with `None`
@@ -675,19 +612,15 @@ pub fn set_setting(conn: &mut SqliteConnection, name: &str, value: Option<&str>)
 }
 
 pub fn get_buttons(conn: &mut SqliteConnection) -> Result<Vec<Button>> {
-    buttons::table
-        .order(buttons::id)
-        .load::<Button>(conn)
-        .map_err(|e| anyhow!(e))
+    Ok(buttons::table.order(buttons::id).load(conn)?)
 }
 
 pub fn get_button(conn: &mut SqliteConnection, id: i32) -> Result<Option<Button>> {
-    buttons::table
+    Ok(buttons::table
         .find(id)
         .select(Button::as_select())
         .first(conn)
-        .optional()
-        .map_err(|e| anyhow!(e))
+        .optional()?)
 }
 
 /// The highest id a button can have, as it's sent as 16 bits
@@ -830,7 +763,7 @@ mod tests {
             loop_count: 1,
         };
         new_playlist(conn, (new, Vec::new())).unwrap().unwrap();
-        get_playlist(conn, name.into()).unwrap().unwrap().0.id
+        get_playlist(conn, name).unwrap().unwrap().0.id
     }
 
     fn every_day(name: &str, playlist_id: i32) -> NewSchedule {
@@ -863,7 +796,7 @@ mod tests {
         let id = playlist(conn, "Show");
         schedule(conn, "Evenings", id);
         schedule(conn, "Weekends", id);
-        let before = get_schedule(conn, "Evenings".into()).unwrap().unwrap();
+        let before = get_schedule(conn, "Evenings").unwrap().unwrap();
 
         // Onto another's name, nothing changes
         let e = put_schedule(conn, "Evenings", every_day("Weekends", id)).unwrap_err();
@@ -873,8 +806,8 @@ mod tests {
         let mut renamed = every_day("Nights", id);
         renamed.enabled = false;
         assert_eq!(put_schedule(conn, "Evenings", renamed).unwrap(), Some(()));
-        assert!(get_schedule(conn, "Evenings".into()).unwrap().is_none());
-        let after = get_schedule(conn, "Nights".into()).unwrap().unwrap();
+        assert!(get_schedule(conn, "Evenings").unwrap().is_none());
+        let after = get_schedule(conn, "Nights").unwrap().unwrap();
         assert_eq!(after.id, before.id);
         assert!(!after.enabled);
         assert_eq!(get_schedules(conn).unwrap().len(), 2);
@@ -929,12 +862,12 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(del_schedule(conn, "Evenings".into()).unwrap(), Some(()));
-        assert_eq!(del_schedule(conn, "Evenings".into()).unwrap(), None);
-        assert_eq!(del_scene(conn, "Front".into()).unwrap(), Some(()));
-        assert_eq!(del_scene(conn, "Front".into()).unwrap(), None);
-        assert_eq!(del_mesh(conn, "house.glb".into()).unwrap(), Some(()));
-        assert_eq!(del_mesh(conn, "house.glb".into()).unwrap(), None);
+        assert_eq!(del_schedule(conn, "Evenings").unwrap(), Some(()));
+        assert_eq!(del_schedule(conn, "Evenings").unwrap(), None);
+        assert_eq!(del_scene(conn, "Front").unwrap(), Some(()));
+        assert_eq!(del_scene(conn, "Front").unwrap(), None);
+        assert_eq!(del_mesh(conn, "house.glb").unwrap(), Some(()));
+        assert_eq!(del_mesh(conn, "house.glb").unwrap(), None);
     }
 
     fn sequence(conn: &mut SqliteConnection, name: &str) {
@@ -974,7 +907,7 @@ mod tests {
             })
             .collect();
         new_playlist(conn, (new, entries)).unwrap().unwrap();
-        get_playlist(conn, name.into()).unwrap().unwrap().0.id
+        get_playlist(conn, name).unwrap().unwrap().0.id
     }
 
     #[test]
@@ -1012,24 +945,16 @@ mod tests {
         playlist_of(&mut conn, "Evening", &["Snow.fseq"]);
 
         // Along with its variables
-        assert_eq!(
-            del_sequence(&mut conn, "Spare.fseq".into()).unwrap(),
-            Some(())
-        );
-        assert_eq!(del_sequence(&mut conn, "Spare.fseq".into()).unwrap(), None);
+        assert_eq!(del_sequence(&mut conn, "Spare.fseq").unwrap(), Some(()));
+        assert_eq!(del_sequence(&mut conn, "Spare.fseq").unwrap(), None);
 
         // The database refuses one still in a playlist, and nothing changes
-        assert!(del_sequence(&mut conn, "Snow.fseq".into()).is_err());
-        assert!(get_sequence(&mut conn, "Snow.fseq".into())
-            .unwrap()
-            .is_some());
+        assert!(del_sequence(&mut conn, "Snow.fseq").is_err());
+        assert!(get_sequence(&mut conn, "Snow.fseq").unwrap().is_some());
 
-        assert_eq!(del_playlist(&mut conn, "Evening".into()).unwrap(), Some(()));
-        assert_eq!(del_playlist(&mut conn, "Evening".into()).unwrap(), None);
-        assert_eq!(
-            del_sequence(&mut conn, "Snow.fseq".into()).unwrap(),
-            Some(())
-        );
+        assert_eq!(del_playlist(&mut conn, "Evening").unwrap(), Some(()));
+        assert_eq!(del_playlist(&mut conn, "Evening").unwrap(), None);
+        assert_eq!(del_sequence(&mut conn, "Snow.fseq").unwrap(), Some(()));
     }
 
     #[test]
@@ -1039,8 +964,8 @@ mod tests {
         let id = playlist_of(&mut conn, "Evening", &["Snow.fseq"]);
         schedule(&mut conn, "Every night", id);
 
-        assert!(del_playlist(&mut conn, "Evening".into()).is_err());
-        let (_, entries) = get_playlist(&mut conn, "Evening".into()).unwrap().unwrap();
+        assert!(del_playlist(&mut conn, "Evening").is_err());
+        let (_, entries) = get_playlist(&mut conn, "Evening").unwrap().unwrap();
         assert_eq!(entries.len(), 1);
     }
 
@@ -1060,9 +985,7 @@ mod tests {
             .map(|p| p.name)
             .collect();
         assert_eq!(names, ["Late", "Carols"]);
-        let schedule = get_schedule(&mut conn, "Every night".into())
-            .unwrap()
-            .unwrap();
+        let schedule = get_schedule(&mut conn, "Every night").unwrap().unwrap();
         assert_eq!(schedule.playlist_id, id);
 
         // Not onto another's name, or from one that isn't there
@@ -1083,7 +1006,7 @@ mod tests {
     }
 
     fn played(conn: &mut SqliteConnection, playlist: &str) -> Vec<(String, bool)> {
-        get_playlist(conn, playlist.into())
+        get_playlist(conn, playlist)
             .unwrap()
             .unwrap()
             .1
@@ -1113,11 +1036,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(made.name.as_deref(), Some("Start"));
-        let id = get_playlist(&mut conn, "Start".into())
-            .unwrap()
-            .unwrap()
-            .0
-            .id;
+        let id = get_playlist(&mut conn, "Start").unwrap().unwrap().0.id;
 
         // A schedule plays it, and it's been given another name and its own description
         schedule(&mut conn, "Evenings", id);
@@ -1141,9 +1060,7 @@ mod tests {
             played(&mut conn, "Christmas"),
             vec![("Start - Loop.fseq".into(), false)]
         );
-        let (playlist, _) = get_playlist(&mut conn, "Christmas".into())
-            .unwrap()
-            .unwrap();
+        let (playlist, _) = get_playlist(&mut conn, "Christmas").unwrap().unwrap();
         assert_eq!((playlist.id, playlist.description.as_str()), (id, "Mine"));
         assert_eq!(
             schedules_with_playlist(&mut conn, "Christmas").unwrap(),
@@ -1172,7 +1089,7 @@ mod tests {
             vec![("Start - Loop.fseq".into(), false)]
         );
         assert_eq!(
-            get_playlist(&mut conn, "Start".into())
+            get_playlist(&mut conn, "Start")
                 .unwrap()
                 .unwrap()
                 .0
@@ -1219,7 +1136,7 @@ mod tests {
         new_playlist(&mut conn, (new, vec![chorus]))
             .unwrap()
             .unwrap();
-        let (_, entries) = get_playlist(&mut conn, "Song".into()).unwrap().unwrap();
+        let (_, entries) = get_playlist(&mut conn, "Song").unwrap().unwrap();
         assert_eq!(entries[0].times, 3);
         // As the player sees it
         assert_eq!(

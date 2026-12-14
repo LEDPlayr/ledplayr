@@ -112,7 +112,7 @@ fn summarize_project(state: &mut State, layout_fingerprint: &str, name: &str) ->
         .and_then(|v| v.get("fingerprint"))
         .and_then(|v| v.as_str());
     // One that can't be read is as if it weren't there
-    let baked = db::get_sequence(&mut state.db_conn, format!("{name}.fseq"))
+    let baked = db::get_sequence(&mut state.db_conn, &format!("{name}.fseq"))
         .ok()
         .flatten()
         .map(|(s, _)| s);
@@ -320,14 +320,14 @@ fn update_playlist(
     let mut removed = Vec::new();
     for name in linked.dropped {
         let playing = state.playing.as_ref().is_some_and(|p| p.sequence == name);
-        let ours = db::get_sequence(&mut state.db_conn, name.clone())?
+        let ours = db::get_sequence(&mut state.db_conn, &name)?
             .is_some_and(|(s, _)| s.source_project.as_deref() == Some(project));
         let unused = db::playlists_with_sequence(&mut state.db_conn, &name)?.is_empty();
         if name == baked.sequence || playing || !ours || !unused {
             continue;
         }
         storage::del_file(&state.cfg, &name, StorageType::Sequences)?;
-        db::del_sequence(&mut state.db_conn, name.clone())?;
+        db::del_sequence(&mut state.db_conn, &name)?;
         removed.push(name);
     }
 

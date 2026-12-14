@@ -200,7 +200,7 @@ async fn run_playlist(
     outputs: &Outputs,
     name: String,
 ) -> Result<()> {
-    let (playlist, sequences) = db::get_playlist(&mut state.lock().db_conn, name.clone())?
+    let (playlist, sequences) = db::get_playlist(&mut state.lock().db_conn, &name)?
         .with_context(|| format!("There's no playlist called '{name}'"))?;
 
     let show = Show {
@@ -225,7 +225,7 @@ async fn run_sequence(
     outputs: &Outputs,
     name: String,
 ) -> Result<()> {
-    let (sequence, _) = db::get_sequence(&mut state.lock().db_conn, name.clone())?
+    let (sequence, _) = db::get_sequence(&mut state.lock().db_conn, &name)?
         .with_context(|| format!("There's no sequence called '{name}'"))?;
 
     let show = Show {

@@ -150,7 +150,7 @@ fn save_sequence(
             s.project_fingerprint,
         ),
         None => (
-            db::get_sequence(&mut state.db_conn, filename.into())?
+            db::get_sequence(&mut state.db_conn, filename)?
                 .and_then(|(sequence, _)| sequence.audio_track),
             None,
             None,

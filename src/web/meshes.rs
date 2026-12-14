@@ -144,7 +144,7 @@ pub async fn del_mesh(
 
     // A mesh can be uploaded without saying where it goes, so it's only missing if
     // neither its row nor its file is there
-    let row = match db::del_mesh(&mut state.db_conn, mesh.clone()) {
+    let row = match db::del_mesh(&mut state.db_conn, &mesh) {
         Ok(row) => row.is_some(),
         Err(e) => return APIError::UnexpectedError(e).into_response(),
     };

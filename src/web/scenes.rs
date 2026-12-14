@@ -60,7 +60,7 @@ pub async fn get_scene(
 ) -> Response {
     let mut state = state.lock();
 
-    match db::get_scene(&mut state.db_conn, scene) {
+    match db::get_scene(&mut state.db_conn, &scene) {
         Ok(Some(s)) => Json(s).into_response(),
         Ok(None) => APIError::NotFound("Scene".into()).into_response(),
         Err(e) => APIError::UnexpectedError(e).into_response(),
@@ -136,7 +136,7 @@ pub async fn del_scene(
 ) -> Response {
     let mut state = state.lock();
 
-    match db::del_scene(&mut state.db_conn, scene) {
+    match db::del_scene(&mut state.db_conn, &scene) {
         Ok(Some(_)) => APIError::Ok.into_response(),
         Ok(None) => APIError::NotFound("Scene".into()).into_response(),
         Err(e) => APIError::UnexpectedError(e).into_response(),

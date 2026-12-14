@@ -93,7 +93,7 @@ pub async fn get_playlist(
 ) -> Response {
     let mut state = state.lock();
 
-    match db::get_playlist(&mut state.db_conn, playlist) {
+    match db::get_playlist(&mut state.db_conn, &playlist) {
         Ok(Some((p, s))) => {
             let entries = s
                 .into_iter()
@@ -224,7 +224,7 @@ pub async fn del_playlist(
         Err(e) => return APIError::UnexpectedError(e).into_response(),
     }
 
-    match db::del_playlist(&mut state.db_conn, playlist_name) {
+    match db::del_playlist(&mut state.db_conn, &playlist_name) {
         Ok(Some(_)) => APIError::Ok.into_response(),
         Ok(None) => APIError::BadRequest("Playlist not found".into()).into_response(),
         Err(e) => APIError::UnexpectedError(e).into_response(),
@@ -239,7 +239,7 @@ async fn create_or_update_playlist(state: Arc<Mutex<State>>, playlist: Playlist)
     let mut state = state.lock();
 
     // A playlist baked from a project plays what the project says
-    let linked = match db::get_playlist(&mut state.db_conn, playlist.name.clone()) {
+    let linked = match db::get_playlist(&mut state.db_conn, &playlist.name) {
         Ok(Some((p, entries))) if p.source_project.is_some() => Some(entries),
         Ok(_) => None,
         Err(e) => return APIError::UnexpectedError(e).into_response(),

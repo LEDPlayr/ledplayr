@@ -115,7 +115,7 @@ pub async fn del_sequence(
         return APIError::UnexpectedError(e).into_response();
     }
 
-    match db::del_sequence(&mut state.db_conn, filename) {
+    match db::del_sequence(&mut state.db_conn, &filename) {
         Ok(Some(_)) => APIError::Ok.into_response(),
         Ok(None) => APIError::NotFound("Sequence".into()).into_response(),
         Err(e) => APIError::UnexpectedError(e).into_response(),
@@ -144,7 +144,7 @@ pub async fn get_sequence_meta(
 ) -> Response {
     let mut state = state.lock();
 
-    match db::get_sequence(&mut state.db_conn, filename) {
+    match db::get_sequence(&mut state.db_conn, &filename) {
         Ok(Some((seq, vars))) => {
             let layout = match storage::read_layout(&state.cfg) {
                 Ok(layout) => layout.unwrap_or_default(),
@@ -191,7 +191,7 @@ pub async fn get_sequence_sync(
     extract::Path(filename): extract::Path<String>,
 ) -> Response {
     let mut state = state.lock();
-    let seq = match db::get_sequence(&mut state.db_conn, filename) {
+    let seq = match db::get_sequence(&mut state.db_conn, &filename) {
         Ok(Some((seq, _))) => seq,
         Ok(None) => return APIError::NotFound("Sequence".into()).into_response(),
         Err(e) => return APIError::UnexpectedError(e).into_response(),
@@ -287,7 +287,7 @@ fn frames(
 ) -> Result<(Vec<u8>, u64), APIError> {
     let (layout, map, mut fseq) = {
         let mut state = state.lock();
-        let (sequence, _) = db::get_sequence(&mut state.db_conn, filename.to_string())?
+        let (sequence, _) = db::get_sequence(&mut state.db_conn, filename)?
             .ok_or_else(|| APIError::NotFound("Sequence".into()))?;
         let layout = storage::read_layout(&state.cfg)?.unwrap_or_default();
         let map = match &sequence.channel_map_id {

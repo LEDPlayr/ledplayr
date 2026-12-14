@@ -58,7 +58,7 @@ pub async fn get_schedule(
 ) -> Response {
     let mut state = state.lock();
 
-    match db::get_schedule(&mut state.db_conn, schedule) {
+    match db::get_schedule(&mut state.db_conn, &schedule) {
         Ok(Some(s)) => match Schedule::try_from(s) {
             Ok(schedule) => Json(schedule).into_response(),
             Err(e) => APIError::BadRequest(e).into_response(),
@@ -151,7 +151,7 @@ pub async fn del_schedule(
 ) -> Response {
     let mut state = state.lock();
 
-    match db::del_schedule(&mut state.db_conn, schedule) {
+    match db::del_schedule(&mut state.db_conn, &schedule) {
         Ok(Some(_)) => APIError::Ok.into_response(),
         Ok(None) => APIError::NotFound("Schedule".into()).into_response(),
         Err(e) => APIError::UnexpectedError(e).into_response(),

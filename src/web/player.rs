@@ -92,7 +92,7 @@ pub async fn get_attention(extract::State(state): extract::State<Arc<Mutex<State
         let schedules = db::get_schedules(&mut state.db_conn)?;
         let mut playlists = Vec::new();
         for playlist in db::get_playlists(&mut state.db_conn)? {
-            playlists.extend(db::get_playlist(&mut state.db_conn, playlist.name)?);
+            playlists.extend(db::get_playlist(&mut state.db_conn, &playlist.name)?);
         }
         let buttons = db::get_buttons(&mut state.db_conn)?;
         let projects: HashMap<String, String> = super::projects::read_projects(&state.cfg)?
@@ -251,7 +251,7 @@ pub async fn run_sequence(
     extract::State(state): extract::State<Arc<Mutex<State>>>,
     extract::Path(sequence): extract::Path<String>,
 ) -> Response {
-    let found = db::get_sequence(&mut state.lock().db_conn, sequence.clone());
+    let found = db::get_sequence(&mut state.lock().db_conn, &sequence);
     match found {
         Ok(Some(_)) => start(&state, PlayerState::Sequence(sequence)).await,
         Ok(None) => APIError::NotFound("Sequence".into()).into_response(),
@@ -277,7 +277,7 @@ pub async fn run_playlist(
     extract::State(state): extract::State<Arc<Mutex<State>>>,
     extract::Path(playlist): extract::Path<String>,
 ) -> Response {
-    let found = db::get_playlist(&mut state.lock().db_conn, playlist.clone());
+    let found = db::get_playlist(&mut state.lock().db_conn, &playlist);
     match found {
         Ok(Some(_)) => start(&state, PlayerState::Playlist(playlist)).await,
         Ok(None) => APIError::NotFound("Playlist".into()).into_response(),

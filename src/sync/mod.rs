@@ -359,7 +359,7 @@ fn read_rows(state: &Arc<Mutex<State>>) -> Result<Rows> {
     let playlist_names: HashMap<i32, String> =
         playlists.iter().map(|p| (p.id, p.name.clone())).collect();
     for p in playlists {
-        let Some((p, entries)) = db::get_playlist(conn, p.name)? else {
+        let Some((p, entries)) = db::get_playlist(conn, &p.name)? else {
             continue;
         };
         let needs = entries
