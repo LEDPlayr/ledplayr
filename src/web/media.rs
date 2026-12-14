@@ -86,6 +86,7 @@ pub async fn get_media(
     ),
     responses(
         (status = 200, description = "The media file was removed", body = Status),
+        (status = 404, description = "The media file wasn't found", body = Status),
         (status = 500, description = "Something went wrong", body = Status)
     ),
     tag = "Media"
@@ -97,7 +98,8 @@ pub async fn del_media(
     let state = state.lock();
 
     match storage::del_file(&state.cfg, &filename, storage::StorageType::Media) {
-        Ok(()) => APIError::Ok.into_response(),
+        Ok(true) => APIError::Ok.into_response(),
+        Ok(false) => APIError::NotFound("Media".into()).into_response(),
         Err(e) => APIError::UnexpectedError(e).into_response(),
     }
 }

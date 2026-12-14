@@ -142,12 +142,15 @@ pub async fn del_mesh(
 ) -> Response {
     let mut state = state.lock();
 
-    match db::del_mesh(&mut state.db_conn, mesh.clone()) {
-        Ok(Some(_)) => match storage::del_file(&state.cfg, &mesh, StorageType::Meshes) {
-            Ok(()) => APIError::Ok.into_response(),
-            Err(e) => APIError::UnexpectedError(e).into_response(),
-        },
-        Ok(None) => APIError::NotFound("Scene".into()).into_response(),
+    // A mesh can be uploaded without saying where it goes, so it's only missing if
+    // neither its row nor its file is there
+    let row = match db::del_mesh(&mut state.db_conn, mesh.clone()) {
+        Ok(row) => row.is_some(),
+        Err(e) => return APIError::UnexpectedError(e).into_response(),
+    };
+    match storage::del_file(&state.cfg, &mesh, StorageType::Meshes) {
+        Ok(file) if row || file => APIError::Ok.into_response(),
+        Ok(_) => APIError::NotFound("Mesh".into()).into_response(),
         Err(e) => APIError::UnexpectedError(e).into_response(),
     }
 }

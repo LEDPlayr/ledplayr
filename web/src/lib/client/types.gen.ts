@@ -1813,6 +1813,10 @@ export type DelMediaData = {
 
 export type DelMediaErrors = {
   /**
+   * The media file wasn't found
+   */
+  404: Status;
+  /**
    * Something went wrong
    */
   500: Status;
@@ -2735,6 +2739,10 @@ export type DelProjectData = {
 };
 
 export type DelProjectErrors = {
+  /**
+   * The project wasn't found
+   */
+  404: Status;
   /**
    * Something went wrong
    */

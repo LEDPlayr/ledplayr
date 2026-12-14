@@ -541,14 +541,9 @@ pub fn new_schedule(conn: &mut SqliteConnection, schedule: NewSchedule) -> Resul
 }
 
 pub fn del_schedule(conn: &mut SqliteConnection, schedule: String) -> Result<Option<()>> {
-    match diesel::delete(schedules::table)
-        .filter(schedules::name.eq(schedule))
-        .execute(conn)
-    {
-        Ok(_) => Ok(Some(())),
-        Err(NotFound) => Ok(None),
-        Err(e) => Err(anyhow!(e)),
-    }
+    let deleted =
+        diesel::delete(schedules::table.filter(schedules::name.eq(schedule))).execute(conn)?;
+    Ok((deleted > 0).then_some(()))
 }
 
 pub fn get_scenes(conn: &mut SqliteConnection) -> Result<Vec<Scene>> {
@@ -581,14 +576,8 @@ pub fn new_scene(conn: &mut SqliteConnection, scene: NewScene) -> Result<()> {
 }
 
 pub fn del_scene(conn: &mut SqliteConnection, scene: String) -> Result<Option<()>> {
-    match diesel::delete(scenes::table)
-        .filter(scenes::name.eq(scene))
-        .execute(conn)
-    {
-        Ok(_) => Ok(Some(())),
-        Err(NotFound) => Ok(None),
-        Err(e) => Err(anyhow!(e)),
-    }
+    let deleted = diesel::delete(scenes::table.filter(scenes::name.eq(scene))).execute(conn)?;
+    Ok((deleted > 0).then_some(()))
 }
 
 pub fn get_meshes(conn: &mut SqliteConnection) -> Result<Vec<Mesh>> {
@@ -621,14 +610,8 @@ pub fn new_mesh(conn: &mut SqliteConnection, mesh: NewMesh) -> Result<()> {
 }
 
 pub fn del_mesh(conn: &mut SqliteConnection, mesh: String) -> Result<Option<()>> {
-    match diesel::delete(meshes::table)
-        .filter(meshes::name.eq(mesh))
-        .execute(conn)
-    {
-        Ok(_) => Ok(Some(())),
-        Err(NotFound) => Ok(None),
-        Err(e) => Err(anyhow!(e)),
-    }
+    let deleted = diesel::delete(meshes::table.filter(meshes::name.eq(mesh))).execute(conn)?;
+    Ok((deleted > 0).then_some(()))
 }
 
 /// The audio output chosen on the Settings page, which is kept as a setting
@@ -835,6 +818,55 @@ mod tests {
             },
         )
         .unwrap();
+    }
+
+    #[test]
+    fn deleting_says_whether_it_was_there() {
+        let mut conn = conn();
+        let conn = &mut conn;
+        let id = playlist(conn, "Show");
+        schedule(conn, "Evenings", id);
+        new_scene(
+            conn,
+            NewScene {
+                name: "Front".into(),
+                cam_pos_x: 0.0,
+                cam_pos_y: 0.0,
+                cam_pos_z: 0.0,
+                cam_rot_x: 0.0,
+                cam_rot_y: 0.0,
+                cam_rot_z: 0.0,
+                cam_zoom: 1.0,
+                ctrl_x: 0.0,
+                ctrl_y: 0.0,
+                ctrl_z: 0.0,
+            },
+        )
+        .unwrap();
+        new_mesh(
+            conn,
+            NewMesh {
+                name: "house.glb".into(),
+                scale_x: 1.0,
+                scale_y: 1.0,
+                scale_z: 1.0,
+                pos_x: 0.0,
+                pos_y: 0.0,
+                pos_z: 0.0,
+                rot_x: 0.0,
+                rot_y: 0.0,
+                rot_z: 0.0,
+                gamma: 1.0,
+            },
+        )
+        .unwrap();
+
+        assert_eq!(del_schedule(conn, "Evenings".into()).unwrap(), Some(()));
+        assert_eq!(del_schedule(conn, "Evenings".into()).unwrap(), None);
+        assert_eq!(del_scene(conn, "Front".into()).unwrap(), Some(()));
+        assert_eq!(del_scene(conn, "Front".into()).unwrap(), None);
+        assert_eq!(del_mesh(conn, "house.glb".into()).unwrap(), Some(()));
+        assert_eq!(del_mesh(conn, "house.glb".into()).unwrap(), None);
     }
 
     fn sequence(conn: &mut SqliteConnection, name: &str) {

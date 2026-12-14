@@ -167,10 +167,12 @@ pub fn read_sequence(cfg: &Config, filename: &str) -> Result<Option<fseq::parser
     Ok(Some(fseq::parser::parse(&path)?))
 }
 
-pub fn del_file(cfg: &Config, filename: &str, st: StorageType) -> Result<()> {
+/// Delete a stored file, saying whether it was there
+pub fn del_file(cfg: &Config, filename: &str, st: StorageType) -> Result<bool> {
     match std::fs::remove_file(file_path(cfg, filename, st)?) {
-        Err(e) if e.kind() != ErrorKind::NotFound => Err(e.into()),
-        _ => Ok(()),
+        Ok(()) => Ok(true),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e.into()),
     }
 }
 

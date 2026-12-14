@@ -238,6 +238,7 @@ pub async fn save_project(
     ),
     responses(
         (status = 200, description = "The project was removed", body = Status),
+        (status = 404, description = "The project wasn't found", body = Status),
         (status = 500, description = "Something went wrong", body = Status)
     ),
     tag = "Projects"
@@ -248,8 +249,10 @@ pub async fn del_project(
 ) -> Response {
     let mut state = state.lock();
 
-    if let Err(e) = storage::del_file(&state.cfg, &name, StorageType::Projects) {
-        return APIError::UnexpectedError(e).into_response();
+    match storage::del_file(&state.cfg, &name, StorageType::Projects) {
+        Ok(true) => {}
+        Ok(false) => return APIError::NotFound("Project".into()).into_response(),
+        Err(e) => return APIError::UnexpectedError(e).into_response(),
     }
     // Its playlist is still played by schedules, so it stays, as an ordinary one
     match db::detach_project_playlists(&mut state.db_conn, &name) {
