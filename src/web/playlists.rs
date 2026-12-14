@@ -11,6 +11,7 @@ use crate::{
     db::{self, models::NewSequencePlus},
     models::*,
     state::State,
+    text,
     web::error::APIError,
 };
 
@@ -213,7 +214,7 @@ pub async fn del_playlist(
             } else {
                 "the schedules"
             },
-            db::name_list(&schedules),
+            text::quoted_list(&schedules),
             if schedules.len() == 1 { "it" } else { "them" },
             if schedules.len() == 1 { "it" } else { "them" },
         ))

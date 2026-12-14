@@ -439,16 +439,6 @@ pub fn schedules_with_playlist(conn: &mut SqliteConnection, name: &str) -> Resul
         .load(conn)?)
 }
 
-/// Names for a message: `'A'`, `'A' and 'B'` or `'A', 'B' and 'C'`
-pub fn name_list(names: &[String]) -> String {
-    let quoted: Vec<_> = names.iter().map(|n| format!("'{n}'")).collect();
-    match quoted.split_last() {
-        None => String::new(),
-        Some((last, [])) => last.clone(),
-        Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
-    }
-}
-
 pub fn get_current_schedule(conn: &mut SqliteConnection) -> Result<Option<NextSchedule>> {
     let now = chrono::offset::Local::now().naive_local();
 
@@ -1052,14 +1042,6 @@ mod tests {
         assert!(del_playlist(&mut conn, "Evening".into()).is_err());
         let (_, entries) = get_playlist(&mut conn, "Evening".into()).unwrap().unwrap();
         assert_eq!(entries.len(), 1);
-    }
-
-    #[test]
-    fn lists_names() {
-        let names = |n: &[&str]| name_list(&n.iter().map(|s| s.to_string()).collect::<Vec<_>>());
-        assert_eq!(names(&["A"]), "'A'");
-        assert_eq!(names(&["A", "B"]), "'A' and 'B'");
-        assert_eq!(names(&["A", "B", "C"]), "'A', 'B' and 'C'");
     }
 
     #[test]

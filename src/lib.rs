@@ -19,4 +19,5 @@ pub mod schedule;
 pub mod state;
 pub mod storage;
 pub mod sync;
+pub mod text;
 pub mod web;

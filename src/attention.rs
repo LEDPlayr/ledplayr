@@ -15,6 +15,7 @@ use crate::{
     models::PlayerStatus,
     schedule,
     state::Unreachable,
+    text::list,
 };
 
 /// What's wrong, so the page can offer the right way to put it right
@@ -94,15 +95,6 @@ fn problem(kind: ProblemKind, message: String, link: Option<&str>) -> Problem {
 /// A sequence's name, without the `.fseq` it's kept as
 fn sequence_name(file: &str) -> &str {
     file.strip_suffix(".fseq").unwrap_or(file)
-}
-
-/// `a`, `a and b`, or `a, b and c`
-fn list(names: &[String]) -> String {
-    match names {
-        [] => String::new(),
-        [one] => one.clone(),
-        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
-    }
 }
 
 /// When something happened, as a time if it was today

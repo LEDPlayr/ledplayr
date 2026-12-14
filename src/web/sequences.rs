@@ -17,6 +17,7 @@ use crate::{
     models::*,
     state::State,
     storage::{self, StorageType},
+    text,
     web::error::APIError,
 };
 
@@ -102,7 +103,7 @@ pub async fn del_sequence(
                 } else {
                     "the playlists"
                 },
-                db::name_list(&playlists)
+                text::quoted_list(&playlists)
             ))
             .into_response()
         }
