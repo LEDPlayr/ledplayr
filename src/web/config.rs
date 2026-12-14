@@ -29,6 +29,25 @@ fn get_zoneinfo_base() -> Option<String> {
     None
 }
 
+/// Whether a name could be a timezone, such as `Europe/London` or `Etc/GMT+1`. Real
+/// ones never have a dot, which also leaves out the folder's other files, such as
+/// `zone.tab`, and can't climb out of the folder with `..`.
+fn is_zone_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.split('/').all(|part| {
+            !part.is_empty()
+                && part
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '+'))
+        })
+}
+
+/// The file for a timezone in the zoneinfo folder, if it's a timezone that's there
+fn zone_file(base: &std::path::Path, name: &str) -> Option<std::path::PathBuf> {
+    let path = base.join(name);
+    (is_zone_name(name) && path.is_file()).then_some(path)
+}
+
 /// List available timezones
 ///
 /// List all available timezone names
@@ -52,7 +71,9 @@ pub async fn list_timezones(extract::State(_state): extract::State<Arc<Mutex<Sta
                         format!("{}/{}", prefix, name)
                     };
                     if entry.file_type().map(|ft| ft.is_file()).unwrap_or(false) {
-                        timezones.push(full_name);
+                        if is_zone_name(&full_name) {
+                            timezones.push(full_name);
+                        }
                     } else if entry.file_type().map(|ft| ft.is_dir()).unwrap_or(false) {
                         collect_timezones(&entry.path(), &full_name, timezones);
                     }
@@ -107,14 +128,12 @@ pub async fn set_timezone(Json(config): Json<TimeAndTimezone>) -> Response {
     }
 
     // Validate timezone
-    let base = get_zoneinfo_base();
-    if base.is_none() {
+    let Some(base) = get_zoneinfo_base() else {
         return APIError::Forbidden("Unable to find zoneinfo".into()).into_response();
-    }
-    let tz_path = format!("{}/{}", base.unwrap(), config.timezone);
-    if !std::path::Path::new(&tz_path).exists() {
+    };
+    let Some(tz_path) = zone_file(std::path::Path::new(&base), &config.timezone) else {
         return APIError::BadRequest("Invalid timezone".into()).into_response();
-    }
+    };
 
     // Parse time
     let time = match chrono::DateTime::parse_from_rfc3339(&config.time) {
@@ -389,5 +408,41 @@ pub async fn set_volume(
     match volume(&state, Some(request)).await {
         Ok(volume) => Json(volume).into_response(),
         Err(e) => e.into_response(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_timezones_are_accepted() {
+        let base = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(base.path().join("America/Argentina")).unwrap();
+        std::fs::create_dir_all(base.path().join("Etc")).unwrap();
+        for zone in [
+            "UTC",
+            "America/Argentina/Buenos_Aires",
+            "Etc/GMT+1",
+            "zone.tab",
+        ] {
+            std::fs::write(base.path().join(zone), "TZif").unwrap();
+        }
+
+        for zone in ["UTC", "America/Argentina/Buenos_Aires", "Etc/GMT+1"] {
+            assert_eq!(zone_file(base.path(), zone), Some(base.path().join(zone)));
+        }
+        for bad in [
+            "../../etc/passwd",
+            "/etc/passwd",
+            "America/../../etc/passwd",
+            "America//Argentina",
+            "zone.tab",
+            "America",
+            "Europe/London",
+            "",
+        ] {
+            assert_eq!(zone_file(base.path(), bad), None, "{bad}");
+        }
     }
 }

@@ -18,6 +18,10 @@ Draft
 - Other websites can't make changes through a browser on the same network, such as
   starting shows or uploading files. Behind a reverse proxy, pass the original `Host`
   header on.
+- Only real time zones can be set. Any file's path was accepted, and could become the
+  system's time zone.
+- The Settings page's list of time zones leaves out files that aren't time zones, such
+  as `zone.tab`.
 
 ## v1.1.0
 
