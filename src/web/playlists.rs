@@ -1,5 +1,5 @@
 use axum::{extract, Json};
-use diesel::SqliteConnection;
+use diesel::{Connection, SqliteConnection};
 
 use crate::{
     db::{self, models::NewSequencePlus},
@@ -117,6 +117,7 @@ pub async fn get_playlist(
     responses(
         (status = 201, description = "The playlist was created", body = Status),
         (status = 422, description = "Incomplete playlist supplied", body = Status),
+        (status = 400, description = "A sequence it names isn't there", body = Status),
         (status = 409, description = "There's already a playlist with that name", body = Status),
         (status = 500, description = "Something went wrong", body = Status)
     ),
@@ -143,6 +144,7 @@ pub async fn new_playlist(
     responses(
         (status = 200, description = "The requested playlist", body = Status),
         (status = 404, description = "There's no playlist to rename", body = Status),
+        (status = 400, description = "A sequence it names isn't there", body = Status),
         (status = 409, description = "It can't be renamed, as the name's taken", body = Status),
         (status = 422, description = "Incomplete playlist supplied", body = Status),
         (status = 500, description = "Something went wrong", body = Status)
@@ -154,16 +156,16 @@ pub async fn update_playlist(
     extract::Path(playlist_name): extract::Path<String>,
     Json(mut playlist): Json<Playlist>,
 ) -> Reply<Status> {
-    let conn = &mut *state.db.lock();
-    // A different name in the body renames it, keeping the schedules that play it
-    if playlist.name.is_empty() {
-        playlist.name = playlist_name;
-    } else if playlist.name != playlist_name {
-        db::rename_playlist(conn, &playlist_name, &playlist.name)
-            .map_err(|e| APIError::Conflict(format!("{e:#}")))?
-            .found("Playlist")?;
-    }
-    save_playlist(conn, playlist, false)
+    // A different name in the body renames it, keeping the schedules that play it. It's
+    // one step, so a save that fails leaves the old name. Taking another's name is a 409.
+    state.db.lock().transaction(|conn| {
+        if playlist.name.is_empty() {
+            playlist.name = playlist_name;
+        } else if playlist.name != playlist_name {
+            db::rename_playlist(conn, &playlist_name, &playlist.name)?.found("Playlist")?;
+        }
+        save_playlist(conn, playlist, false)
+    })
 }
 
 /// Delete a playlist
@@ -250,7 +252,8 @@ fn save_playlist(conn: &mut SqliteConnection, playlist: Playlist, only_new: bool
         loop_count: playlist.loop_count,
     };
 
-    db::new_playlist(conn, (new_playlist, sequences))?.found("Playlist/Sequence")?;
+    // A sequence that isn't there is a 400, which changes nothing
+    db::new_playlist(conn, (new_playlist, sequences))?;
     ok()
 }
 

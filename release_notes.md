@@ -38,6 +38,9 @@ Draft
   says it wasn't found, rather than that it was deleted.
 - Renaming a schedule renames it in one step. If that went wrong, both the old and the
   new one were kept, and both played.
+- Saving a playlist that names a sequence that isn't there changes nothing, and says
+  which sequence is missing. It used to leave the playlist with only the sequences
+  before the missing one, and renamed if it was being renamed.
 
 ### Security
 

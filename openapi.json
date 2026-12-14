@@ -2301,6 +2301,16 @@
               }
             }
           },
+          "400": {
+            "description": "A sequence it names isn't there",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
           "409": {
             "description": "There's already a playlist with that name",
             "content": {
@@ -2417,6 +2427,16 @@
         "responses": {
           "200": {
             "description": "The requested playlist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A sequence it names isn't there",
             "content": {
               "application/json": {
                 "schema": {

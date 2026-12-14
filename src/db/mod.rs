@@ -8,7 +8,7 @@ use diesel_migrations::{embed_migrations, EmbeddedMigrations, MigrationHarness};
 
 use ledplayr_layout::ChannelMap;
 
-use crate::{config::Config, fseq};
+use crate::{config::Config, fseq, text};
 use models::*;
 use schema::*;
 
@@ -208,47 +208,67 @@ pub fn get_playlist(conn: &mut SqliteConnection, name: &str) -> Result<Option<Pl
     Ok(Some((playlist, sequences)))
 }
 
-pub fn new_playlist(
-    conn: &mut SqliteConnection,
-    to_insert: NewPlaylistAndSeq,
-) -> Result<Option<()>> {
+/// Create a playlist, or replace the one of the same name, with its entries. Fails with
+/// `MissingSequences` if any of them isn't a sequence, changing nothing.
+pub fn new_playlist(conn: &mut SqliteConnection, to_insert: NewPlaylistAndSeq) -> Result<()> {
     let (playlist, seqs) = to_insert;
+    conn.transaction(|conn| {
+        diesel::insert_into(playlists::table)
+            .values(&playlist)
+            .on_conflict(playlists::name)
+            .do_update()
+            .set(&playlist)
+            .execute(conn)?;
+        let playlist_id = playlists::table
+            .filter(playlists::name.eq(&playlist.name))
+            .select(playlists::id)
+            .first(conn)?;
 
-    diesel::insert_into(playlists::table)
-        .values(&playlist)
-        .on_conflict(playlists::name)
-        .do_update()
-        .set(&playlist)
-        .execute(conn)?;
-    let playlist_id = playlists::table
-        .filter(playlists::name.eq(playlist.name))
-        .select(playlists::id)
-        .first(conn)?;
-
-    set_entries(conn, playlist_id, seqs)
+        set_entries(conn, playlist_id, seqs)
+    })
 }
 
-/// Makes the playlist play `seqs`, in order. `None` if one of them isn't a sequence.
+/// Sequences a playlist names that aren't there
+#[derive(Debug, thiserror::Error)]
+#[error("{}", missing_message(.0))]
+pub struct MissingSequences(pub Vec<String>);
+
+fn missing_message(names: &[String]) -> String {
+    match names {
+        [one] => format!("There's no sequence called '{one}'"),
+        _ => format!("There are no sequences called {}", text::quoted_list(names)),
+    }
+}
+
+/// Makes the playlist play `seqs`, in order. Fails with `MissingSequences` if any of them
+/// isn't a sequence, before changing anything.
 fn set_entries(
     conn: &mut SqliteConnection,
     playlist_id: i32,
     seqs: Vec<NewSequencePlus>,
-) -> Result<Option<()>> {
-    // Clear all current playlist items
+) -> Result<()> {
+    let mut ids = Vec::with_capacity(seqs.len());
+    let mut missing = Vec::new();
+    for s in &seqs {
+        let id = sequences::table
+            .filter(sequences::name.eq(&s.sequence))
+            .select(sequences::id)
+            .first::<i32>(conn)
+            .optional()?;
+        match id {
+            Some(id) => ids.push(id),
+            None if !missing.contains(&s.sequence) => missing.push(s.sequence.clone()),
+            None => {}
+        }
+    }
+    if !missing.is_empty() {
+        return Err(MissingSequences(missing).into());
+    }
+
     diesel::delete(playlists_sequences::table)
         .filter(playlists_sequences::playlist_id.eq(playlist_id))
         .execute(conn)?;
-
-    for (i, s) in seqs.into_iter().enumerate() {
-        let Some(sequence_id) = sequences::table
-            .filter(sequences::name.eq(&s.sequence))
-            .select(sequences::id)
-            .first(conn)
-            .optional()?
-        else {
-            return Ok(None);
-        };
-
+    for (i, (s, sequence_id)) in seqs.into_iter().zip(ids).enumerate() {
         let link = PlaylistSequence {
             playlist_id,
             sequence_id,
@@ -257,13 +277,11 @@ fn set_entries(
             play_once: s.play_once,
             times: s.times.max(1),
         };
-
         diesel::insert_into(playlists_sequences::table)
             .values(&link)
             .execute(conn)?;
     }
-
-    Ok(Some(()))
+    Ok(())
 }
 
 /// The playlist baked from the project called `project`, if there is one
@@ -338,9 +356,7 @@ pub fn set_project_playlist(
             .collect();
         dropped.dedup();
 
-        if set_entries(conn, playlist.id, entries)?.is_none() {
-            bail!("A sequence for the playlist wasn't found");
-        }
+        set_entries(conn, playlist.id, entries)?;
         Ok(LinkedPlaylist {
             name: Some(playlist.name),
             dropped,
@@ -366,7 +382,7 @@ pub fn detach_project_playlists(conn: &mut SqliteConnection, project: &str) -> R
 }
 
 /// Renames a playlist where it is, so the schedules that play it still do. `None` if
-/// there's no playlist called `from`; an error if one's already called `to`.
+/// there's no playlist called `from`. Fails with `NameTaken` if one's already called `to`.
 pub fn rename_playlist(conn: &mut SqliteConnection, from: &str, to: &str) -> Result<Option<()>> {
     let taken = playlists::table
         .filter(playlists::name.eq(to))
@@ -374,7 +390,11 @@ pub fn rename_playlist(conn: &mut SqliteConnection, from: &str, to: &str) -> Res
         .first::<i32>(conn)
         .optional()?;
     if taken.is_some() {
-        bail!("There's already a playlist called '{to}'");
+        return Err(NameTaken {
+            kind: "playlist",
+            name: to.into(),
+        }
+        .into());
     }
     let renamed = diesel::update(playlists::table.filter(playlists::name.eq(from)))
         .set(playlists::name.eq(to))
@@ -774,7 +794,7 @@ mod tests {
             repeat: true,
             loop_count: 1,
         };
-        new_playlist(conn, (new, Vec::new())).unwrap().unwrap();
+        new_playlist(conn, (new, Vec::new())).unwrap();
         get_playlist(conn, name).unwrap().unwrap().0.id
     }
 
@@ -918,7 +938,7 @@ mod tests {
                 sequence: s.to_string(),
             })
             .collect();
-        new_playlist(conn, (new, entries)).unwrap().unwrap();
+        new_playlist(conn, (new, entries)).unwrap();
         get_playlist(conn, name).unwrap().unwrap().0.id
     }
 
@@ -1145,9 +1165,7 @@ mod tests {
             times: 3,
             sequence: "Chorus.fseq".into(),
         };
-        new_playlist(&mut conn, (new, vec![chorus]))
-            .unwrap()
-            .unwrap();
+        new_playlist(&mut conn, (new, vec![chorus])).unwrap();
         let (_, entries) = get_playlist(&mut conn, "Song").unwrap().unwrap();
         assert_eq!(entries[0].times, 3);
         // As the player sees it
@@ -1156,5 +1174,65 @@ mod tests {
             Some(3)
         );
         assert_eq!(models::plays(false, 3), None);
+    }
+
+    #[test]
+    fn a_playlist_naming_a_missing_sequence_is_left_as_it_was() {
+        let mut conn = conn();
+        sequence(&mut conn, "Intro.fseq");
+        sequence(&mut conn, "Chorus.fseq");
+        let playlist = |entries: &[&str]| {
+            let entries = entries
+                .iter()
+                .map(|name| NewSequencePlus {
+                    enabled: true,
+                    play_once: false,
+                    times: 1,
+                    sequence: name.to_string(),
+                })
+                .collect();
+            let new = NewPlaylist {
+                name: "Song".into(),
+                description: String::new(),
+                repeat: false,
+                loop_count: 1,
+            };
+            (new, entries)
+        };
+        let names = |conn: &mut SqliteConnection| -> Vec<String> {
+            let (_, entries) = get_playlist(conn, "Song").unwrap().unwrap();
+            entries.into_iter().map(|e| e.sequence.name).collect()
+        };
+        new_playlist(&mut conn, playlist(&["Intro.fseq", "Chorus.fseq"])).unwrap();
+
+        let e = new_playlist(
+            &mut conn,
+            playlist(&["Chorus.fseq", "Gone.fseq", "Intro.fseq", "Gone.fseq"]),
+        )
+        .unwrap_err();
+        let missing = e.downcast_ref::<MissingSequences>().unwrap();
+        assert_eq!(missing.0, ["Gone.fseq"]);
+        assert_eq!(e.to_string(), "There's no sequence called 'Gone.fseq'");
+        assert_eq!(names(&mut conn), ["Intro.fseq", "Chorus.fseq"]);
+    }
+
+    #[test]
+    fn renaming_a_playlist_onto_another_is_name_taken() {
+        let mut conn = conn();
+        for name in ["One", "Two"] {
+            let new = NewPlaylist {
+                name: name.into(),
+                description: String::new(),
+                repeat: false,
+                loop_count: 1,
+            };
+            new_playlist(&mut conn, (new, Vec::new())).unwrap();
+        }
+        let e = rename_playlist(&mut conn, "One", "Two").unwrap_err();
+        assert!(e.is::<NameTaken>());
+        assert_eq!(
+            rename_playlist(&mut conn, "Missing", "Three").unwrap(),
+            None
+        );
     }
 }

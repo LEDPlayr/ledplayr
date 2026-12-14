@@ -107,12 +107,10 @@ pub async fn update_schedule(
         return Err(APIError::BadRequest("Name cannot be empty".into()));
     }
     let schedule = db::models::NewSchedule::try_from(schedule).map_err(APIError::BadRequest)?;
-    match db::put_schedule(&mut state.db.lock(), &name, schedule) {
-        Ok(Some(())) => ok(),
-        Ok(None) => Err(APIError::NotFound(format!("Schedule '{name}'"))),
-        Err(e) if e.is::<db::NameTaken>() => Err(APIError::Conflict(e.to_string())),
-        Err(e) => Err(e.into()),
-    }
+    // Taking another's name is a 409
+    db::put_schedule(&mut state.db.lock(), &name, schedule)?
+        .found(&format!("Schedule '{name}'"))?;
+    ok()
 }
 
 /// Delete a schedule

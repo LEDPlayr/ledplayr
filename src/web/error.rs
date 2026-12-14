@@ -1,6 +1,10 @@
 use axum::{http::StatusCode, response::IntoResponse, Json};
 
-use crate::{models::Status, storage::InvalidFilename};
+use crate::{
+    db::{MissingSequences, NameTaken},
+    models::Status,
+    storage::InvalidFilename,
+};
 
 /// What a handler answers with: JSON, or an error
 pub type Reply<T> = Result<Json<T>, APIError>;
@@ -92,7 +96,12 @@ impl APIError {
             APIError::BadGateway(_) => StatusCode::BAD_GATEWAY,
             APIError::TooLarge(_) => StatusCode::PAYLOAD_TOO_LARGE,
             APIError::Misdirected(_) => StatusCode::MISDIRECTED_REQUEST,
-            APIError::UnexpectedError(e) if e.is::<InvalidFilename>() => StatusCode::BAD_REQUEST,
+            APIError::UnexpectedError(e)
+                if e.is::<InvalidFilename>() || e.is::<MissingSequences>() =>
+            {
+                StatusCode::BAD_REQUEST
+            }
+            APIError::UnexpectedError(e) if e.is::<NameTaken>() => StatusCode::CONFLICT,
             APIError::UnexpectedError(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }

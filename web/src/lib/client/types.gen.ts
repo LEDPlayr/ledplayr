@@ -2518,6 +2518,10 @@ export type NewPlaylistData = {
 
 export type NewPlaylistErrors = {
   /**
+   * A sequence it names isn't there
+   */
+  400: Status;
+  /**
    * There's already a playlist with that name
    */
   409: Status;
@@ -2627,6 +2631,10 @@ export type UpdatePlaylistData = {
 };
 
 export type UpdatePlaylistErrors = {
+  /**
+   * A sequence it names isn't there
+   */
+  400: Status;
   /**
    * There's no playlist to rename
    */
