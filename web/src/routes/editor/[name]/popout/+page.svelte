@@ -12,11 +12,11 @@
   import { emptyAudioEnvelope, loadProjectAudioEnvelope } from "#lib/audioEnvelope.js";
   import { getProject, listMeshes, listScenes } from "#lib/client/index.js";
   import VirtualDisplay from "#lib/components/VirtualDisplay.svelte";
-  import { importedFrames, loadImportedFrames } from "#lib/importedFrames.js";
+  import { importedFrames } from "#lib/importedFrames.js";
   import { indexLayout, loadLayout } from "#lib/layout.js";
-  import { loadProjectPatterns } from "#lib/patterns.js";
-  import { loadProjectPictures, picturesLoaded } from "#lib/pictureEffect.js";
+  import { picturesLoaded } from "#lib/pictureEffect.js";
   import { HEARTBEAT_MS, isOpen, popoutChannel } from "#lib/popout.js";
+  import { loadPreviewData } from "#lib/previewLoaders.svelte.js";
   import { composite } from "#lib/sequenceCompositor.js";
   import { normalizeProject, totalFrames } from "#lib/sequenceProject.js";
   import { createPreviewChannel, patterns } from "#lib/stores.js";
@@ -165,17 +165,10 @@
     }
   };
 
-  $effect(() => {
-    if (project && index) loadProjectPatterns(project, index);
-  });
-
-  $effect(() => {
-    if (project && index) loadImportedFrames(project, index);
-  });
-
-  $effect(() => {
-    if (project) loadProjectPictures(project);
-  });
+  loadPreviewData(
+    () => project,
+    () => index,
+  );
 
   let colors = $derived.by(() => {
     // Imported frames arrive a few at a time

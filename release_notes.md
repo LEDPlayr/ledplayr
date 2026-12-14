@@ -18,6 +18,9 @@ Draft
 - Shows keep steady timing, and the web app keeps answering, while sequences are baked,
   uploaded, synced or opened in the editor. A long bake could hold everything up for
   half a second.
+- Dragging and editing clips in the sequence editor no longer asks LEDPlayr for
+  pictures and imported sequences each time. They're only fetched again when what a
+  clip shows changes.
 - A picture over 64 MB is refused. Pictures are made small enough for the lights before
   they're uploaded, so they're far smaller than that.
 - Saved camera views can be deleted on the Test Display page, with the button beside

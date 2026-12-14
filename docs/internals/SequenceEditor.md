@@ -51,7 +51,17 @@ when it's loaded, and is the only place that has to know about earlier versions.
 
 ## Editing
 
-The editor page changes the project in place: it's a deep `$state`, and the timeline
+The editor page is put together from parts in `web/src/lib`, each with its own tests:
+
+- `EditorDocument`: the project, its history, loading and saving
+- `Transport`: playing, the playhead, and the audio kept in time with it
+- `EditorSelection`: what's selected, where pasted things go, and the clipboard
+- `PopoutLink`: the editor's side of the pop-out preview
+- `PreviewSize`: the height the preview's given when the editor fills the window
+- `TimelinePointer`: what the pointer does on the timeline, such as dragging and
+  resizing clips, drawing a box to select, and panning
+
+The page changes the project in place: it's a deep `$state`, and the timeline
 and the clip forms bind to it. Undo works from copies of it instead. `SnapshotHistory`
 (`web/src/lib/history.svelte.ts`) is given a snapshot whenever the project changes, by
 an effect that reads the whole of it, so nothing that changes it is missed. It keeps the
@@ -262,3 +272,9 @@ everything else, such as changes to the project, saved or not. Each says it's th
 every second, so the other knows when it's gone, even if its window crashed: the editor
 shows its own preview again, and the pop-out says the editor isn't open, until an editor
 for the project opens and finds it.
+
+Both previews fetch what a project shows before drawing it, with `loadPreviewData`
+(`previewLoaders.svelte.ts`): its patterns, the frames of its imported clips, and its
+pictures. Each is fetched again only when what it needs changes. For an imported clip,
+that's its sequence, offset, speed and length, not where it starts, so dragging clips
+about fetches nothing.

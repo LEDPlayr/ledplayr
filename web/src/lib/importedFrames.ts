@@ -66,15 +66,14 @@ export function storeFrames(
   importedFrames.update((n) => n + 1);
 }
 
-/** Which frame of the sequence a clip shows on a frame of the project */
+/** Which frame of the sequence a clip shows, `into` frames from its start */
 function sourceFrame(
-  clip: Clip,
-  effect: ImportedClipEffect,
-  frame: number,
+  into: number,
+  clip: { speed: number; offset_ms: number },
   stepTimeMs: number,
   sourceStepTimeMs: number,
 ): number {
-  const ms = (frame - clip.start_frame) * stepTimeMs * clip.speed + effect.offset_ms;
+  const ms = into * stepTimeMs * clip.speed + clip.offset_ms;
   // Allow for rounding, so the same step times give the same frames
   return Math.floor(ms / sourceStepTimeMs + 1e-6);
 }
@@ -92,7 +91,8 @@ export function importedColors(
   const off = () => nodes.map(() => ({ r: 0, g: 0, b: 0 }));
   const source = sources.get(keyOf(index, effect.sequence));
   if (!source) return off();
-  const at = sourceFrame(clip, effect, frame, stepTimeMs, source.stepTimeMs);
+  const span = { speed: clip.speed, offset_ms: effect.offset_ms };
+  const at = sourceFrame(frame - clip.start_frame, span, stepTimeMs, source.stepTimeMs);
   if (at < 0 || at >= source.frameCount) return off();
   const chunk = source.chunks.get(Math.floor(at / CHUNK));
   if (!chunk) return off();
@@ -133,6 +133,32 @@ async function fetchChunk(index: LayoutIndex, sequence: string, chunk: number) {
   await request;
 }
 
+/** What an imported clip shows, wherever it is on the timeline */
+export interface ImportedSpan {
+  sequence: string;
+  offset_ms: number;
+  speed: number;
+  length_frames: number;
+}
+
+/** The spans of sequences a project's imported clips show, each once. Moving a clip
+ * doesn't change them, so the frames aren't looked for again while it's dragged. */
+export function importedSpans(project: SequenceProject): ImportedSpan[] {
+  const spans = new Map<string, ImportedSpan>();
+  for (const clip of project.layers.flatMap((l) => l.clips)) {
+    const effect = clip.effect;
+    if (!isImported(effect)) continue;
+    const span = {
+      sequence: effect.sequence,
+      offset_ms: effect.offset_ms,
+      speed: clip.speed,
+      length_frames: clip.length_frames,
+    };
+    spans.set(JSON.stringify(span), span);
+  }
+  return [...spans.values()];
+}
+
 /** Fetch every frame a project's imported clips show. `onProgress` gets the fraction
  * done. */
 export async function loadImportedFrames(
@@ -140,31 +166,37 @@ export async function loadImportedFrames(
   index: LayoutIndex,
   onProgress: (fraction: number) => void = () => {},
 ): Promise<void> {
+  await loadSpans(importedSpans(project), project.step_time_ms, index, onProgress);
+}
+
+/** Fetch every frame some spans of sequences show, on a project of `stepTimeMs` */
+export async function loadSpans(
+  spans: ImportedSpan[],
+  stepTimeMs: number,
+  index: LayoutIndex,
+  onProgress: (fraction: number) => void = () => {},
+): Promise<void> {
   const wanted = new Map<string, Set<number>>();
-  // Each sequence's details, asked for once however many clips show it. The editor's
-  // effect that calls this only tracks what's read before the first await, so the
-  // clips are still read one at a time, waiting on each, as they always were.
+  // Each sequence's details, asked for once however many spans show it
   const metas = new Map<string, ReturnType<typeof getSequenceMeta>>();
-  for (const clip of project.layers.flatMap((l) => l.clips)) {
-    const effect = clip.effect;
-    if (!isImported(effect)) continue;
-    let request = metas.get(effect.sequence);
+  for (const span of spans) {
+    let request = metas.get(span.sequence);
     if (!request) {
-      request = getSequenceMeta({ path: { filename: effect.sequence } });
-      metas.set(effect.sequence, request);
+      request = getSequenceMeta({ path: { filename: span.sequence } });
+      metas.set(span.sequence, request);
     }
     const { data: meta } = await request;
     if (!meta) continue;
-    const ends = [clip.start_frame, clip.start_frame + clip.length_frames - 1].map((f) =>
-      sourceFrame(clip, effect, f, project.step_time_ms, meta.step_time_ms),
+    const ends = [0, span.length_frames - 1].map((f) =>
+      sourceFrame(f, span, stepTimeMs, meta.step_time_ms),
     );
     const first = Math.max(0, Math.min(...ends));
     const last = Math.min(meta.frame_count - 1, Math.max(...ends));
-    const chunks = wanted.get(effect.sequence) ?? new Set();
+    const chunks = wanted.get(span.sequence) ?? new Set();
     for (let c = Math.floor(first / CHUNK); c <= Math.floor(last / CHUNK); c++) {
-      if (!sources.get(keyOf(index, effect.sequence))?.chunks.has(c)) chunks.add(c);
+      if (!sources.get(keyOf(index, span.sequence))?.chunks.has(c)) chunks.add(c);
     }
-    wanted.set(effect.sequence, chunks);
+    wanted.set(span.sequence, chunks);
   }
 
   const all = [...wanted].flatMap(([sequence, chunks]) =>

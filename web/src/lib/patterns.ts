@@ -29,18 +29,32 @@ export async function loadPattern(name: Pattern, length: number): Promise<void> 
   await request;
 }
 
+/** The patterns a project shows, each once, at the lengths of what they're shown on */
+export function patternsWanted(
+  project: SequenceProject,
+  index: LayoutIndex,
+): { pattern: Pattern; length: number }[] {
+  const wanted = new Map<string, { pattern: Pattern; length: number }>();
+  for (const layer of project.layers) {
+    const lengths = targetNodeSets(index, layer.target).map((nodes) => nodes.length);
+    for (const { effect } of layer.clips) {
+      if (effect.kind !== "effect" || effect.effect !== "pattern") continue;
+      const { pattern, custom } = effect.params as unknown as PatternParams;
+      if (custom) continue;
+      for (const length of lengths) wanted.set(`${pattern}@${length}`, { pattern, length });
+    }
+  }
+  return [...wanted.values()];
+}
+
 /** Fetch every pattern a project needs, for the lengths of what it's used on */
 export async function loadProjectPatterns(
   project: SequenceProject,
   index: LayoutIndex,
 ): Promise<void> {
-  const needed = project.layers.flatMap((layer) => {
-    const lengths = targetNodeSets(index, layer.target).map((nodes) => nodes.length);
-    return layer.clips.flatMap(({ effect }) => {
-      if (effect.kind !== "effect" || effect.effect !== "pattern") return [];
-      const { pattern, custom } = effect.params as unknown as PatternParams;
-      return custom ? [] : lengths.map((length) => loadPattern(pattern, length));
-    });
-  });
-  await Promise.all(needed);
+  await loadPatterns(patternsWanted(project, index));
+}
+
+export async function loadPatterns(wanted: { pattern: Pattern; length: number }[]) {
+  await Promise.all(wanted.map(({ pattern, length }) => loadPattern(pattern, length)));
 }
