@@ -5537,6 +5537,7 @@
           "unwired",
           "empty_playlist",
           "out_of_date",
+          "project_changed",
           "missing_file",
           "low_battery",
           "receiver_closed",

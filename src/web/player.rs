@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
 use axum::{
     extract,
@@ -95,9 +95,15 @@ pub async fn get_attention(extract::State(state): extract::State<Arc<Mutex<State
             playlists.extend(db::get_playlist(&mut state.db_conn, playlist.name)?);
         }
         let buttons = db::get_buttons(&mut state.db_conn)?;
-        Ok((layout, schedules, playlists, buttons))
+        let projects: HashMap<String, String> = super::projects::read_projects(&state.cfg)?
+            .into_iter()
+            .filter_map(|(name, project)| {
+                Some((name, project.get("fingerprint")?.as_str()?.to_owned()))
+            })
+            .collect();
+        Ok((layout, schedules, playlists, buttons, projects))
     };
-    let (layout, schedules, playlists, buttons) = match facts() {
+    let (layout, schedules, playlists, buttons, projects) = match facts() {
         Ok(facts) => facts,
         Err(e) => return APIError::UnexpectedError(e).into_response(),
     };
@@ -121,6 +127,7 @@ pub async fn get_attention(extract::State(state): extract::State<Arc<Mutex<State
         buttons: &buttons,
         receivers: cfg.receivers.as_deref().unwrap_or_default(),
         open: &state.buttons.open,
+        projects: &projects,
     }))
     .into_response()
 }

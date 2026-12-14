@@ -15,6 +15,7 @@
   import Delete from "#lib/components/Delete.svelte";
   import FormDialog from "#lib/components/FormDialog.svelte";
   import { copyName, duplicateProject, projectNameProblem } from "#lib/projectName.js";
+  import { bakeSaved } from "#lib/rebake.js";
   import { DEFAULT_STEP_TIME_MS, FRAME_RATES, PROJECT_VERSION } from "#lib/sequenceProject.js";
   import { notify } from "#lib/utils.js";
   import { resolve } from "$app/paths";
@@ -33,6 +34,24 @@
   onMount(async () => {
     await loadProjects();
   });
+
+  /** The project being baked from its card, and how far it's got */
+  let baking: { name: string; progress: number } | undefined = $state();
+
+  async function bake(name: string) {
+    baking = { name, progress: 0 };
+    const baked = await bakeSaved(name, (progress) => (baking = { name, progress }));
+    baking = undefined;
+    if (baked.error) {
+      notify(baked.error, "error");
+    } else {
+      const chapters = baked.chapters
+        ? `, and ${baked.chapters} chapter${baked.chapters === 1 ? "" : "s"} in the playlist ${baked.playlist}`
+        : "";
+      notify(`Baked ${name}${chapters}`, "success");
+    }
+    await loadProjects();
+  }
 
   const loadProjects = async () => {
     const { data, error } = await listProjects();
@@ -192,15 +211,22 @@
             </div>
             <div class="flex flex-none items-center gap-1">
               {#if p.needs_baking}
-                <!-- Baking's done in the editor, where it can be tried first -->
-                <span
-                  class="tooltip tooltip-left text-warning flex size-8 items-center justify-center"
-                  data-tip="Needs baking: {BAKE_REASONS[p.needs_baking]}"
-                  role="img"
-                  aria-label="{p.name} needs baking: {BAKE_REASONS[p.needs_baking]}"
+                <!-- It bakes as it was last saved, as the Sequences page's rebake does -->
+                <button
+                  class="tooltip tooltip-right btn btn-ghost btn-sm btn-square text-warning"
+                  data-tip={baking?.name === p.name
+                    ? `Baking ${Math.round(baking.progress * 100)}%`
+                    : `${BAKE_REASONS[p.needs_baking]}. Click to bake it.`}
+                  aria-label="Bake {p.name}: {BAKE_REASONS[p.needs_baking]}"
+                  disabled={baking !== undefined}
+                  onclick={() => bake(p.name)}
                   data-testid="needs-baking">
-                  <PhFireDuotone />
-                </span>
+                  {#if baking?.name === p.name}
+                    <span class="loading loading-spinner loading-xs"></span>
+                  {:else}
+                    <PhFireDuotone />
+                  {/if}
+                </button>
               {/if}
               <button
                 class="btn btn-ghost btn-sm btn-square"

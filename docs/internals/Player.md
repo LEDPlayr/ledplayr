@@ -114,6 +114,7 @@ network:
 | `Unwired` | Lights aren't wired to any controller |
 | `EmptyPlaylist` | A playlist that a schedule that's turned on will play, now or later, has nothing in it to play |
 | `OutOfDate` | A baked sequence's layout fingerprint isn't the layout's |
+| `ProjectChanged` | A scheduled sequence's project fingerprint isn't its project's, as it was last saved: the show plays an older version. Projects and sequences from before fingerprints were kept are never said to have changed. |
 | `MissingFile` | A sequence's file, or its audio, is missing |
 | `LowBattery` | A button's battery is below 20% |
 | `ReceiverClosed` | A receiver's port isn't open |

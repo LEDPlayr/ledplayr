@@ -22,19 +22,20 @@ export async function outOfDateSequences(): Promise<SequenceMeta[]> {
   return all.filter((s) => s !== undefined).filter((s) => s.out_of_date);
 }
 
-/**
- * Bake a sequence from its project again, using the layout as it is now. A chapter's
- * sequence bakes the whole project, with all of its chapters.
- */
-export async function rebake(
-  sequence: SequenceMeta,
-  onProgress: (fraction: number) => void,
-): Promise<Baked> {
-  const failed = (error: string): Baked => ({ error, chapters: 0, sequences: [] });
-  if (!sequence.source_project) return failed("It wasn't made from a project");
+/** A bake that didn't happen, and why */
+const failed = (error: string): Baked => ({ error, chapters: 0, sequences: [] });
 
-  const { data: raw } = await getProject({ path: { name: sequence.source_project } });
-  if (!raw) return failed(`The project "${sequence.source_project}" doesn't exist`);
+/**
+ * Bake a project as it was last saved, without opening it, using the layout as it is now.
+ * Its sequence is `<name>.fseq`, unless it's said.
+ */
+export async function bakeSaved(
+  name: string,
+  onProgress: (fraction: number) => void,
+  filename = `${name}.fseq`,
+): Promise<Baked> {
+  const { data: raw } = await getProject({ path: { name } });
+  if (!raw) return failed(`The project "${name}" doesn't exist`);
   const project = normalizeProject(raw);
   const { data: layout, error } = await getLayout();
   if (!layout) return failed(error?.error ?? "The layout couldn't be loaded");
@@ -43,12 +44,24 @@ export async function rebake(
   const scenesByName: Record<string, Scene> = Object.fromEntries(
     scenes.map((s) => [s.name, s]),
   );
-  const isChapter = chapterFilenames(project.name, chapters(project)).includes(sequence.name);
+  const isChapter = chapterFilenames(project.name, chapters(project)).includes(filename);
   return bakeProject(
     project,
     indexLayout(layout),
     scenesByName,
-    isChapter ? `${project.name}.fseq` : sequence.name,
+    isChapter ? `${project.name}.fseq` : filename,
     onProgress,
   );
+}
+
+/**
+ * Bake a sequence from its project again, using the layout as it is now. A chapter's
+ * sequence bakes the whole project, with all of its chapters.
+ */
+export async function rebake(
+  sequence: SequenceMeta,
+  onProgress: (fraction: number) => void,
+): Promise<Baked> {
+  if (!sequence.source_project) return failed("It wasn't made from a project");
+  return bakeSaved(sequence.source_project, onProgress, sequence.name);
 }

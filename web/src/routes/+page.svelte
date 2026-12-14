@@ -49,8 +49,13 @@
   }
 
   /** A page's name, from its link, like `Controllers` from `/controllers` */
+  /** Pages whose name in the menu isn't their address's */
+  const PAGE_NAMES: Record<string, string> = {
+    "/layout": "Layout & Groups",
+    "/editor": "Sequence Editor",
+  };
   const pageName = (link: string) =>
-    link === "/layout" ? "Layout & Groups" : link.charAt(1).toUpperCase() + link.slice(2);
+    PAGE_NAMES[link] ?? link.charAt(1).toUpperCase() + link.slice(2);
 
   async function check() {
     const { data } = await getAttention();

@@ -665,6 +665,7 @@ export const ProblemKind = {
   UNWIRED: "unwired",
   EMPTY_PLAYLIST: "empty_playlist",
   OUT_OF_DATE: "out_of_date",
+  PROJECT_CHANGED: "project_changed",
   MISSING_FILE: "missing_file",
   LOW_BATTERY: "low_battery",
   RECEIVER_CLOSED: "receiver_closed",

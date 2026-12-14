@@ -12,7 +12,7 @@ open it.
 
 A project that needs baking has a 🔥 sign on its card, beside Duplicate and Delete: it's
 never been baked, it's changed since it was, or the layout has. Hover over the sign to
-see which. Bake it from the editor, and the sign goes.
+see which, and click it to bake the project as it was last saved, without opening it.
 
 **Duplicate** copies a project under a new name, to start another from it. The copy
 bakes to a sequence of its own name, so it doesn't replace the original's.

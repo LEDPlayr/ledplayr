@@ -34,6 +34,8 @@ pub enum ProblemKind {
     EmptyPlaylist,
     /// A sequence was baked before the layout last changed
     OutOfDate,
+    /// A project's been changed since the sequence the show plays was baked from it
+    ProjectChanged,
     /// A sequence's file, or its audio, is missing
     MissingFile,
     /// A button's battery is running out
@@ -71,6 +73,8 @@ pub struct Facts<'a> {
     pub receivers: &'a [ReceiverConfig],
     /// The receivers whose port is open, by name
     pub open: &'a HashSet<String>,
+    /// Each project's fingerprint, as it was last saved, by name, if it has one
+    pub projects: &'a HashMap<String, String>,
 }
 
 /// Buttons report at least every 5 minutes, so one quiet for this long needs looking at
@@ -419,6 +423,45 @@ fn check_playlists(facts: &Facts, now: NaiveDateTime, problems: &mut Vec<Problem
         }
     }
 
+    // A project's chapters are baked with it, so it's named once
+    let mut changed: Vec<String> = Vec::new();
+    for sequence in scheduled_sequences(facts, now) {
+        let (Some(project), Some(baked)) =
+            (&sequence.source_project, &sequence.project_fingerprint)
+        else {
+            continue;
+        };
+        if facts
+            .projects
+            .get(project)
+            .is_some_and(|saved| saved != baked)
+            && !changed.contains(project)
+        {
+            changed.push(project.clone());
+        }
+    }
+    if !changed.is_empty() {
+        problems.push(problem(
+            ProblemKind::ProjectChanged,
+            format!(
+                "{} {} changed since {} baked, so the show plays {} from before.",
+                list(&changed),
+                if changed.len() == 1 { "has" } else { "have" },
+                if changed.len() == 1 {
+                    "it was"
+                } else {
+                    "they were"
+                },
+                if changed.len() == 1 {
+                    "the version"
+                } else {
+                    "the versions"
+                },
+            ),
+            Some("/editor"),
+        ));
+    }
+
     for sequence in scheduled_sequences(facts, now) {
         let name = sequence_name(&sequence.name);
         let message = if !(facts.exists)(&sequence.name, false) {
@@ -571,6 +614,7 @@ mod tests {
         buttons: Vec<Button>,
         receivers: Vec<ReceiverConfig>,
         open: HashSet<String>,
+        projects: HashMap<String, String>,
     }
 
     impl World {
@@ -592,6 +636,7 @@ mod tests {
                 buttons: Vec::new(),
                 receivers: Vec::new(),
                 open: HashSet::new(),
+                projects: HashMap::new(),
             }
         }
 
@@ -608,6 +653,7 @@ mod tests {
                 buttons: &self.buttons,
                 receivers: &self.receivers,
                 open: &self.open,
+                projects: &self.projects,
             })
             .into_iter()
             .map(|p| (p.kind, p.message))
@@ -885,6 +931,50 @@ mod tests {
                 "jingle was baked before the layout last changed, so might not look right.".into()
             )]
         );
+    }
+
+    #[test]
+    fn a_project_changed_since_its_scheduled_sequence_was_baked() {
+        let mut world = World::new();
+        world.playlists[0].1[0].sequence.project_fingerprint = Some("a".into());
+        world.projects.insert("Project".into(), "a".into());
+        assert_eq!(world.check(), []);
+
+        // Its chapters are its sequences too, but it's only said once
+        let mut chapter = sequence(2, "Project - Loop.fseq", &layout());
+        chapter.project_fingerprint = Some("a".into());
+        world.playlists[0].1.push(SequencePlus {
+            enabled: true,
+            play_once: false,
+            times: 1,
+            sequence: chapter,
+        });
+        world.projects.insert("Project".into(), "b".into());
+        assert_eq!(
+            world.check(),
+            [(
+                ProblemKind::ProjectChanged,
+                "Project has changed since it was baked, so the show plays the version from before."
+                    .into()
+            )]
+        );
+
+        // One that isn't scheduled doesn't matter yet
+        world.schedules.clear();
+        assert!(!world
+            .check()
+            .iter()
+            .any(|(k, _)| *k == ProblemKind::ProjectChanged));
+    }
+
+    #[test]
+    fn a_project_or_sequence_without_a_fingerprint_is_not_said_to_have_changed() {
+        let mut world = World::new();
+        world.projects.insert("Project".into(), "b".into());
+        assert_eq!(world.check(), []);
+        world.playlists[0].1[0].sequence.project_fingerprint = Some("a".into());
+        world.projects.clear();
+        assert_eq!(world.check(), []);
     }
 
     #[test]

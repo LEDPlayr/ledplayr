@@ -14,6 +14,7 @@ to where it's put right.
 | *Models* aren't wired to a controller, so won't light. | Wire them, on the Controllers page or with **Controller** on the Layout page. "3 of Tree's 100 lights" means part of a model is wired and part isn't. |
 | The *name* playlist is scheduled, but has nothing in it to play. | Add sequences to it, or turn on the ones that are turned off. |
 | *Sequences* were baked before the layout last changed, so might not look right. | **Bake them all again** on the Sequences page. |
+| *Project* has changed since it was baked, so the show plays the version from before. | Bake it again, with 🔥 on its card on the Sequence Editor page, or from the editor. Only projects whose sequences are scheduled are said. |
 | *Sequence*'s file is missing, so it can't be played. | Upload it again, bake it again from its project, or pull it from another LEDPlayr. |
 | *Sequence*'s audio, *file*, is missing, so it'll play without it. | Upload the audio again on the Audio page. |
 | *Buttons* are low on battery. | Change or charge their batteries. Low is below 20%. |
