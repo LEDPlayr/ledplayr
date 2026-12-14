@@ -1,4 +1,5 @@
 use axum::{extract, Json};
+use diesel::SqliteConnection;
 
 use crate::{
     db::{
@@ -6,7 +7,6 @@ use crate::{
         models::{NewScene, Scene},
     },
     models::Status,
-    state::State,
     web::{
         error::{ok, APIError, Found, Reply},
         AppState,
@@ -26,7 +26,7 @@ use crate::{
     tag = "Scenes"
 )]
 pub async fn list_scenes(extract::State(state): AppState) -> Reply<Vec<Scene>> {
-    Ok(Json(db::get_scenes(&mut state.lock().db_conn)?))
+    Ok(Json(db::get_scenes(&mut state.db.lock())?))
 }
 
 /// Get a scene
@@ -50,7 +50,7 @@ pub async fn get_scene(
     extract::Path(scene): extract::Path<String>,
 ) -> Reply<Scene> {
     Ok(Json(
-        db::get_scene(&mut state.lock().db_conn, &scene)?.found("Scene")?,
+        db::get_scene(&mut state.db.lock(), &scene)?.found("Scene")?,
     ))
 }
 
@@ -73,7 +73,7 @@ pub async fn new_scene(
     extract::State(state): AppState,
     Json(scene): Json<NewScene>,
 ) -> Reply<Status> {
-    save_scene(&mut state.lock(), scene, true)
+    save_scene(&mut state.db.lock(), scene, true)
 }
 
 /// Update a scene
@@ -99,7 +99,7 @@ pub async fn update_scene(
     Json(mut scene): Json<NewScene>,
 ) -> Reply<Status> {
     scene.name = scene_name;
-    save_scene(&mut state.lock(), scene, false)
+    save_scene(&mut state.db.lock(), scene, false)
 }
 
 /// Delete a scene
@@ -122,21 +122,21 @@ pub async fn del_scene(
     extract::State(state): AppState,
     extract::Path(scene): extract::Path<String>,
 ) -> Reply<Status> {
-    db::del_scene(&mut state.lock().db_conn, &scene)?.found("Scene")?;
+    db::del_scene(&mut state.db.lock(), &scene)?.found("Scene")?;
     ok()
 }
 
 /// Saves the scene, refusing a name that's taken if `only_new`
-fn save_scene(state: &mut State, scene: NewScene, only_new: bool) -> Reply<Status> {
+fn save_scene(conn: &mut SqliteConnection, scene: NewScene, only_new: bool) -> Reply<Status> {
     if scene.name.is_empty() {
         return Err(APIError::BadRequest("Name cannot be empty".into()));
     }
-    if only_new && db::get_scene(&mut state.db_conn, &scene.name)?.is_some() {
+    if only_new && db::get_scene(conn, &scene.name)?.is_some() {
         return Err(APIError::Conflict(format!(
             "There's already a scene called {}",
             scene.name
         )));
     }
-    db::new_scene(&mut state.db_conn, scene)?;
+    db::new_scene(conn, scene)?;
     ok()
 }

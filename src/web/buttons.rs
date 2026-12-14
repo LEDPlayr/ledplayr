@@ -64,7 +64,7 @@ pub struct Tried {
     tag = "Buttons"
 )]
 pub async fn list_buttons(extract::State(state): AppState) -> Reply<Vec<Button>> {
-    Ok(Json(db::get_buttons(&mut state.lock().db_conn)?))
+    Ok(Json(db::get_buttons(&mut state.db.lock())?))
 }
 
 /// List receivers
@@ -79,7 +79,7 @@ pub async fn list_buttons(extract::State(state): AppState) -> Reply<Vec<Button>>
     tag = "Buttons"
 )]
 pub async fn list_receivers(extract::State(state): AppState) -> Json<Vec<Receiver>> {
-    let state = state.lock();
+    let open = state.buttons.lock().open.clone();
     Json(
         state
             .cfg
@@ -89,7 +89,7 @@ pub async fn list_receivers(extract::State(state): AppState) -> Json<Vec<Receive
             .map(|r| Receiver {
                 name: r.name.clone(),
                 device: r.device.clone(),
-                open: state.buttons.open.contains(&r.name),
+                open: open.contains(&r.name),
             })
             .collect(),
     )
@@ -148,7 +148,7 @@ pub async fn get_button(
     extract::State(state): AppState,
     extract::Path(button_id): extract::Path<i32>,
 ) -> Reply<Button> {
-    let button = db::get_button(&mut state.lock().db_conn, button_id)?;
+    let button = db::get_button(&mut state.db.lock(), button_id)?;
     Ok(Json(button.found(&format!("Button {button_id}"))?))
 }
 
@@ -170,7 +170,7 @@ pub async fn new_button(
     Json(settings): Json<ButtonSettings>,
 ) -> Result<(StatusCode, Json<Button>), APIError> {
     let key = button::new_key();
-    let button = db::add_button(&mut state.lock().db_conn, &settings, &key)?;
+    let button = db::add_button(&mut state.db.lock(), &settings, &key)?;
     Ok((StatusCode::CREATED, Json(button)))
 }
 
@@ -212,7 +212,7 @@ pub async fn update_button(
     // Made before it's known whether it's needed, so the lock isn't held making it
     let fresh = button::new_key();
     let button = db::put_button(
-        &mut state.lock().db_conn,
+        &mut state.db.lock(),
         button_id,
         &put.settings,
         put.key.as_deref(),
@@ -242,7 +242,7 @@ pub async fn new_button_key(
     extract::Path(button_id): extract::Path<i32>,
 ) -> Reply<Button> {
     let key = button::new_key();
-    let button = db::set_button_key(&mut state.lock().db_conn, button_id, &key)?;
+    let button = db::set_button_key(&mut state.db.lock(), button_id, &key)?;
     Ok(Json(button.found(&format!("Button {button_id}"))?))
 }
 
@@ -291,6 +291,6 @@ pub async fn del_button(
     extract::State(state): AppState,
     extract::Path(button_id): extract::Path<i32>,
 ) -> Reply<Status> {
-    db::del_button(&mut state.lock().db_conn, button_id)?.found(&format!("Button {button_id}"))?;
+    db::del_button(&mut state.db.lock(), button_id)?.found(&format!("Button {button_id}"))?;
     ok()
 }

@@ -5,6 +5,7 @@ use std::{
 
 use chrono::{DateTime, Local};
 use diesel::SqliteConnection;
+use parking_lot::Mutex;
 use tokio::sync::mpsc::Sender;
 use tokio::time::Instant;
 
@@ -13,17 +14,52 @@ use crate::{
     models::{PlayerState, PlayerStatus},
 };
 
+/// What the server's tasks share. Each part has its own lock, held briefly and never
+/// while reading or writing a file, so one part being busy doesn't hold up the others.
 pub struct State {
+    /// Never changes once the server's started
     pub cfg: Config,
-    pub db_conn: SqliteConnection,
+    pub db: Mutex<SqliteConnection>,
+    /// Asks the player to start or stop something
     pub player_ctrl: Sender<PlayerState>,
-    pub player_status: PlayerStatus,
-    /// What the player is playing, if anything
-    pub playing: Option<Playing>,
-    /// Controllers the player couldn't send to the last time it tried, by their ID
-    pub unreachable: HashMap<String, Unreachable>,
+    pub player: Mutex<Player>,
     /// What's known about buttons that isn't kept in the database
-    pub buttons: Buttons,
+    pub buttons: Mutex<Buttons>,
+    /// Held while the layout's saved, so two saves can't both pass its revision check
+    pub layout: Mutex<()>,
+}
+
+impl State {
+    pub fn new(cfg: Config, db: SqliteConnection, player_ctrl: Sender<PlayerState>) -> Self {
+        Self {
+            cfg,
+            db: Mutex::new(db),
+            player_ctrl,
+            player: Mutex::new(Player::default()),
+            buttons: Mutex::new(Buttons::default()),
+            layout: Mutex::new(()),
+        }
+    }
+}
+
+/// What the player's doing, for the home page
+#[derive(Debug)]
+pub struct Player {
+    pub status: PlayerStatus,
+    /// What it's playing, if anything
+    pub playing: Option<Playing>,
+    /// Controllers it couldn't send to the last time it tried, by their ID
+    pub unreachable: HashMap<String, Unreachable>,
+}
+
+impl Default for Player {
+    fn default() -> Self {
+        Self {
+            status: PlayerStatus::Stopped,
+            playing: None,
+            unreachable: HashMap::new(),
+        }
+    }
 }
 
 /// What's known about buttons that isn't kept in the database

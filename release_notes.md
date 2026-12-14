@@ -15,6 +15,9 @@ Draft
 - Syncing a large sequence or audio file, or opening a large log, no longer needs room
   for all of it in memory, which a Raspberry Pi might not have. LEDPlayr keeps working
   while a log opens.
+- Shows keep steady timing, and the web app keeps answering, while sequences are baked,
+  uploaded, synced or opened in the editor. A long bake could hold everything up for
+  half a second.
 - A picture over 64 MB is refused. Pictures are made small enough for the lights before
   they're uploaded, so they're far smaller than that.
 - Saved camera views can be deleted on the Test Display page, with the button beside

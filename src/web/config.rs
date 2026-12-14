@@ -1,5 +1,4 @@
 use axum::{extract, Json};
-use parking_lot::Mutex;
 
 use crate::{
     audio, bluetooth, clock, db,
@@ -136,8 +135,8 @@ pub async fn disconnect_bluetooth_device(Json(request): Json<BluetoothConnect>) 
 }
 
 /// The device shows play on
-fn chosen_device(state: &Mutex<State>) -> anyhow::Result<Option<String>> {
-    db::get_setting(&mut state.lock().db_conn, db::AUDIO_DEVICE)
+fn chosen_device(state: &State) -> anyhow::Result<Option<String>> {
+    db::get_setting(&mut state.db.lock(), db::AUDIO_DEVICE)
 }
 
 /// List available audio devices
@@ -186,12 +185,12 @@ pub async fn set_audio_device(
     }
     // The system's own output is what plays when nothing's chosen
     let device = Some(request.device_name.as_str()).filter(|d| *d != audio::SYSTEM_DEFAULT);
-    db::set_setting(&mut state.lock().db_conn, db::AUDIO_DEVICE, device)?;
+    db::set_setting(&mut state.db.lock(), db::AUDIO_DEVICE, device)?;
     ok()
 }
 
 /// Read or set the volume of the device shows play on, off the async runtime
-async fn volume(state: &Mutex<State>, set: Option<SetVolume>) -> Reply<Option<Volume>> {
+async fn volume(state: &State, set: Option<SetVolume>) -> Reply<Option<Volume>> {
     let device = chosen_device(state)?.unwrap_or_else(|| audio::SYSTEM_DEFAULT.into());
     let volume = tokio::task::spawn_blocking(move || match set {
         Some(set) => audio::set_volume(&device, set.level, set.muted),

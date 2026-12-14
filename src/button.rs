@@ -3,7 +3,6 @@
 
 use std::{io, sync::Arc, time::Duration};
 
-use parking_lot::Mutex;
 use rand::RngExt;
 use serde::{Deserialize, Serialize};
 use tokio::{
@@ -145,8 +144,8 @@ fn player_state(action: Action, target: &str) -> Option<PlayerState> {
 }
 
 /// Tell the player, returning whether it was told
-async fn run(state: &Arc<Mutex<State>>, next: PlayerState) -> bool {
-    let ctrl = state.lock().player_ctrl.clone();
+async fn run(state: &Arc<State>, next: PlayerState) -> bool {
+    let ctrl = state.player_ctrl.clone();
     match ctrl.send(next).await {
         Ok(()) => true,
         Err(e) => {
@@ -157,7 +156,7 @@ async fn run(state: &Arc<Mutex<State>>, next: PlayerState) -> bool {
 }
 
 /// Do what a message from a button says
-pub async fn handle(state: &Arc<Mutex<State>>, source: &Source, message: Message) -> Outcome {
+pub async fn handle(state: &Arc<State>, source: &Source, message: Message) -> Outcome {
     let id = i32::from(message.button);
     let now = chrono::Utc::now().timestamp();
     let refused = |what: &str| {
@@ -168,8 +167,8 @@ pub async fn handle(state: &Arc<Mutex<State>>, source: &Source, message: Message
     };
 
     let next = {
-        let mut state = state.lock();
-        let button = match db::get_button(&mut state.db_conn, id) {
+        let conn = &mut *state.db.lock();
+        let button = match db::get_button(conn, id) {
             Ok(button) => button,
             Err(e) => {
                 tracing::error!("Couldn't read button {id}: {e}");
@@ -192,21 +191,24 @@ pub async fn handle(state: &Arc<Mutex<State>>, source: &Source, message: Message
                 let battery = battery
                     .filter(|b| b.is_finite())
                     .map(|b| b.clamp(0.0, 100.0));
-                if let Err(e) = db::set_button_status(&mut state.db_conn, id, battery, &error, now)
-                {
+                if let Err(e) = db::set_button_status(conn, id, battery, &error, now) {
                     tracing::error!("Couldn't keep button {id}'s status: {e}");
                 }
                 return Outcome::Status { accepted: true };
             }
             (Some(button), Body::Press { kind, seq }) => {
-                let resent = matches!(
-                    state.buttons.presses.get(&id),
-                    Some((last, at)) if *last == seq && at.elapsed() < RESEND_WINDOW
-                );
-                if !resent {
-                    state.buttons.presses.insert(id, (seq, Instant::now()));
-                }
-                if let Err(e) = db::button_heard(&mut state.db_conn, id, !resent, now) {
+                let resent = {
+                    let presses = &mut state.buttons.lock().presses;
+                    let resent = matches!(
+                        presses.get(&id),
+                        Some((last, at)) if *last == seq && at.elapsed() < RESEND_WINDOW
+                    );
+                    if !resent {
+                        presses.insert(id, (seq, Instant::now()));
+                    }
+                    resent
+                };
+                if let Err(e) = db::button_heard(conn, id, !resent, now) {
                     tracing::error!("Couldn't note that button {id} was heard: {e}");
                 }
                 let (action, target) = button.action(kind);
@@ -256,10 +258,9 @@ fn describe(source: &Source) -> String {
 
 /// Press a button from the UI, to try what it does. Returns whether it did something, or
 /// `None` if there's no such button.
-pub async fn try_press(state: &Arc<Mutex<State>>, id: i32, kind: PressKind) -> Option<bool> {
+pub async fn try_press(state: &Arc<State>, id: i32, kind: PressKind) -> Option<bool> {
     let next = {
-        let mut state = state.lock();
-        let button = db::get_button(&mut state.db_conn, id).ok().flatten()?;
+        let button = db::get_button(&mut state.db.lock(), id).ok().flatten()?;
         let (action, target) = button.action(kind);
         player_state(action, target)
     };
@@ -324,7 +325,7 @@ async fn read_line<R: AsyncBufRead + Unpin>(reader: &mut R) -> io::Result<Line> 
 pub async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
     stream: S,
     name: &str,
-    state: &Arc<Mutex<State>>,
+    state: &Arc<State>,
     cancel: &CancellationToken,
 ) -> io::Result<()> {
     let source = Source::Receiver(name.into());
@@ -366,14 +367,9 @@ pub async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
 }
 
 /// Listen to every receiver in the config until LEDPlayr stops
-pub async fn listen(state: Arc<Mutex<State>>, cancel: CancellationToken) {
-    let (receivers, old) = {
-        let state = state.lock();
-        (
-            state.cfg.receivers.clone().unwrap_or_default(),
-            state.cfg.buttons.is_some(),
-        )
-    };
+pub async fn listen(state: Arc<State>, cancel: CancellationToken) {
+    let receivers = state.cfg.receivers.clone().unwrap_or_default();
+    let old = state.cfg.buttons.is_some();
     if old {
         tracing::warn!(
             "[[buttons]] in the config isn't used any more. Buttons are heard through [[receivers]]: see docs/internals/ButtonProtocol.md"
@@ -389,7 +385,7 @@ pub async fn listen(state: Arc<Mutex<State>>, cancel: CancellationToken) {
 }
 
 /// Listen to a receiver, opening its port again whenever it goes
-async fn watch(state: Arc<Mutex<State>>, cancel: CancellationToken, receiver: ReceiverConfig) {
+async fn watch(state: Arc<State>, cancel: CancellationToken, receiver: ReceiverConfig) {
     let ReceiverConfig {
         name,
         device,
@@ -427,8 +423,8 @@ async fn watch(state: Arc<Mutex<State>>, cancel: CancellationToken, receiver: Re
 }
 
 /// Note whether a receiver's port is open
-fn set_open(state: &Arc<Mutex<State>>, name: &str, open: bool) {
-    let receivers = &mut state.lock().buttons.open;
+fn set_open(state: &Arc<State>, name: &str, open: bool) {
+    let receivers = &mut state.buttons.lock().open;
     if open {
         receivers.insert(name.into());
     } else {
@@ -445,9 +441,9 @@ mod tests {
     };
 
     use super::*;
-    use crate::{config::Config, db::models::ButtonSettings, models::PlayerStatus};
+    use crate::{config::Config, db::models::ButtonSettings};
 
-    fn state() -> (Arc<Mutex<State>>, mpsc::Receiver<PlayerState>) {
+    fn state() -> (Arc<State>, mpsc::Receiver<PlayerState>) {
         let mut db_conn = SqliteConnection::establish(":memory:").unwrap();
         db::run_migrations(&mut db_conn).unwrap();
         let (player_ctrl, player) = mpsc::channel(10);
@@ -461,20 +457,11 @@ mod tests {
             buttons: None,
             bluetooth: None,
         };
-        let state = State {
-            cfg,
-            db_conn,
-            player_ctrl,
-            player_status: PlayerStatus::Stopped,
-            playing: None,
-            unreachable: Default::default(),
-            buttons: Default::default(),
-        };
-        (Arc::new(Mutex::new(state)), player)
+        (Arc::new(State::new(cfg, db_conn, player_ctrl)), player)
     }
 
     /// Adds a button whose short press plays the playlist "Carols"
-    fn add(state: &Arc<Mutex<State>>, receiver: Option<&str>) -> Button {
+    fn add(state: &Arc<State>, receiver: Option<&str>) -> Button {
         let settings = ButtonSettings {
             name: "Gate".into(),
             receiver: receiver.map(Into::into),
@@ -485,7 +472,7 @@ mod tests {
             long_action: Action::Stop,
             long_target: String::new(),
         };
-        db::add_button(&mut state.lock().db_conn, &settings, &new_key()).unwrap()
+        db::add_button(&mut state.db.lock(), &settings, &new_key()).unwrap()
     }
 
     fn press(button: &Button, kind: &str, seq: u16) -> String {
@@ -652,7 +639,7 @@ mod tests {
             .unwrap()
             .unwrap()
             .contains(r#""seq":11"#));
-        let kept = db::get_button(&mut state.lock().db_conn, gate.id)
+        let kept = db::get_button(&mut state.db.lock(), gate.id)
             .unwrap()
             .unwrap();
         assert_eq!((kept.battery, kept.error.as_str()), (Some(100.0), "Low"));
@@ -719,7 +706,7 @@ mod tests {
         let (state, _) = state();
         let ids: Vec<i32> = (0..3).map(|_| add(&state, None).id).collect();
         assert_eq!(ids, [1, 2, 3]);
-        db::del_button(&mut state.lock().db_conn, 2).unwrap();
+        db::del_button(&mut state.db.lock(), 2).unwrap();
         assert_eq!(add(&state, None).id, 2);
         assert_eq!(add(&state, None).id, 4);
     }

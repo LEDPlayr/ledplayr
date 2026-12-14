@@ -22,8 +22,6 @@ use crate::{
     tag = "Logs"
 )]
 pub async fn list_logs(extract::State(state): AppState) -> Reply<Vec<String>> {
-    let state = state.lock();
-
     // Based on
     // https://docs.rs/tracing-appender/latest/src/tracing_appender/rolling.rs.html#571
     let Some(log) = &state.cfg.log else {
@@ -84,7 +82,7 @@ pub async fn get_log(
 ) -> Result<Response, APIError> {
     // Logs can be large, so the lock's let go before it's read, and it's sent a piece
     // at a time
-    let Some(directory) = state.lock().cfg.log.as_ref().map(|l| l.directory.clone()) else {
+    let Some(directory) = state.cfg.log.as_ref().map(|l| l.directory.clone()) else {
         return Err(APIError::BadRequest("File logging is disabled".into()));
     };
     storage::check_filename(&name).map_err(|e| APIError::BadRequest(e.to_string()))?;

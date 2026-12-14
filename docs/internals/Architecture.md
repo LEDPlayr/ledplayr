@@ -32,9 +32,13 @@ database migrations, and starts four tasks:
 | `player::controller` | Takes requests to play, test or stop, and passes them on, stopping what's running first |
 | `player::start_scheduler` | Runs one thing at a time: the scheduler, a playlist, a sequence or a test. See [The player](Player.md). |
 
-They share one `State` behind a mutex: the config, the database connection, what's
-playing, which controllers couldn't be sent to, and which receivers are open. The lock is
-held only briefly, never across a frame being sent or a file being written. All four
+They share one `State`. The config never changes once the server's started, so it has no
+lock. The database connection, the player's status (what's playing, and which
+controllers couldn't be sent to), the buttons, and saving the layout each have a lock of
+their own. Each lock is held only for a query or a change in memory, never while a file
+is read or written or a frame is sent. Work that takes a while, such as baking or reading
+a sequence, runs with `spawn_blocking`, so the threads that answer requests and play
+shows keep going. All four
 tasks stop together on Ctrl+C, SIGTERM, or one of them failing.
 
 ### Storage

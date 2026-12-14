@@ -201,7 +201,7 @@ pub async fn run_server(state: Shared, cancel: CancellationToken) {
     let mut ip = Ipv4Addr::new(0, 0, 0, 0);
     let mut port = 3000;
 
-    if let Some(web) = &state.lock().cfg.web {
+    if let Some(web) = &state.cfg.web {
         if let Some(bind) = web.bind {
             ip = bind;
         }
@@ -250,31 +250,24 @@ pub async fn run_server(state: Shared, cancel: CancellationToken) {
 
 #[cfg(test)]
 mod tests {
-    use std::{
-        collections::{BTreeSet, HashMap},
-        sync::Arc,
-    };
+    use std::{collections::BTreeSet, sync::Arc};
 
     use axum::{body::Body, extract::Request, http::StatusCode, middleware::Next};
     use diesel::{Connection, SqliteConnection};
-    use parking_lot::Mutex;
+
     use tower::ServiceExt;
 
     use super::*;
-    use crate::{models::PlayerStatus, state::State};
+    use crate::state::State;
 
     const METHODS: [&str; 5] = ["GET", "POST", "PUT", "DELETE", "PATCH"];
 
     fn state() -> Shared {
-        Arc::new(Mutex::new(State {
-            cfg: toml::from_str("database_url = ':memory:'\nstorage = '/nowhere'").unwrap(),
-            db_conn: SqliteConnection::establish(":memory:").unwrap(),
-            player_ctrl: tokio::sync::mpsc::channel(1).0,
-            player_status: PlayerStatus::Stopped,
-            playing: None,
-            unreachable: HashMap::new(),
-            buttons: Default::default(),
-        }))
+        Arc::new(State::new(
+            toml::from_str("database_url = ':memory:'\nstorage = '/nowhere'").unwrap(),
+            SqliteConnection::establish(":memory:").unwrap(),
+            tokio::sync::mpsc::channel(1).0,
+        ))
     }
 
     /// Answers for a route's handler, without running it

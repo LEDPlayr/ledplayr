@@ -1,7 +1,6 @@
 use std::collections::HashMap;
 
 use axum::{extract, Json};
-use parking_lot::Mutex;
 
 use crate::{
     attention::{self, Problem},
@@ -27,7 +26,7 @@ use crate::{
     tag = "Player"
 )]
 pub async fn get_status(extract::State(state): AppState) -> Json<PlayerStatus> {
-    Json(state.lock().player_status.clone())
+    Json(state.player.lock().status.clone())
 }
 
 /// What's playing
@@ -42,13 +41,13 @@ pub async fn get_status(extract::State(state): AppState) -> Json<PlayerStatus> {
     tag = "Player"
 )]
 pub async fn get_now_playing(extract::State(state): AppState) -> Reply<NowPlaying> {
-    let mut state = state.lock();
     let now = chrono::Local::now().naive_local();
-    let upcoming = upcoming_shows(&mut state.db_conn, now)?;
-    let playing = state.playing.as_ref();
+    let upcoming = upcoming_shows(&mut state.db.lock(), now)?;
+    let player = state.player.lock();
+    let playing = player.playing.as_ref();
     let duration = playing.map(|p| p.step_time * p.frame_count);
     Ok(Json(NowPlaying {
-        status: state.player_status.clone(),
+        status: player.status.clone(),
         playlist: playing.and_then(|p| p.playlist.clone()),
         sequence: playing.map(|p| p.sequence.clone()),
         elapsed_ms: playing
@@ -79,24 +78,28 @@ pub async fn get_now_playing(extract::State(state): AppState) -> Reply<NowPlayin
     tag = "Player"
 )]
 pub async fn get_attention(extract::State(state): AppState) -> Reply<Vec<Problem>> {
-    let mut state = state.lock();
-    let mut facts = || -> anyhow::Result<_> {
-        let layout = storage::read_layout(&state.cfg)?;
-        let schedules = db::get_schedules(&mut state.db_conn)?;
+    let layout = storage::read_layout(&state.cfg)?;
+    let projects: HashMap<String, String> = super::projects::read_projects(&state.cfg)?
+        .into_iter()
+        .filter_map(|(name, project)| {
+            Some((name, project.get("fingerprint")?.as_str()?.to_owned()))
+        })
+        .collect();
+    let (schedules, playlists, buttons) = {
+        let conn = &mut *state.db.lock();
+        let schedules = db::get_schedules(conn)?;
         let mut playlists = Vec::new();
-        for playlist in db::get_playlists(&mut state.db_conn)? {
-            playlists.extend(db::get_playlist(&mut state.db_conn, &playlist.name)?);
+        for playlist in db::get_playlists(conn)? {
+            playlists.extend(db::get_playlist(conn, &playlist.name)?);
         }
-        let buttons = db::get_buttons(&mut state.db_conn)?;
-        let projects: HashMap<String, String> = super::projects::read_projects(&state.cfg)?
-            .into_iter()
-            .filter_map(|(name, project)| {
-                Some((name, project.get("fingerprint")?.as_str()?.to_owned()))
-            })
-            .collect();
-        Ok((layout, schedules, playlists, buttons, projects))
+        (schedules, playlists, db::get_buttons(conn)?)
     };
-    let (layout, schedules, playlists, buttons, projects) = facts()?;
+    // Copied, so the player isn't held up while files are looked for
+    let (status, unreachable) = {
+        let player = state.player.lock();
+        (player.status.clone(), player.unreachable.clone())
+    };
+    let open = state.buttons.lock().open.clone();
     let cfg = &state.cfg;
     let exists = |name: &str, media: bool| {
         let kind = if media {
@@ -108,15 +111,15 @@ pub async fn get_attention(extract::State(state): AppState) -> Reply<Vec<Problem
     };
     Ok(Json(attention::check(&attention::Facts {
         now: chrono::Local::now(),
-        status: &state.player_status,
+        status: &status,
         layout: layout.as_ref(),
         schedules: &schedules,
         playlists: &playlists,
-        unreachable: &state.unreachable,
+        unreachable: &unreachable,
         exists: &exists,
         buttons: &buttons,
         receivers: cfg.receivers.as_deref().unwrap_or_default(),
-        open: &state.buttons.open,
+        open: &open,
         projects: &projects,
     })))
 }
@@ -212,7 +215,7 @@ pub async fn run_sequence(
     extract::State(state): AppState,
     extract::Path(sequence): extract::Path<String>,
 ) -> Reply<Status> {
-    db::get_sequence(&mut state.lock().db_conn, &sequence)?.found("Sequence")?;
+    db::get_sequence(&mut state.db.lock(), &sequence)?.found("Sequence")?;
     send(
         &state,
         PlayerState::Sequence(sequence),
@@ -239,7 +242,7 @@ pub async fn run_playlist(
     extract::State(state): AppState,
     extract::Path(playlist): extract::Path<String>,
 ) -> Reply<Status> {
-    db::get_playlist(&mut state.lock().db_conn, &playlist)?.found("Playlist")?;
+    db::get_playlist(&mut state.db.lock(), &playlist)?.found("Playlist")?;
     send(
         &state,
         PlayerState::Playlist(playlist),
@@ -249,8 +252,8 @@ pub async fn run_playlist(
 }
 
 /// Asks the player to do something, logging `failed` if it can't be asked
-async fn send(state: &Mutex<State>, next: PlayerState, failed: &str) -> Reply<Status> {
-    let ctrl = state.lock().player_ctrl.clone();
+async fn send(state: &State, next: PlayerState, failed: &str) -> Reply<Status> {
+    let ctrl = state.player_ctrl.clone();
     if let Err(e) = ctrl.send(next).await {
         tracing::error!("{failed}: {e}");
         return Err(anyhow::Error::from(e).into());

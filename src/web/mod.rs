@@ -1,12 +1,11 @@
 use std::sync::Arc;
 
 use axum::extract;
-use parking_lot::Mutex;
 
 use crate::state::State;
 
 /// The server's state, as the router holds it
-pub type Shared = Arc<Mutex<State>>;
+pub type Shared = Arc<State>;
 /// The server's state, as a handler takes it
 pub type AppState = extract::State<Shared>;
 

@@ -293,11 +293,15 @@ struct Rows {
     others: Vec<(SyncKind, String, Value, Vec<SyncRef>)>,
 }
 
-fn read_rows(state: &Arc<Mutex<State>>) -> Result<Rows> {
-    let mut state = state.lock();
+fn read_rows(state: &Arc<State>) -> Result<Rows> {
     let storage = PathBuf::from(&state.cfg.storage);
     let layout = layout_item(&state.cfg)?;
-    let conn = &mut state.db_conn;
+    // A sequence without a channel map of its own uses the imported layout's, as the
+    // player does, so it's the same as one that has that map
+    let imported_map = storage::read_layout(&state.cfg)?
+        .and_then(|l| l.imported_channel_map)
+        .map(|m| m.id());
+    let conn = &mut *state.db.lock();
 
     let meshes = db::get_meshes(conn)?
         .into_iter()
@@ -310,12 +314,6 @@ fn read_rows(state: &Arc<Mutex<State>>) -> Result<Rows> {
         })
         .collect();
 
-    // A sequence without a channel map of its own uses the imported layout's, as the
-    // player does, so it's the same as one that has that map
-    let imported_map = storage::read_layout(&state.cfg)?
-        .and_then(|l| l.imported_channel_map)
-        .map(|m| m.id());
-    let conn = &mut state.db_conn;
     let sequences = db::get_sequences(conn)?
         .into_iter()
         .map(|s| {
@@ -475,7 +473,7 @@ fn project_needs(project: &Value) -> Vec<SyncRef> {
 
 /// Everything this LEDPlayr has. Reads every file the first time, so call it from a
 /// blocking task.
-pub fn manifest(state: &Arc<Mutex<State>>) -> Result<SyncManifest> {
+pub fn manifest(state: &Arc<State>) -> Result<SyncManifest> {
     let Rows {
         storage,
         layout,

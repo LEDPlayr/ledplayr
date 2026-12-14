@@ -58,7 +58,7 @@ pub fn needs_baking(
         .then_some(NeedsBaking::LayoutChanged)
 }
 
-fn summarize_project(state: &mut State, layout_fingerprint: &str, name: &str) -> ProjectSummary {
+fn summarize_project(state: &State, layout_fingerprint: &str, name: &str) -> ProjectSummary {
     let cfg = &state.cfg;
     let value = storage::read_file(cfg, name, StorageType::Projects)
         .ok()
@@ -108,7 +108,7 @@ fn summarize_project(state: &mut State, layout_fingerprint: &str, name: &str) ->
         .and_then(|v| v.get("fingerprint"))
         .and_then(|v| v.as_str());
     // One that can't be read is as if it weren't there
-    let baked = db::get_sequence(&mut state.db_conn, &format!("{name}.fseq"))
+    let baked = db::get_sequence(&mut state.db.lock(), &format!("{name}.fseq"))
         .ok()
         .flatten()
         .map(|(s, _)| s);
@@ -138,7 +138,6 @@ fn summarize_project(state: &mut State, layout_fingerprint: &str, name: &str) ->
     tag = "Projects"
 )]
 pub async fn list_projects(extract::State(state): AppState) -> Reply<Vec<ProjectSummary>> {
-    let mut state = state.lock();
     // As the bake does: without a layout, it bakes for an empty one
     let layout_fingerprint = storage::read_layout(&state.cfg)?
         .unwrap_or_default()
@@ -147,7 +146,7 @@ pub async fn list_projects(extract::State(state): AppState) -> Reply<Vec<Project
     Ok(Json(
         files
             .iter()
-            .map(|name| summarize_project(&mut state, &layout_fingerprint, name))
+            .map(|name| summarize_project(&state, &layout_fingerprint, name))
             .collect(),
     ))
 }
@@ -172,7 +171,7 @@ pub async fn get_project(
     extract::State(state): AppState,
     extract::Path(name): extract::Path<String>,
 ) -> Reply<serde_json::Value> {
-    let data = storage::read_file(&state.lock().cfg, &name, StorageType::Projects)?;
+    let data = storage::read_file(&state.cfg, &name, StorageType::Projects)?;
     Ok(Json(serde_json::from_slice(&data.found("Project")?)?))
 }
 
@@ -198,7 +197,7 @@ pub async fn save_project(
     Json(value): Json<serde_json::Value>,
 ) -> Reply<Status> {
     let bytes = serde_json::to_vec(&value)?;
-    storage::write_file(&state.lock().cfg, &name, StorageType::Projects, &bytes)?;
+    storage::write_file(&state.cfg, &name, StorageType::Projects, &bytes)?;
     ok()
 }
 
@@ -222,11 +221,10 @@ pub async fn del_project(
     extract::State(state): AppState,
     extract::Path(name): extract::Path<String>,
 ) -> Reply<Status> {
-    let mut state = state.lock();
     let deleted = storage::del_file(&state.cfg, &name, StorageType::Projects)?;
     deleted.then_some(()).found("Project")?;
     // Its playlist is still played by schedules, so it stays, as an ordinary one
-    db::detach_project_playlists(&mut state.db_conn, &name)?;
+    db::detach_project_playlists(&mut state.db.lock(), &name)?;
     ok()
 }
 
@@ -253,11 +251,11 @@ pub async fn set_project_playlist(
     extract::Path(name): extract::Path<String>,
     Json(baked): Json<ProjectPlaylist>,
 ) -> Reply<BakedPlaylist> {
-    Ok(Json(update_playlist(&mut state.lock(), &name, baked)?))
+    Ok(Json(update_playlist(&state, &name, baked)?))
 }
 
 fn update_playlist(
-    state: &mut State,
+    state: &State,
     project: &str,
     baked: ProjectPlaylist,
 ) -> anyhow::Result<BakedPlaylist> {
@@ -281,19 +279,19 @@ fn update_playlist(
             sequence: baked.sequence.clone(),
         }]
     };
-    let linked = db::set_project_playlist(&mut state.db_conn, project, entries, create)?;
+    let linked = db::set_project_playlist(&mut state.db.lock(), project, entries, create)?;
 
     let mut removed = Vec::new();
     for name in linked.dropped {
-        let playing = state.playing.as_ref().is_some_and(|p| p.sequence == name);
-        let ours = db::get_sequence(&mut state.db_conn, &name)?
+        let playing = (state.player.lock().playing.as_ref()).is_some_and(|p| p.sequence == name);
+        let ours = db::get_sequence(&mut state.db.lock(), &name)?
             .is_some_and(|(s, _)| s.source_project.as_deref() == Some(project));
-        let unused = db::playlists_with_sequence(&mut state.db_conn, &name)?.is_empty();
+        let unused = db::playlists_with_sequence(&mut state.db.lock(), &name)?.is_empty();
         if name == baked.sequence || playing || !ours || !unused {
             continue;
         }
         storage::del_file(&state.cfg, &name, StorageType::Sequences)?;
-        db::del_sequence(&mut state.db_conn, &name)?;
+        db::del_sequence(&mut state.db.lock(), &name)?;
         removed.push(name);
     }
 

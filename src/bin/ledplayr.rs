@@ -4,10 +4,9 @@ use anyhow::{anyhow, Context, Result};
 
 use dotenvy::dotenv;
 use ledplayr::{
-    built_info, button, config::Config, db, error::AppError, models::PlayerStatus, player,
-    state::State, storage, web::router,
+    built_info, button, config::Config, db, error::AppError, player, state::State, storage,
+    web::router,
 };
-use parking_lot::Mutex;
 use tokio::sync::mpsc;
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use tracing::level_filters::LevelFilter;
@@ -91,15 +90,7 @@ async fn main() -> Result<()> {
         auto_start = scheduler_config.auto_start.unwrap_or(true);
     }
 
-    let state = Arc::new(Mutex::new(State {
-        cfg,
-        db_conn,
-        player_ctrl: player_ctrl_tx,
-        player_status: PlayerStatus::Stopped,
-        playing: None,
-        unreachable: Default::default(),
-        buttons: Default::default(),
-    }));
+    let state = Arc::new(State::new(cfg, db_conn, player_ctrl_tx));
 
     tracker.spawn(button::listen(state.clone(), cancel.clone()));
     tracker.spawn(router::run_server(state.clone(), cancel.clone()));

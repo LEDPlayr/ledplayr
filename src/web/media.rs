@@ -1,5 +1,4 @@
 use axum::{extract, response::Response, Json};
-use parking_lot::Mutex;
 use serde_json::Value;
 
 use crate::{
@@ -38,7 +37,7 @@ pub async fn get_media(
     extract::Path(filename): extract::Path<String>,
     request: extract::Request,
 ) -> Result<Response, APIError> {
-    let path = storage::file_path(&state.lock().cfg, &filename, StorageType::Media)?;
+    let path = storage::file_path(&state.cfg, &filename, StorageType::Media)?;
     let mime = mime_guess::from_path(&filename).first_or_octet_stream();
     Ok(stored_file::send(&path, &mime, Disposition::Inline, request, "Media").await)
 }
@@ -63,7 +62,7 @@ pub async fn del_media(
     extract::State(state): AppState,
     extract::Path(filename): extract::Path<String>,
 ) -> Reply<Status> {
-    let deleted = storage::del_file(&state.lock().cfg, &filename, StorageType::Media)?;
+    let deleted = storage::del_file(&state.cfg, &filename, StorageType::Media)?;
     deleted.then_some(()).found("Media")?;
     ok()
 }
@@ -81,12 +80,14 @@ pub async fn del_media(
     tag = "Media"
 )]
 pub async fn list_media(extract::State(state): AppState) -> Reply<Vec<MediaDetails>> {
-    Ok(Json(media_details(&state)?))
+    // Reading the files' lengths can take a while, so not on the threads that answer requests
+    Ok(Json(
+        tokio::task::spawn_blocking(move || media_details(&state)).await??,
+    ))
 }
 
-fn media_details(state: &Mutex<State>) -> anyhow::Result<Vec<MediaDetails>> {
+fn media_details(state: &State) -> anyhow::Result<Vec<MediaDetails>> {
     let (files, sequences, projects) = {
-        let mut state = state.lock();
         let mut files: Vec<(String, std::path::PathBuf)> =
             storage::list_files(&state.cfg, StorageType::Media)?
                 .into_iter()
@@ -96,7 +97,7 @@ fn media_details(state: &Mutex<State>) -> anyhow::Result<Vec<MediaDetails>> {
                 })
                 .collect::<anyhow::Result<_>>()?;
         files.sort_by_key(|(name, _)| name.to_lowercase());
-        let sequences = db::get_sequences(&mut state.db_conn)?;
+        let sequences = db::get_sequences(&mut state.db.lock())?;
         let projects: Vec<(String, Vec<String>)> = super::projects::read_projects(&state.cfg)?
             .into_iter()
             .map(|(name, value)| (name, project_audio(&value)))
@@ -104,7 +105,6 @@ fn media_details(state: &Mutex<State>) -> anyhow::Result<Vec<MediaDetails>> {
         (files, sequences, projects)
     };
 
-    // Reading their lengths can take a moment, so not while holding up the player
     Ok(files
         .into_iter()
         .map(|(name, path)| {
@@ -209,11 +209,11 @@ pub async fn rename_media(
     extract::Path(filename): extract::Path<String>,
     Json(rename): Json<Rename>,
 ) -> Reply<Status> {
-    rename_file(&mut state.lock(), &filename, rename.name.trim())?;
+    rename_file(&state, &filename, rename.name.trim())?;
     ok()
 }
 
-fn rename_file(state: &mut State, from: &str, to: &str) -> Result<(), APIError> {
+fn rename_file(state: &State, from: &str, to: &str) -> Result<(), APIError> {
     if !matches!(storage::get_dir(to), Some(StorageType::Media))
         || storage::check_filename(to).is_err()
     {
@@ -232,7 +232,7 @@ fn rename_file(state: &mut State, from: &str, to: &str) -> Result<(), APIError> 
         )));
     }
     std::fs::rename(&old, &new)?;
-    db::rename_audio_track(&mut state.db_conn, from, to)?;
+    db::rename_audio_track(&mut state.db.lock(), from, to)?;
     for name in storage::list_files(&state.cfg, StorageType::Projects)? {
         let Some(bytes) = storage::read_file(&state.cfg, &name, StorageType::Projects)? else {
             continue;

@@ -5,11 +5,10 @@ use axum::{
     body::Bytes,
     extract,
     http::{header, HeaderMap, HeaderName},
-    response::IntoResponse,
+    response::{IntoResponse, Response},
     Json,
 };
 use ledplayr_layout::{ChannelMap, ControllerPlan};
-use parking_lot::Mutex;
 
 use crate::{
     db::{self, models::NewSequence},
@@ -20,6 +19,7 @@ use crate::{
     text,
     web::{
         error::{ok, APIError, Found, Reply},
+        stored_file::{self, Disposition},
         AppState,
     },
 };
@@ -37,11 +37,10 @@ use crate::{
     tag = "Sequences"
 )]
 pub async fn list_sequences(extract::State(state): AppState) -> Reply<Vec<SequenceMeta>> {
-    let mut state = state.lock();
     let fingerprint = storage::read_layout(&state.cfg)?
         .unwrap_or_default()
         .fingerprint();
-    let sequences = db::get_sequences_with_variables(&mut state.db_conn)?;
+    let sequences = db::get_sequences_with_variables(&mut state.db.lock())?;
     Ok(Json(
         sequences
             .into_iter()
@@ -89,8 +88,12 @@ fn meta(
 pub async fn get_sequence(
     extract::State(state): AppState,
     extract::Path(filename): extract::Path<String>,
-) -> Result<Vec<u8>, APIError> {
-    storage::read_file(&state.lock().cfg, &filename, StorageType::Sequences)?.found("Sequence")
+    request: extract::Request,
+) -> Result<Response, APIError> {
+    // Sequences can be large, so they're sent a piece at a time
+    let path = storage::file_path(&state.cfg, &filename, StorageType::Sequences)?;
+    let mime = mime_guess::mime::APPLICATION_OCTET_STREAM;
+    Ok(stored_file::send(&path, &mime, Disposition::Inline, request, "Sequence").await)
 }
 
 /// Delete a sequence
@@ -113,24 +116,25 @@ pub async fn del_sequence(
     extract::State(state): AppState,
     extract::Path(filename): extract::Path<String>,
 ) -> Reply<Status> {
-    let mut state = state.lock();
-
-    // Check before the file goes, as the playlists would be left pointing at nothing
-    let playlists = db::playlists_with_sequence(&mut state.db_conn, &filename)?;
-    if !playlists.is_empty() {
-        return Err(APIError::Conflict(format!(
-            "'{filename}' is in {} {}. Take it out first.",
-            if playlists.len() == 1 {
-                "the playlist"
-            } else {
-                "the playlists"
-            },
-            text::quoted_list(&playlists)
-        )));
-    }
-
+    let row = {
+        let conn = &mut *state.db.lock();
+        // Check before it goes, as the playlists would be left pointing at nothing
+        let playlists = db::playlists_with_sequence(conn, &filename)?;
+        if !playlists.is_empty() {
+            return Err(APIError::Conflict(format!(
+                "'{filename}' is in {} {}. Take it out first.",
+                if playlists.len() == 1 {
+                    "the playlist"
+                } else {
+                    "the playlists"
+                },
+                text::quoted_list(&playlists)
+            )));
+        }
+        db::del_sequence(conn, &filename)?.is_some()
+    };
     storage::del_file(&state.cfg, &filename, StorageType::Sequences)?;
-    db::del_sequence(&mut state.db_conn, &filename)?.found("Sequence")?;
+    row.then_some(()).found("Sequence")?;
     ok()
 }
 
@@ -154,9 +158,8 @@ pub async fn get_sequence_meta(
     extract::State(state): AppState,
     extract::Path(filename): extract::Path<String>,
 ) -> Reply<SequenceMeta> {
-    let mut state = state.lock();
     let (sequence, variables) =
-        db::get_sequence(&mut state.db_conn, &filename)?.found("Sequence")?;
+        db::get_sequence(&mut state.db.lock(), &filename)?.found("Sequence")?;
     let fingerprint = storage::read_layout(&state.cfg)?
         .unwrap_or_default()
         .fingerprint();
@@ -184,11 +187,10 @@ pub async fn get_sequence_sync(
     extract::State(state): AppState,
     extract::Path(filename): extract::Path<String>,
 ) -> Reply<SequenceSync> {
-    let mut state = state.lock();
-    let (seq, _) = db::get_sequence(&mut state.db_conn, &filename)?.found("Sequence")?;
+    let (seq, _) = db::get_sequence(&mut state.db.lock(), &filename)?.found("Sequence")?;
     // Without a channel map of its own, it uses the imported layout's, as the player does
     let channel_map = match seq.channel_map_id.as_deref() {
-        Some(id) => db::get_channel_map(&mut state.db_conn, id)?,
+        Some(id) => db::get_channel_map(&mut state.db.lock(), id)?,
         None => storage::read_layout(&state.cfg)?.and_then(|l| l.imported_channel_map),
     };
     Ok(Json(SequenceSync {
@@ -229,21 +231,23 @@ pub async fn get_sequence_frames(
     extract::Query(range): extract::Query<FrameRange>,
     headers: HeaderMap,
 ) -> Result<impl IntoResponse, APIError> {
-    let (data, revision) = frames(&state, &filename, range)?;
-
     // Lights that don't change from one frame to the next compress very well, which
     // matters most when the editor fetches a whole song from a Pi over Wi-Fi
     let gzip = headers
         .get(header::ACCEPT_ENCODING)
         .and_then(|v| v.to_str().ok())
         .is_some_and(|v| v.split(',').any(|e| e.trim().starts_with("gzip")));
-    let (data, encoding) = if gzip {
+    // Reading and compressing can take a while, so not on the threads that answer requests
+    let (data, revision, encoding) = tokio::task::spawn_blocking(move || {
+        let (data, revision) = frames(&state, &filename, range)?;
+        if !gzip {
+            return Ok::<_, APIError>((data, revision, "identity"));
+        }
         let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
         encoder.write_all(&data)?;
-        (encoder.finish()?, "gzip")
-    } else {
-        (data, "identity")
-    };
+        Ok((encoder.finish()?, revision, "gzip"))
+    })
+    .await??;
 
     Ok((
         [
@@ -259,17 +263,12 @@ pub async fn get_sequence_frames(
     ))
 }
 
-fn frames(
-    state: &Mutex<State>,
-    filename: &str,
-    range: FrameRange,
-) -> Result<(Vec<u8>, u64), APIError> {
+fn frames(state: &State, filename: &str, range: FrameRange) -> Result<(Vec<u8>, u64), APIError> {
     let (layout, map, mut fseq) = {
-        let mut state = state.lock();
-        let (sequence, _) = db::get_sequence(&mut state.db_conn, filename)?.found("Sequence")?;
+        let (sequence, _) = db::get_sequence(&mut state.db.lock(), filename)?.found("Sequence")?;
         let layout = storage::read_layout(&state.cfg)?.unwrap_or_default();
         let map = match &sequence.channel_map_id {
-            Some(id) => db::get_channel_map(&mut state.db_conn, id)?,
+            Some(id) => db::get_channel_map(&mut state.db.lock(), id)?,
             None => layout.imported_channel_map.clone(),
         }
         .ok_or_else(|| {
@@ -281,7 +280,6 @@ fn frames(
     fseq.check_supported()
         .map_err(|e| APIError::BadRequest(e.to_string()))?;
 
-    // Reading can take a while, so it's done without holding up the player
     let plan = ControllerPlan::whole_layout(&layout, &map);
     let end = range
         .start
@@ -317,8 +315,7 @@ pub async fn update_sequence(
     extract::Path(filename): extract::Path<String>,
     Json(update): Json<UpdateSequence>,
 ) -> Reply<Status> {
-    db::set_audio_track(&mut state.lock().db_conn, &filename, update.audio_track)?
-        .found("Sequence")?;
+    db::set_audio_track(&mut state.db.lock(), &filename, update.audio_track)?.found("Sequence")?;
     ok()
 }
 
@@ -348,12 +345,13 @@ pub async fn bake_sequence(
     extract::Query(options): extract::Query<BakeOptions>,
     frames: Bytes,
 ) -> Reply<Status> {
-    bake(&state, &filename, options, &frames)?;
+    // Writing a long sequence can take a while, so not on the threads that answer requests
+    tokio::task::spawn_blocking(move || bake(&state, &filename, options, &frames)).await??;
     ok()
 }
 
 fn bake(
-    state: &Mutex<State>,
+    state: &State,
     filename: &str,
     options: BakeOptions,
     frames: &[u8],
@@ -364,7 +362,7 @@ fn bake(
         ));
     }
 
-    let layout = storage::read_layout(&state.lock().cfg)?.unwrap_or_default();
+    let layout = storage::read_layout(&state.cfg)?.unwrap_or_default();
     if layout.revision != options.layout_revision {
         return Err(APIError::Conflict(
             "The layout has changed. Reload the project and bake it again.".into(),
@@ -372,7 +370,6 @@ fn bake(
     }
 
     let map = ChannelMap::packed(&layout.models);
-    // This can take a while, so don't hold up the player by keeping the lock
     let data = fseq::writer::write(
         map.channels_needed(),
         options.step_time_ms,
@@ -381,14 +378,14 @@ fn bake(
     )
     .map_err(|e| APIError::BadRequest(e.to_string()))?;
 
-    let mut state = state.lock();
     storage::write_file(&state.cfg, filename, StorageType::Sequences, &data)?;
     let fseq = storage::read_sequence(&state.cfg, filename)?
         .context("The sequence disappeared while it was being saved")?;
 
-    let channel_map_id = db::save_channel_map(&mut state.db_conn, &map)?;
+    let conn = &mut *state.db.lock();
+    let channel_map_id = db::save_channel_map(conn, &map)?;
     db::save_sequence(
-        &mut state.db_conn,
+        conn,
         NewSequence {
             audio_track: options.audio_track,
             source_project: options.source_project,

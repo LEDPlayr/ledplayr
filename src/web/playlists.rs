@@ -1,9 +1,9 @@
 use axum::{extract, Json};
+use diesel::SqliteConnection;
 
 use crate::{
     db::{self, models::NewSequencePlus},
     models::*,
-    state::State,
     text,
     web::{
         error::{ok, APIError, Found, Reply},
@@ -24,7 +24,7 @@ use crate::{
     tag = "Playlists"
 )]
 pub async fn list_playlists(extract::State(state): AppState) -> Reply<Vec<Playlist>> {
-    let conn = &mut state.lock().db_conn;
+    let conn = &mut state.db.lock();
     let playlists = db::get_playlists(conn)?
         .iter()
         .filter_map(|p| db::get_playlist(conn, &p.name).transpose())
@@ -69,7 +69,7 @@ fn to_playlist((playlist, sequences): db::models::PlaylistAndSeq) -> Playlist {
 pub async fn list_playlists_numbered(
     extract::State(state): AppState,
 ) -> Reply<Vec<NumberedPlaylist>> {
-    let playlists = db::get_playlists(&mut state.lock().db_conn)?;
+    let playlists = db::get_playlists(&mut state.db.lock())?;
     Ok(Json(
         playlists
             .into_iter()
@@ -101,7 +101,7 @@ pub async fn get_playlist(
     extract::State(state): AppState,
     extract::Path(playlist): extract::Path<String>,
 ) -> Reply<Playlist> {
-    let found = db::get_playlist(&mut state.lock().db_conn, &playlist)?;
+    let found = db::get_playlist(&mut state.db.lock(), &playlist)?;
     Ok(Json(to_playlist(
         found.found(&format!("Playlist '{playlist}'"))?,
     )))
@@ -126,7 +126,7 @@ pub async fn new_playlist(
     extract::State(state): AppState,
     Json(playlist): Json<Playlist>,
 ) -> Reply<Status> {
-    save_playlist(&mut state.lock(), playlist, true)
+    save_playlist(&mut state.db.lock(), playlist, true)
 }
 
 /// Update a playlist
@@ -154,16 +154,16 @@ pub async fn update_playlist(
     extract::Path(playlist_name): extract::Path<String>,
     Json(mut playlist): Json<Playlist>,
 ) -> Reply<Status> {
-    let mut state = state.lock();
+    let conn = &mut *state.db.lock();
     // A different name in the body renames it, keeping the schedules that play it
     if playlist.name.is_empty() {
         playlist.name = playlist_name;
     } else if playlist.name != playlist_name {
-        db::rename_playlist(&mut state.db_conn, &playlist_name, &playlist.name)
+        db::rename_playlist(conn, &playlist_name, &playlist.name)
             .map_err(|e| APIError::Conflict(format!("{e:#}")))?
             .found("Playlist")?;
     }
-    save_playlist(&mut state, playlist, false)
+    save_playlist(conn, playlist, false)
 }
 
 /// Delete a playlist
@@ -187,9 +187,9 @@ pub async fn del_playlist(
     extract::State(state): AppState,
     extract::Path(playlist_name): extract::Path<String>,
 ) -> Reply<Status> {
-    let mut state = state.lock();
+    let conn = &mut *state.db.lock();
 
-    let schedules = db::schedules_with_playlist(&mut state.db_conn, &playlist_name)?;
+    let schedules = db::schedules_with_playlist(conn, &playlist_name)?;
     if !schedules.is_empty() {
         let one = schedules.len() == 1;
         let them = if one { "it" } else { "them" };
@@ -200,19 +200,18 @@ pub async fn del_playlist(
         )));
     }
 
-    db::del_playlist(&mut state.db_conn, &playlist_name)?
-        .found(&format!("Playlist '{playlist_name}'"))?;
+    db::del_playlist(conn, &playlist_name)?.found(&format!("Playlist '{playlist_name}'"))?;
     ok()
 }
 
 /// Saves the playlist, refusing a name that's taken if `only_new`
-fn save_playlist(state: &mut State, playlist: Playlist, only_new: bool) -> Reply<Status> {
+fn save_playlist(conn: &mut SqliteConnection, playlist: Playlist, only_new: bool) -> Reply<Status> {
     if playlist.name.is_empty() {
         return Err(APIError::BadRequest("Name cannot be empty".into()));
     }
 
     // A playlist baked from a project plays what the project says
-    let linked = match db::get_playlist(&mut state.db_conn, &playlist.name)? {
+    let linked = match db::get_playlist(conn, &playlist.name)? {
         Some(_) if only_new => {
             return Err(APIError::Conflict(format!(
                 "There's already a playlist called {}",
@@ -251,7 +250,7 @@ fn save_playlist(state: &mut State, playlist: Playlist, only_new: bool) -> Reply
         loop_count: playlist.loop_count,
     };
 
-    db::new_playlist(&mut state.db_conn, (new_playlist, sequences))?.found("Playlist/Sequence")?;
+    db::new_playlist(conn, (new_playlist, sequences))?.found("Playlist/Sequence")?;
     ok()
 }
 
@@ -276,6 +275,6 @@ pub async fn detach_playlist(
     extract::State(state): AppState,
     extract::Path(playlist_name): extract::Path<String>,
 ) -> Reply<Status> {
-    db::detach_playlist(&mut state.lock().db_conn, &playlist_name)?.found("Playlist")?;
+    db::detach_playlist(&mut state.db.lock(), &playlist_name)?.found("Playlist")?;
     ok()
 }

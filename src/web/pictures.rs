@@ -29,7 +29,7 @@ use crate::{
     tag = "Pictures"
 )]
 pub async fn list_pictures(extract::State(state): AppState) -> Reply<Vec<Picture>> {
-    Ok(Json(pictures::list(&state.lock().cfg)?))
+    Ok(Json(pictures::list(&state.cfg)?))
 }
 
 /// Where pictures are used
@@ -46,7 +46,7 @@ pub async fn list_pictures(extract::State(state): AppState) -> Reply<Vec<Picture
     tag = "Pictures"
 )]
 pub async fn pictures_used(extract::State(state): AppState) -> Reply<HashMap<String, Vec<String>>> {
-    let projects = super::projects::read_projects(&state.lock().cfg)?;
+    let projects = super::projects::read_projects(&state.cfg)?;
     let mut used: HashMap<String, Vec<String>> = HashMap::new();
     for (project, value) in projects {
         for picture in project_pictures(&value) {
@@ -93,7 +93,7 @@ pub async fn get_picture(
     extract::State(state): AppState,
     extract::Path(name): extract::Path<String>,
 ) -> Reply<Picture> {
-    let picture = pictures::read(&state.lock().cfg, &name).map_err(error)?;
+    let picture = pictures::read(&state.cfg, &name).map_err(error)?;
     Ok(Json(picture.found(&format!("Picture '{name}'"))?))
 }
 
@@ -128,10 +128,9 @@ pub async fn save_picture(
     }
 
     let state = state.clone();
-    let picture =
-        tokio::task::spawn_blocking(move || pictures::save(&state.lock().cfg, &name, files))
-            .await?
-            .map_err(error)?;
+    let picture = tokio::task::spawn_blocking(move || pictures::save(&state.cfg, &name, files))
+        .await?
+        .map_err(error)?;
     tracing::info!("Saved picture: {}", picture.name);
     Ok(Json(picture))
 }
@@ -151,7 +150,7 @@ pub async fn del_picture(
     extract::State(state): AppState,
     extract::Path(name): extract::Path<String>,
 ) -> Reply<Status> {
-    pictures::delete(&state.lock().cfg, &name).map_err(error)?;
+    pictures::delete(&state.cfg, &name).map_err(error)?;
     ok()
 }
 
@@ -174,7 +173,7 @@ pub async fn list_picture_files(
     extract::State(state): AppState,
     extract::Path(name): extract::Path<String>,
 ) -> Reply<Vec<String>> {
-    let files = pictures::files(&state.lock().cfg, &name).map_err(error)?;
+    let files = pictures::files(&state.cfg, &name).map_err(error)?;
     Ok(Json(files.found(&format!("Picture '{name}'"))?))
 }
 
@@ -201,7 +200,7 @@ pub async fn get_picture_file(
     request: extract::Request,
 ) -> Result<Response, APIError> {
     let (path, file) = {
-        let cfg = &state.lock().cfg;
+        let cfg = &state.cfg;
         // The original keeps its own extension, so it can be asked for as just "original"
         let file = if file == "original" {
             pictures::original(cfg, &name)

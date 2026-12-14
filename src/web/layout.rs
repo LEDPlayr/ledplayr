@@ -24,7 +24,6 @@ use crate::{
     tag = "Layout"
 )]
 pub async fn get_layout(extract::State(state): AppState) -> Reply<Layout> {
-    let state = state.lock();
     Ok(Json(storage::read_layout(&state.cfg)?.unwrap_or_default()))
 }
 
@@ -49,8 +48,8 @@ pub async fn save_layout(
     extract::State(state): AppState,
     Json(mut layout): Json<Layout>,
 ) -> Reply<Layout> {
-    let state = state.lock();
-
+    // Only one save at a time, so two can't both pass the revision check
+    let _saving = state.layout.lock();
     let current = storage::read_layout(&state.cfg)?.unwrap_or_default();
     if layout.revision != current.revision {
         return Err(APIError::Conflict(

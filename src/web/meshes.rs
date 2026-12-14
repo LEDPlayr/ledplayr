@@ -1,4 +1,5 @@
 use axum::{extract, response::Response, Json};
+use diesel::SqliteConnection;
 
 use crate::{
     db::{
@@ -6,7 +7,6 @@ use crate::{
         models::{Mesh, NewMesh},
     },
     models::{BinaryFile, Status},
-    state::State,
     storage::{self, StorageType},
     web::{
         error::{ok, APIError, Found, Reply},
@@ -28,7 +28,7 @@ use crate::{
     tag = "Meshes"
 )]
 pub async fn list_meshes(extract::State(state): AppState) -> Reply<Vec<Mesh>> {
-    Ok(Json(db::get_meshes(&mut state.lock().db_conn)?))
+    Ok(Json(db::get_meshes(&mut state.db.lock())?))
 }
 
 /// Get a 3D mesh
@@ -52,7 +52,7 @@ pub async fn download_mesh(
     extract::Path(mesh_name): extract::Path<String>,
     request: extract::Request,
 ) -> Result<Response, APIError> {
-    let path = storage::file_path(&state.lock().cfg, &mesh_name, StorageType::Meshes)?;
+    let path = storage::file_path(&state.cfg, &mesh_name, StorageType::Meshes)?;
     let mime = "model/gltf-binary".parse().expect("valid MIME type");
     Ok(stored_file::send(&path, &mime, Disposition::Inline, request, "Mesh").await)
 }
@@ -73,7 +73,7 @@ pub async fn download_mesh(
     tag = "Meshes"
 )]
 pub async fn new_mesh(extract::State(state): AppState, Json(mesh): Json<NewMesh>) -> Reply<Status> {
-    save_mesh(&mut state.lock(), mesh, true)
+    save_mesh(&mut state.db.lock(), mesh, true)
 }
 
 /// Update a mesh
@@ -99,7 +99,7 @@ pub async fn update_mesh(
     Json(mut mesh): Json<NewMesh>,
 ) -> Reply<Status> {
     mesh.name = mesh_name;
-    save_mesh(&mut state.lock(), mesh, false)
+    save_mesh(&mut state.db.lock(), mesh, false)
 }
 
 /// Delete a mesh
@@ -122,31 +122,25 @@ pub async fn del_mesh(
     extract::State(state): AppState,
     extract::Path(mesh): extract::Path<String>,
 ) -> Reply<Status> {
-    let mut state = state.lock();
-
     // A mesh can be uploaded without saying where it goes, so it's only missing if
     // neither its row nor its file is there
-    let row = db::del_mesh(&mut state.db_conn, &mesh)?.is_some();
+    let row = db::del_mesh(&mut state.db.lock(), &mesh)?.is_some();
     let file = storage::del_file(&state.cfg, &mesh, StorageType::Meshes)?;
     (row || file).then_some(()).found("Mesh")?;
     ok()
 }
 
 /// Saves the mesh, refusing a name that's taken if `only_new`
-fn save_mesh(state: &mut State, mesh: NewMesh, only_new: bool) -> Reply<Status> {
+fn save_mesh(conn: &mut SqliteConnection, mesh: NewMesh, only_new: bool) -> Reply<Status> {
     if mesh.name.is_empty() {
         return Err(APIError::BadRequest("Name cannot be empty".into()));
     }
-    if only_new
-        && db::get_meshes(&mut state.db_conn)?
-            .iter()
-            .any(|m| m.name == mesh.name)
-    {
+    if only_new && db::get_meshes(conn)?.iter().any(|m| m.name == mesh.name) {
         return Err(APIError::Conflict(format!(
             "There's already a mesh called {}",
             mesh.name
         )));
     }
-    db::new_mesh(&mut state.db_conn, mesh)?;
+    db::new_mesh(conn, mesh)?;
     ok()
 }

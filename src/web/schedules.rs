@@ -1,9 +1,9 @@
 use axum::{extract, Json};
+use diesel::SqliteConnection;
 
 use crate::{
     db,
     models::*,
-    state::State,
     web::{
         error::{ok, APIError, Found, Reply},
         AppState,
@@ -23,7 +23,7 @@ use crate::{
     tag = "Schedules"
 )]
 pub async fn list_schedules(extract::State(state): AppState) -> Reply<Vec<Schedule>> {
-    let schedules = db::get_schedules(&mut state.lock().db_conn)?;
+    let schedules = db::get_schedules(&mut state.db.lock())?;
     Ok(Json(
         schedules
             .into_iter()
@@ -52,7 +52,7 @@ pub async fn get_schedule(
     extract::State(state): AppState,
     extract::Path(schedule): extract::Path<String>,
 ) -> Reply<Schedule> {
-    let schedule = db::get_schedule(&mut state.lock().db_conn, &schedule)?.found("Schedule")?;
+    let schedule = db::get_schedule(&mut state.db.lock(), &schedule)?.found("Schedule")?;
     Ok(Json(schedule.try_into().map_err(APIError::BadRequest)?))
 }
 
@@ -75,7 +75,7 @@ pub async fn new_schedule(
     extract::State(state): AppState,
     Json(schedule): Json<Schedule>,
 ) -> Reply<Status> {
-    create_schedule(&mut state.lock(), schedule)
+    create_schedule(&mut state.db.lock(), schedule)
 }
 
 /// Update a schedule
@@ -107,7 +107,7 @@ pub async fn update_schedule(
         return Err(APIError::BadRequest("Name cannot be empty".into()));
     }
     let schedule = db::models::NewSchedule::try_from(schedule).map_err(APIError::BadRequest)?;
-    match db::put_schedule(&mut state.lock().db_conn, &name, schedule) {
+    match db::put_schedule(&mut state.db.lock(), &name, schedule) {
         Ok(Some(())) => ok(),
         Ok(None) => Err(APIError::NotFound(format!("Schedule '{name}'"))),
         Err(e) if e.is::<db::NameTaken>() => Err(APIError::Conflict(e.to_string())),
@@ -135,21 +135,21 @@ pub async fn del_schedule(
     extract::State(state): AppState,
     extract::Path(schedule): extract::Path<String>,
 ) -> Reply<Status> {
-    db::del_schedule(&mut state.lock().db_conn, &schedule)?.found("Schedule")?;
+    db::del_schedule(&mut state.db.lock(), &schedule)?.found("Schedule")?;
     ok()
 }
 
-fn create_schedule(state: &mut State, schedule: Schedule) -> Reply<Status> {
+fn create_schedule(conn: &mut SqliteConnection, schedule: Schedule) -> Reply<Status> {
     if schedule.name.is_empty() {
         return Err(APIError::BadRequest("Name cannot be empty".into()));
     }
-    if db::get_schedule(&mut state.db_conn, &schedule.name)?.is_some() {
+    if db::get_schedule(conn, &schedule.name)?.is_some() {
         return Err(APIError::Conflict(format!(
             "There's already a schedule called {}",
             schedule.name
         )));
     }
     let schedule = db::models::NewSchedule::try_from(schedule).map_err(APIError::BadRequest)?;
-    db::new_schedule(&mut state.db_conn, schedule)?;
+    db::new_schedule(conn, schedule)?;
     ok()
 }

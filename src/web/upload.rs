@@ -2,7 +2,6 @@ use std::io::Write;
 
 use anyhow::{Context, Result};
 use axum::extract::{self, multipart::Field, Multipart};
-use parking_lot::Mutex;
 use tempfile::NamedTempFile;
 
 use crate::{
@@ -13,7 +12,7 @@ use crate::{
     storage::{self, StorageType},
     web::{
         error::{ok, APIError, Reply},
-        AppState,
+        AppState, Shared,
     },
 };
 
@@ -60,7 +59,7 @@ pub async fn file_upload(
 }
 
 async fn save(
-    state: &Mutex<State>,
+    state: &Shared,
     filename: String,
     mut field: Field<'_>,
     sync: Option<SequenceSync>,
@@ -70,15 +69,19 @@ async fn save(
     };
 
     // Check the upload before it replaces anything
-    let mut file = storage::new_file(&state.lock().cfg)?;
+    let mut file = storage::new_file(&state.cfg)?;
     while let Some(chunk) = field.chunk().await? {
         file.write_all(&chunk).context("Couldn't save the upload")?;
     }
 
-    let mut state = state.lock();
     tracing::info!("Uploaded {storage_type}: {filename}");
     match storage_type {
-        StorageType::Sequences => save_sequence(&mut state, &filename, file, sync),
+        // Reading a long sequence can take a while, so not on the threads that answer requests
+        StorageType::Sequences => {
+            let state = state.clone();
+            tokio::task::spawn_blocking(move || save_sequence(&state, &filename, file, sync))
+                .await?
+        }
         _ => Ok(storage::keep_file(
             &state.cfg,
             file,
@@ -89,18 +92,14 @@ async fn save(
 }
 
 fn save_sequence(
-    state: &mut State,
+    state: &State,
     filename: &str,
     file: NamedTempFile,
     sync: Option<SequenceSync>,
 ) -> Result<(), APIError> {
     let bad_request = |e: String| APIError::BadRequest(format!("Can't use '{filename}': {e}"));
 
-    if state
-        .playing
-        .as_ref()
-        .is_some_and(|p| p.sequence == filename)
-    {
+    if (state.player.lock().playing.as_ref()).is_some_and(|p| p.sequence == filename) {
         return Err(APIError::Conflict(
             "It's playing. Stop it, then try again.".into(),
         ));
@@ -134,18 +133,18 @@ fn save_sequence(
             s.project_fingerprint,
         ),
         None => (
-            db::get_sequence(&mut state.db_conn, filename)?
+            db::get_sequence(&mut state.db.lock(), filename)?
                 .and_then(|(sequence, _)| sequence.audio_track),
             None,
             None,
             None,
         ),
     };
-    let channel_map_id = db::save_channel_map(&mut state.db_conn, &map)?;
-
     storage::keep_file(&state.cfg, file, filename, StorageType::Sequences)?;
+    let conn = &mut *state.db.lock();
+    let channel_map_id = db::save_channel_map(conn, &map)?;
     db::save_sequence(
-        &mut state.db_conn,
+        conn,
         NewSequence {
             audio_track,
             source_project,

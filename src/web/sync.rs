@@ -146,7 +146,7 @@ pub async fn copy(
     Json(mut request): Json<CopyRequest>,
 ) -> Reply<CopyResult> {
     let url = sync::normalise_address(&request.with).map_err(APIError::BadRequest)?;
-    let here = copy::local_server(&state.lock().cfg)?;
+    let here = copy::local_server(&state.cfg)?;
     request
         .items
         .sort_by(|a, b| (a.kind, &a.name).cmp(&(b.kind, &b.name)));

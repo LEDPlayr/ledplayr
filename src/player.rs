@@ -8,7 +8,6 @@ use anyhow::{anyhow, bail, Context, Result};
 use chrono::NaiveTime;
 use ddp_rs::{connection::DDPConnection, protocol};
 use ledplayr_layout::{ChannelMap, Controller, ControllerPlan, GroupMember, Layout, Model};
-use parking_lot::Mutex;
 use tokio::{
     sync::mpsc::{self, Receiver, Sender},
     time::Instant,
@@ -62,7 +61,7 @@ pub async fn controller(
 }
 
 pub async fn start_scheduler(
-    state: Arc<Mutex<State>>,
+    state: Arc<State>,
     cancel: CancellationToken,
     mut next_state: Receiver<PlayerState>,
 ) {
@@ -83,11 +82,11 @@ pub async fn start_scheduler(
                 };
 
                 tracing::info!("Player started: {status:?}");
-                state.lock().player_status = status;
+                state.player.lock().status = status;
                 if let Err(e) = run(&state, cancel.child_token(), &mut next_state, s).await {
                     tracing::error!("Player error: {e:#}");
                 }
-                state.lock().player_status = PlayerStatus::Stopped;
+                state.player.lock().status = PlayerStatus::Stopped;
                 tracing::info!("Player stopped");
             }
         }
@@ -96,12 +95,12 @@ pub async fn start_scheduler(
 
 /// Do what `next` asks for until it finishes or is stopped
 async fn run(
-    state: &Arc<Mutex<State>>,
+    state: &Arc<State>,
     cancel: CancellationToken,
     player_state: &mut Receiver<PlayerState>,
     next: PlayerState,
 ) -> Result<()> {
-    let layout = storage::read_layout(&state.lock().cfg)?.context("There's no layout")?;
+    let layout = storage::read_layout(&state.cfg)?.context("There's no layout")?;
     let tracker = TaskTracker::new();
     let outputs = Outputs::start(state, layout, &tracker);
     tracker.close();
@@ -128,7 +127,7 @@ async fn run(
 }
 
 async fn run_schedules(
-    state: &Arc<Mutex<State>>,
+    state: &Arc<State>,
     cancel: &CancellationToken,
     player_state: &mut Receiver<PlayerState>,
     outputs: &Outputs,
@@ -154,14 +153,14 @@ async fn run_schedules(
 }
 
 async fn check_for_schedules(
-    state: &Arc<Mutex<State>>,
+    state: &Arc<State>,
     cancel: &CancellationToken,
     player_state: &mut Receiver<PlayerState>,
     outputs: &Outputs,
 ) -> Result<()> {
     tracing::debug!("Checking for schedules");
 
-    let next = db::get_current_schedule(&mut state.lock().db_conn)?;
+    let next = db::get_current_schedule(&mut state.db.lock())?;
     let Some((schedule, playlist, sequences)) = next else {
         tracing::debug!("No upcoming schedule");
         return Ok(());
@@ -194,13 +193,13 @@ async fn check_for_schedules(
 }
 
 async fn run_playlist(
-    state: &Arc<Mutex<State>>,
+    state: &Arc<State>,
     cancel: &CancellationToken,
     player_state: &mut Receiver<PlayerState>,
     outputs: &Outputs,
     name: String,
 ) -> Result<()> {
-    let (playlist, sequences) = db::get_playlist(&mut state.lock().db_conn, &name)?
+    let (playlist, sequences) = db::get_playlist(&mut state.db.lock(), &name)?
         .with_context(|| format!("There's no playlist called '{name}'"))?;
 
     let show = Show {
@@ -219,13 +218,13 @@ async fn run_playlist(
 }
 
 async fn run_sequence(
-    state: &Arc<Mutex<State>>,
+    state: &Arc<State>,
     cancel: &CancellationToken,
     player_state: &mut Receiver<PlayerState>,
     outputs: &Outputs,
     name: String,
 ) -> Result<()> {
-    let (sequence, _) = db::get_sequence(&mut state.lock().db_conn, &name)?
+    let (sequence, _) = db::get_sequence(&mut state.db.lock(), &name)?
         .with_context(|| format!("There's no sequence called '{name}'"))?;
 
     let show = Show {
@@ -254,20 +253,20 @@ struct Show {
 impl Show {
     async fn play(
         &self,
-        state: &Arc<Mutex<State>>,
+        state: &Arc<State>,
         cancel: &CancellationToken,
         player_state: &mut Receiver<PlayerState>,
         outputs: &Outputs,
     ) -> Result<()> {
         let result = self.play_all(state, cancel, player_state, outputs).await;
-        state.lock().playing = None;
+        state.player.lock().playing = None;
         result
     }
 
     /// Say what's playing, for the home page
     fn report(
         &self,
-        state: &Arc<Mutex<State>>,
+        state: &Arc<State>,
         sequence: &LoadedSequence,
         index: usize,
         played: u32,
@@ -283,7 +282,7 @@ impl Show {
             self.loop_count,
         )
         .map(|n| &self.sequences[n].1);
-        state.lock().playing = Some(Playing {
+        state.player.lock().playing = Some(Playing {
             playlist: self.playlist.clone(),
             sequence: playing.name.clone(),
             next_sequence: next.map(|s| s.name.clone()),
@@ -298,7 +297,7 @@ impl Show {
 
     async fn play_all(
         &self,
-        state: &Arc<Mutex<State>>,
+        state: &Arc<State>,
         cancel: &CancellationToken,
         player_state: &mut Receiver<PlayerState>,
         outputs: &Outputs,
@@ -359,6 +358,7 @@ impl Show {
 
         let mut interval = tokio::time::interval(sequence.step_time);
         let mut frame = 0;
+        let mut last: Option<Instant> = None;
         while frame < sequence.fseq.frame_count {
             tokio::select! {
                 _ = cancel.cancelled() => return Ok(false),
@@ -370,6 +370,17 @@ impl Show {
                     }
                 },
                 _ = interval.tick() => {
+                    // A frame that's late shows something's holding the player up
+                    let now = Instant::now();
+                    if let Some(gap) = last.map(|last| now - last) {
+                        if gap.abs_diff(sequence.step_time) > LATE {
+                            tracing::debug!(
+                                "Frame {frame} came {gap:?} after the last, not {:?}",
+                                sequence.step_time
+                            );
+                        }
+                    }
+                    last = Some(now);
                     let data = sequence
                         .fseq
                         .get_frame(frame)
@@ -388,6 +399,9 @@ impl Show {
         Ok(true)
     }
 }
+
+/// How far a frame can be from its time before it's logged as late
+const LATE: Duration = Duration::from_millis(2);
 
 /// Which of a show's sequences plays after the one at `index`, which has played `played`
 /// times before this, on the show's `loops`th time round, if any. Each says how many times
@@ -429,8 +443,7 @@ struct LoadedSequence {
 }
 
 impl LoadedSequence {
-    fn load(state: &Arc<Mutex<State>>, sequence: &Sequence, outputs: &Outputs) -> Result<Self> {
-        let mut state = state.lock();
+    fn load(state: &Arc<State>, sequence: &Sequence, outputs: &Outputs) -> Result<Self> {
         let name = &sequence.name;
 
         let fseq = storage::read_sequence(&state.cfg, name)
@@ -440,7 +453,7 @@ impl LoadedSequence {
             .with_context(|| format!("Can't play '{name}'"))?;
 
         let map = match &sequence.channel_map_id {
-            Some(id) => db::get_channel_map(&mut state.db_conn, id)?,
+            Some(id) => db::get_channel_map(&mut state.db.lock(), id)?,
             None => outputs.layout.imported_channel_map.clone(),
         }
         .with_context(|| format!("There's nothing to say which models '{name}' is for"))?;
@@ -455,7 +468,7 @@ impl LoadedSequence {
         let audio = match &sequence.audio_track {
             Some(file) => {
                 let path = storage::file_path(&state.cfg, file, storage::StorageType::Media)?;
-                let device = db::get_setting(&mut state.db_conn, db::AUDIO_DEVICE)?;
+                let device = db::get_setting(&mut state.db.lock(), db::AUDIO_DEVICE)?;
                 Some((path.to_string_lossy().to_string(), device))
             }
             None => None,
@@ -477,7 +490,7 @@ struct Outputs {
 }
 
 impl Outputs {
-    fn start(state: &Arc<Mutex<State>>, layout: Layout, tracker: &TaskTracker) -> Self {
+    fn start(state: &Arc<State>, layout: Layout, tracker: &TaskTracker) -> Self {
         let mut senders = Vec::new();
 
         let controllers = layout.controllers.iter().filter(|c| c.enabled);
@@ -533,11 +546,11 @@ fn connect(controller: &Controller, port: u16) -> Result<DDPConnection> {
 }
 
 /// Says whether a controller can be sent to, for the home page. `None` when it can.
-fn report_unreachable(state: &Arc<Mutex<State>>, controller: &Controller, error: Option<String>) {
-    let mut state = state.lock();
+fn report_unreachable(state: &Arc<State>, controller: &Controller, error: Option<String>) {
+    let unreachable = &mut state.player.lock().unreachable;
     match error {
         Some(error) => {
-            state.unreachable.insert(
+            unreachable.insert(
                 controller.id.clone(),
                 Unreachable {
                     since: chrono::Local::now(),
@@ -546,13 +559,13 @@ fn report_unreachable(state: &Arc<Mutex<State>>, controller: &Controller, error:
             );
         }
         None => {
-            state.unreachable.remove(&controller.id);
+            unreachable.remove(&controller.id);
         }
     }
 }
 
 async fn sender(
-    state: Arc<Mutex<State>>,
+    state: Arc<State>,
     controller: Controller,
     mut conn: DDPConnection,
     mut frames: Receiver<Vec<u8>>,
