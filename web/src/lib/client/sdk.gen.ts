@@ -134,6 +134,9 @@ import type {
   ListLogsErrors,
   ListLogsResponses,
   ListMediaData,
+  ListMediaDetailsData,
+  ListMediaDetailsErrors,
+  ListMediaDetailsResponses,
   ListMediaErrors,
   ListMediaResponses,
   ListMeshesData,
@@ -186,6 +189,9 @@ import type {
   NewScheduleData,
   NewScheduleErrors,
   NewScheduleResponses,
+  RenameMediaData,
+  RenameMediaErrors,
+  RenameMediaResponses,
   RunPlaylistData,
   RunPlaylistErrors,
   RunPlaylistResponses,
@@ -605,6 +611,20 @@ export const listMedia = <ThrowOnError extends boolean = false>(
   });
 
 /**
+ * List audio files, with what plays them
+ *
+ * Each media file, with its size and length, and the sequences and projects that play it
+ */
+export const listMediaDetails = <ThrowOnError extends boolean = false>(
+  options?: Options<ListMediaDetailsData, ThrowOnError>,
+): RequestResult<ListMediaDetailsResponses, ListMediaDetailsErrors, ThrowOnError> =>
+  (options?.client ?? client).get<
+    ListMediaDetailsResponses,
+    ListMediaDetailsErrors,
+    ThrowOnError
+  >({ url: "/api/media/details", ...options });
+
+/**
  * Delete a media file
  *
  * Remove a media file
@@ -631,6 +651,24 @@ export const getMedia = <ThrowOnError extends boolean = false>(
   (options.client ?? client).get<GetMediaResponses, GetMediaErrors, ThrowOnError>({
     url: "/api/media/{filename}",
     ...options,
+  });
+
+/**
+ * Rename an audio file
+ *
+ * Gives a media file another name, and the sequences and projects that play it play it
+ * by that name
+ */
+export const renameMedia = <ThrowOnError extends boolean = false>(
+  options: Options<RenameMediaData, ThrowOnError>,
+): RequestResult<RenameMediaResponses, RenameMediaErrors, ThrowOnError> =>
+  (options.client ?? client).post<RenameMediaResponses, RenameMediaErrors, ThrowOnError>({
+    url: "/api/media/{filename}/rename",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
   });
 
 /**

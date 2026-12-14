@@ -315,6 +315,33 @@ export type Layout = {
   version: number;
 };
 
+/**
+ * An audio file, and what plays it
+ */
+export type MediaDetails = {
+  /**
+   * The project a bake mixed it down from, if it's a mixdown
+   */
+  baked_from?: string | null;
+  /**
+   * How big the file is, in bytes
+   */
+  bytes: number;
+  name: string;
+  /**
+   * The projects with it on their audio lane
+   */
+  projects: Array<string>;
+  /**
+   * How long it plays, if that can be told without decoding all of it
+   */
+  seconds?: number | null;
+  /**
+   * The sequences it plays with
+   */
+  sequences: Array<string>;
+};
+
 export type Mesh = {
   /**
    * The power the house's colours are raised to: 1 shows them as they are, and more
@@ -700,6 +727,13 @@ export type Receiver = {
    * Whether its port is open now
    */
   open: boolean;
+};
+
+/**
+ * A new name for a file
+ */
+export type Rename = {
+  name: string;
 };
 
 export type Scene = {
@@ -1629,6 +1663,32 @@ export type ListMediaResponses = {
 
 export type ListMediaResponse = ListMediaResponses[keyof ListMediaResponses];
 
+export type ListMediaDetailsData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/media/details";
+};
+
+export type ListMediaDetailsErrors = {
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type ListMediaDetailsError = ListMediaDetailsErrors[keyof ListMediaDetailsErrors];
+
+export type ListMediaDetailsResponses = {
+  /**
+   * Every media file
+   */
+  200: Array<MediaDetails>;
+};
+
+export type ListMediaDetailsResponse =
+  ListMediaDetailsResponses[keyof ListMediaDetailsResponses];
+
 export type DelMediaData = {
   body?: never;
   path: {
@@ -1692,6 +1752,48 @@ export type GetMediaResponses = {
 };
 
 export type GetMediaResponse = GetMediaResponses[keyof GetMediaResponses];
+
+export type RenameMediaData = {
+  body: Rename;
+  path: {
+    /**
+     * The media file to rename
+     */
+    filename: string;
+  };
+  query?: never;
+  url: "/api/media/{filename}/rename";
+};
+
+export type RenameMediaErrors = {
+  /**
+   * The new name can't be used
+   */
+  400: Status;
+  /**
+   * The media file wasn't found
+   */
+  404: Status;
+  /**
+   * There's already a file with the new name
+   */
+  409: Status;
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type RenameMediaError = RenameMediaErrors[keyof RenameMediaErrors];
+
+export type RenameMediaResponses = {
+  /**
+   * It was renamed
+   */
+  200: Status;
+};
+
+export type RenameMediaResponse = RenameMediaResponses[keyof RenameMediaResponses];
 
 export type NewMeshData = {
   body: NewMesh;

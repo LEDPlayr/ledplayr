@@ -15,7 +15,6 @@
   import { onMount } from "svelte";
 
   import {
-    delMedia,
     delSequence,
     fileUpload,
     getSequenceMeta,
@@ -24,7 +23,6 @@
     runSequence,
     updateSequence,
   } from "#lib/client/index.js";
-  import Delete from "#lib/components/Delete.svelte";
   import FormDialog from "#lib/components/FormDialog.svelte";
   import Panel from "#lib/components/Panel.svelte";
   import { formatDuration, sequenceName } from "#lib/nowPlaying.js";
@@ -168,12 +166,6 @@
       notify(`Uploaded ${uploads.map((u) => u.file.name).join(", ")}`, "success");
     return failed === 0;
   };
-
-  const deleteMedia = async (filename: string) => {
-    const { error } = await delMedia({ path: { filename } });
-    if (error) notify(`Couldn't delete ${filename}: ${error.error}`, "error");
-    await loadMedia();
-  };
 </script>
 
 <svelte:head>
@@ -281,34 +273,11 @@
       </p>
     {/if}
   </Panel>
-
-  <Panel title="Audio Files">
-    {#if mediaFiles.length > 0}
-      <ul class="flex flex-col">
-        {#each mediaFiles as file (file)}
-          <li class="border-base-300 flex items-center justify-between border-b py-1">
-            <span>{file}</span>
-            <Delete
-              showText={false}
-              class="btn-sm btn-ghost"
-              callback={() => deleteMedia(file)}
-              aria-label={`Delete ${file}`} />
-          </li>
-        {/each}
-      </ul>
-    {:else}
-      <p class="opacity-60">No audio files yet.</p>
-    {/if}
-    <p class="mt-2 text-sm opacity-60">
-      MP3, WAV or FLAC, uploaded with the sequences. A sequence's audio plays with it on the
-      player.
-    </p>
-  </Panel>
 </div>
 
 <FormDialog
   bind:open={uploadOpen}
-  title="Upload Sequences or Audio"
+  title="Upload Sequences"
   saveLabel="Upload"
   saveIcon={PhUploadSimple}
   canSave={uploads.some((u) => !u.done)}
@@ -316,12 +285,16 @@
   <input
     onchange={uploadsChanged}
     type="file"
-    accept=".fseq,.mp3,.wav,.flac"
+    accept=".fseq"
     multiple
     aria-label="Files to upload"
     class="file-input w-full" />
   <p class="text-sm opacity-60">
-    Sequences (.fseq) from xLights or elsewhere, or audio for them.
+    Sequences (.fseq) from xLights or elsewhere. Upload their audio on the <a
+      class="link"
+      href={resolve("/audio")}>
+      Audio
+    </a> page.
   </p>
   {#if uploads.length > 0}
     <ul class="flex flex-col gap-1 text-sm" data-testid="uploads">

@@ -53,3 +53,11 @@ export function decodeAudio(file: string): Promise<DecodedAudio> {
   }
   return pending;
 }
+
+/**
+ * Decodes `file` without keeping it, for a look at a file nothing's going to play: a song
+ * takes tens of megabytes decoded. Uses the cache if it's already there.
+ */
+export function decodeAudioOnce(file: string): Promise<DecodedAudio> {
+  return cache.get(file) ?? decode(file);
+}

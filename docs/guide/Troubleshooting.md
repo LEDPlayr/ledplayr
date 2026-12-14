@@ -15,7 +15,7 @@ to where it's put right.
 | The *name* playlist is scheduled, but has nothing in it to play. | Add sequences to it, or turn on the ones that are turned off. |
 | *Sequences* were baked before the layout last changed, so might not look right. | **Bake them all again** on the Sequences page. |
 | *Sequence*'s file is missing, so it can't be played. | Upload it again, bake it again from its project, or pull it from another LEDPlayr. |
-| *Sequence*'s audio, *file*, is missing, so it'll play without it. | Upload the audio again on the Sequences page. |
+| *Sequence*'s audio, *file*, is missing, so it'll play without it. | Upload the audio again on the Audio page. |
 | *Buttons* are low on battery. | Change or charge their batteries. Low is below 20%. |
 | *Buttons* haven't been heard from for a while. | Their batteries may be flat, or they may be out of range of the receiver. This shows after 15 minutes, and only for buttons that have been heard from before. |
 | Receiver *name* at *device* isn't open, so its buttons can't be heard. | Check it's plugged in, and that LEDPlayr can open the port. See [Receivers](#receivers). |

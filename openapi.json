@@ -1005,6 +1005,41 @@
         }
       }
     },
+    "/api/media/details": {
+      "get": {
+        "tags": [
+          "Media"
+        ],
+        "summary": "List audio files, with what plays them",
+        "description": "Each media file, with its size and length, and the sequences and projects that play it",
+        "operationId": "list_media_details",
+        "responses": {
+          "200": {
+            "description": "Every media file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MediaDetails"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/media/{filename}": {
       "get": {
         "tags": [
@@ -1079,6 +1114,89 @@
         "responses": {
           "200": {
             "description": "The media file was removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/media/{filename}/rename": {
+      "post": {
+        "tags": [
+          "Media"
+        ],
+        "summary": "Rename an audio file",
+        "description": "Gives a media file another name, and the sequences and projects that play it play it\nby that name",
+        "operationId": "rename_media",
+        "parameters": [
+          {
+            "name": "filename",
+            "in": "path",
+            "description": "The media file to rename",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Rename"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "It was renamed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The new name can't be used",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The media file wasn't found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "There's already a file with the new name",
             "content": {
               "application/json": {
                 "schema": {
@@ -4575,6 +4693,60 @@
           }
         }
       },
+      "MediaDetails": {
+        "type": "object",
+        "description": "An audio file, and what plays it",
+        "required": [
+          "name",
+          "bytes",
+          "sequences",
+          "projects"
+        ],
+        "properties": {
+          "baked_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The project a bake mixed it down from, if it's a mixdown",
+            "example": null
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How big the file is, in bytes",
+            "example": 3200000,
+            "minimum": 0
+          },
+          "name": {
+            "type": "string",
+            "example": "jingle.mp3"
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The projects with it on their audio lane"
+          },
+          "seconds": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float",
+            "description": "How long it plays, if that can be told without decoding all of it",
+            "example": 180.5
+          },
+          "sequences": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The sequences it plays with"
+          }
+        }
+      },
       "Mesh": {
         "type": "object",
         "required": [
@@ -5407,6 +5579,19 @@
           "open": {
             "type": "boolean",
             "description": "Whether its port is open now"
+          }
+        }
+      },
+      "Rename": {
+        "type": "object",
+        "description": "A new name for a file",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "jingle bells.mp3"
           }
         }
       },

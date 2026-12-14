@@ -28,6 +28,7 @@
       <ul>
         <li><a href={resolve("/editor")}>Sequence Editor</a></li>
         <li><a href={resolve("/pictures")}>Pictures</a></li>
+        <li><a href={resolve("/audio")}>Audio</a></li>
       </ul>
     </li>
     <li>

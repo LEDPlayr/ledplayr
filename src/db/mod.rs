@@ -418,6 +418,14 @@ pub fn del_playlist(conn: &mut SqliteConnection, playlist_name: String) -> Resul
     })
 }
 
+/// Makes the sequences that play the audio file `from` play `to`, which it's renamed to
+pub fn rename_audio_track(conn: &mut SqliteConnection, from: &str, to: &str) -> Result<()> {
+    diesel::update(sequences::table.filter(sequences::audio_track.eq(from)))
+        .set(sequences::audio_track.eq(to))
+        .execute(conn)?;
+    Ok(())
+}
+
 /// The names of the schedules that play the playlist called `name`
 pub fn schedules_with_playlist(conn: &mut SqliteConnection, name: &str) -> Result<Vec<String>> {
     Ok(schedules::table

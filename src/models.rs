@@ -524,3 +524,30 @@ pub struct PictureUpload {
     #[schema(value_type = String, format = Binary)]
     pub original: Vec<u8>,
 }
+
+/// An audio file, and what plays it
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct MediaDetails {
+    #[schema(example = "jingle.mp3")]
+    pub name: String,
+    /// How big the file is, in bytes
+    #[schema(example = 3_200_000)]
+    pub bytes: u64,
+    /// How long it plays, if that can be told without decoding all of it
+    #[schema(example = 180.5)]
+    pub seconds: Option<f32>,
+    /// The sequences it plays with
+    pub sequences: Vec<String>,
+    /// The projects with it on their audio lane
+    pub projects: Vec<String>,
+    /// The project a bake mixed it down from, if it's a mixdown
+    #[schema(example = json!(null))]
+    pub baked_from: Option<String>,
+}
+
+/// A new name for a file
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct Rename {
+    #[schema(example = "jingle bells.mp3")]
+    pub name: String,
+}

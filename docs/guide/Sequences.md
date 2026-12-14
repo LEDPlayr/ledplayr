@@ -162,7 +162,17 @@ brought over from xLights carries on being used.
 
 Audio goes on the audio lane, as clips. Each clip is part of an audio file, starting
 from any point in it, so a long track can be cut down, or several put one after
-another. They can't overlap. Upload audio files on the Sequences page.
+another. They can't overlap.
+
+The Audio page keeps the audio files: MP3, WAV or FLAC. Each shows its waveform, how long
+it is, and the sequences and projects that play it, and plays in the browser. Renaming a
+file renames it wherever it's played. Deleting one that's played warns what will be
+missing its sound first, and then deletes it anyway if asked. An uploaded file with the
+name of one that's already there replaces it, and whatever played the old one plays the
+new one.
+
+Baking mixes each project's audio lane down into a file of its own, listed separately,
+which baking again replaces.
 
 ## Pictures
 
