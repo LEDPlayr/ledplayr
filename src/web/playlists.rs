@@ -1,18 +1,14 @@
-use std::sync::Arc;
-
-use axum::{
-    extract,
-    response::{IntoResponse, Response},
-    Json,
-};
-use parking_lot::Mutex;
+use axum::{extract, Json};
 
 use crate::{
     db::{self, models::NewSequencePlus},
     models::*,
     state::State,
     text,
-    web::error::APIError,
+    web::{
+        error::{ok, APIError, Found, Reply},
+        AppState,
+    },
 };
 
 /// List playlists
@@ -27,19 +23,14 @@ use crate::{
     ),
     tag = "Playlists"
 )]
-pub async fn list_playlists(extract::State(state): extract::State<Arc<Mutex<State>>>) -> Response {
+pub async fn list_playlists(extract::State(state): AppState) -> Reply<Vec<Playlist>> {
     let conn = &mut state.lock().db_conn;
-    let playlists = db::get_playlists(conn).and_then(|playlists| {
-        playlists
-            .iter()
-            .filter_map(|p| db::get_playlist(conn, &p.name).transpose())
-            .map(|p| p.map(to_playlist))
-            .collect::<anyhow::Result<Vec<_>>>()
-    });
-    match playlists {
-        Ok(playlists) => Json(playlists).into_response(),
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+    let playlists = db::get_playlists(conn)?
+        .iter()
+        .filter_map(|p| db::get_playlist(conn, &p.name).transpose())
+        .map(|p| p.map(to_playlist))
+        .collect::<anyhow::Result<_>>()?;
+    Ok(Json(playlists))
 }
 
 /// A playlist as the API shows it
@@ -76,23 +67,18 @@ fn to_playlist((playlist, sequences): db::models::PlaylistAndSeq) -> Playlist {
     tag = "Playlists"
 )]
 pub async fn list_playlists_numbered(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
-) -> Response {
-    let mut state = state.lock();
-
-    match db::get_playlists(&mut state.db_conn) {
-        Ok(playlists) => {
-            let ret: Vec<NumberedPlaylist> = playlists
-                .into_iter()
-                .map(|p| NumberedPlaylist {
-                    name: p.name,
-                    id: p.id,
-                })
-                .collect();
-            Json(ret).into_response()
-        }
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+    extract::State(state): AppState,
+) -> Reply<Vec<NumberedPlaylist>> {
+    let playlists = db::get_playlists(&mut state.lock().db_conn)?;
+    Ok(Json(
+        playlists
+            .into_iter()
+            .map(|p| NumberedPlaylist {
+                name: p.name,
+                id: p.id,
+            })
+            .collect(),
+    ))
 }
 
 /// Get a playlist
@@ -112,16 +98,13 @@ pub async fn list_playlists_numbered(
     tag = "Playlists"
 )]
 pub async fn get_playlist(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     extract::Path(playlist): extract::Path<String>,
-) -> Response {
-    let mut state = state.lock();
-
-    match db::get_playlist(&mut state.db_conn, &playlist) {
-        Ok(Some(playlist)) => Json(to_playlist(playlist)).into_response(),
-        Ok(None) => APIError::NotFound(format!("Playlist '{playlist}'")).into_response(),
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+) -> Reply<Playlist> {
+    let found = db::get_playlist(&mut state.lock().db_conn, &playlist)?;
+    Ok(Json(to_playlist(
+        found.found(&format!("Playlist '{playlist}'"))?,
+    )))
 }
 
 /// New playlist
@@ -140,10 +123,10 @@ pub async fn get_playlist(
     tag = "Playlists"
 )]
 pub async fn new_playlist(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     Json(playlist): Json<Playlist>,
-) -> Response {
-    save_playlist(state, playlist, true).await
+) -> Reply<Status> {
+    save_playlist(&mut state.lock(), playlist, true)
 }
 
 /// Update a playlist
@@ -167,23 +150,20 @@ pub async fn new_playlist(
     tag = "Playlists"
 )]
 pub async fn update_playlist(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     extract::Path(playlist_name): extract::Path<String>,
     Json(mut playlist): Json<Playlist>,
-) -> Response {
+) -> Reply<Status> {
+    let mut state = state.lock();
     // A different name in the body renames it, keeping the schedules that play it
     if playlist.name.is_empty() {
         playlist.name = playlist_name;
     } else if playlist.name != playlist_name {
-        let renamed =
-            db::rename_playlist(&mut state.lock().db_conn, &playlist_name, &playlist.name);
-        match renamed {
-            Ok(Some(())) => {}
-            Ok(None) => return APIError::NotFound("Playlist".into()).into_response(),
-            Err(e) => return APIError::Conflict(format!("{e:#}")).into_response(),
-        }
+        db::rename_playlist(&mut state.db_conn, &playlist_name, &playlist.name)
+            .map_err(|e| APIError::Conflict(format!("{e:#}")))?
+            .found("Playlist")?;
     }
-    save_playlist(state, playlist, false).await
+    save_playlist(&mut state, playlist, false)
 }
 
 /// Delete a playlist
@@ -204,57 +184,43 @@ pub async fn update_playlist(
     tag = "Playlists"
 )]
 pub async fn del_playlist(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     extract::Path(playlist_name): extract::Path<String>,
-) -> Response {
+) -> Reply<Status> {
     let mut state = state.lock();
 
-    match db::schedules_with_playlist(&mut state.db_conn, &playlist_name) {
-        Ok(schedules) if !schedules.is_empty() => {
-            return APIError::Conflict(format!(
-            "'{playlist_name}' is played by {} {}. Delete {} or give {} another playlist first.",
-            if schedules.len() == 1 {
-                "the schedule"
-            } else {
-                "the schedules"
-            },
+    let schedules = db::schedules_with_playlist(&mut state.db_conn, &playlist_name)?;
+    if !schedules.is_empty() {
+        let one = schedules.len() == 1;
+        let them = if one { "it" } else { "them" };
+        return Err(APIError::Conflict(format!(
+            "'{playlist_name}' is played by {} {}. Delete {them} or give {them} another playlist first.",
+            if one { "the schedule" } else { "the schedules" },
             text::quoted_list(&schedules),
-            if schedules.len() == 1 { "it" } else { "them" },
-            if schedules.len() == 1 { "it" } else { "them" },
-        ))
-            .into_response()
-        }
-        Ok(_) => (),
-        Err(e) => return APIError::UnexpectedError(e).into_response(),
+        )));
     }
 
-    match db::del_playlist(&mut state.db_conn, &playlist_name) {
-        Ok(Some(_)) => APIError::Ok.into_response(),
-        Ok(None) => APIError::NotFound(format!("Playlist '{playlist_name}'")).into_response(),
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+    db::del_playlist(&mut state.db_conn, &playlist_name)?
+        .found(&format!("Playlist '{playlist_name}'"))?;
+    ok()
 }
 
 /// Saves the playlist, refusing a name that's taken if `only_new`
-async fn save_playlist(state: Arc<Mutex<State>>, playlist: Playlist, only_new: bool) -> Response {
+fn save_playlist(state: &mut State, playlist: Playlist, only_new: bool) -> Reply<Status> {
     if playlist.name.is_empty() {
-        return APIError::BadRequest("Name cannot be empty".into()).into_response();
+        return Err(APIError::BadRequest("Name cannot be empty".into()));
     }
 
-    let mut state = state.lock();
-
     // A playlist baked from a project plays what the project says
-    let linked = match db::get_playlist(&mut state.db_conn, &playlist.name) {
-        Ok(Some(_)) if only_new => {
-            return APIError::Conflict(format!(
+    let linked = match db::get_playlist(&mut state.db_conn, &playlist.name)? {
+        Some(_) if only_new => {
+            return Err(APIError::Conflict(format!(
                 "There's already a playlist called {}",
                 playlist.name
-            ))
-            .into_response();
+            )));
         }
-        Ok(Some((p, entries))) if p.source_project.is_some() => Some(entries),
-        Ok(_) => None,
-        Err(e) => return APIError::UnexpectedError(e).into_response(),
+        Some((p, entries)) if p.source_project.is_some() => Some(entries),
+        _ => None,
     };
     let sequences = match linked {
         Some(entries) => entries
@@ -285,11 +251,8 @@ async fn save_playlist(state: Arc<Mutex<State>>, playlist: Playlist, only_new: b
         loop_count: playlist.loop_count,
     };
 
-    match db::new_playlist(&mut state.db_conn, (new_playlist, sequences)) {
-        Ok(Some(_)) => APIError::Ok.into_response(),
-        Ok(None) => APIError::NotFound("Playlist/Sequence".into()).into_response(),
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+    db::new_playlist(&mut state.db_conn, (new_playlist, sequences))?.found("Playlist/Sequence")?;
+    ok()
 }
 
 /// Detach a playlist from its project
@@ -310,12 +273,9 @@ async fn save_playlist(state: Arc<Mutex<State>>, playlist: Playlist, only_new: b
     tag = "Playlists"
 )]
 pub async fn detach_playlist(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     extract::Path(playlist_name): extract::Path<String>,
-) -> Response {
-    match db::detach_playlist(&mut state.lock().db_conn, &playlist_name) {
-        Ok(Some(())) => APIError::Ok.into_response(),
-        Ok(None) => APIError::NotFound("Playlist".into()).into_response(),
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+) -> Reply<Status> {
+    db::detach_playlist(&mut state.lock().db_conn, &playlist_name)?.found("Playlist")?;
+    ok()
 }

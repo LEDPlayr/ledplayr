@@ -1,23 +1,18 @@
-use std::sync::Arc;
-
-use axum::{
-    extract,
-    response::{IntoResponse, Response},
-    Json,
-};
-use parking_lot::Mutex;
+use axum::{extract, Json};
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
 use crate::{
     models::Status,
-    state::State,
     sync::{
         self,
         copy::{self, Direction, COPYABLE},
         Comparison, SyncManifest, SyncRef,
     },
-    web::error::APIError,
+    web::{
+        error::{APIError, Reply},
+        AppState,
+    },
 };
 
 /// Everything this LEDPlayr has
@@ -34,12 +29,10 @@ use crate::{
     ),
     tag = "Sync"
 )]
-pub async fn get_manifest(extract::State(state): extract::State<Arc<Mutex<State>>>) -> Response {
-    match tokio::task::spawn_blocking(move || sync::manifest(&state)).await {
-        Ok(Ok(manifest)) => Json(manifest).into_response(),
-        Ok(Err(e)) => APIError::UnexpectedError(e).into_response(),
-        Err(e) => APIError::UnexpectedError(e.into()).into_response(),
-    }
+pub async fn get_manifest(extract::State(state): AppState) -> Reply<SyncManifest> {
+    Ok(Json(
+        tokio::task::spawn_blocking(move || sync::manifest(&state)).await??,
+    ))
 }
 
 /// The other LEDPlayr couldn't be reached, and why that might be
@@ -74,14 +67,11 @@ pub struct CompareWith {
     tag = "Sync"
 )]
 pub async fn compare(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     extract::Query(CompareWith { with }): extract::Query<CompareWith>,
-) -> Response {
-    let url = match sync::normalise_address(&with) {
-        Ok(url) => url,
-        Err(e) => return APIError::BadRequest(e).into_response(),
-    };
-    let result = tokio::task::spawn_blocking(move || -> Result<Comparison, APIError> {
+) -> Reply<Comparison> {
+    let url = sync::normalise_address(&with).map_err(APIError::BadRequest)?;
+    let comparison = tokio::task::spawn_blocking(move || -> Result<Comparison, APIError> {
         let server =
             ledplayr_client::Server::new(&url).map_err(|e| APIError::BadRequest(e.to_string()))?;
         let address = server.address().to_string();
@@ -105,13 +95,8 @@ pub async fn compare(
             items: sync::compare(&here.items, &there.items),
         })
     })
-    .await;
-
-    match result {
-        Ok(Ok(comparison)) => Json(comparison).into_response(),
-        Ok(Err(e)) => e.into_response(),
-        Err(e) => APIError::UnexpectedError(e.into()).into_response(),
-    }
+    .await??;
+    Ok(Json(comparison))
 }
 
 /// What to copy, and which way
@@ -157,17 +142,11 @@ pub struct CopyResult {
     tag = "Sync"
 )]
 pub async fn copy(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     Json(mut request): Json<CopyRequest>,
-) -> Response {
-    let url = match sync::normalise_address(&request.with) {
-        Ok(url) => url,
-        Err(e) => return APIError::BadRequest(e).into_response(),
-    };
-    let here = match copy::local_server(&state.lock().cfg) {
-        Ok(here) => here,
-        Err(e) => return APIError::UnexpectedError(e).into_response(),
-    };
+) -> Reply<CopyResult> {
+    let url = sync::normalise_address(&request.with).map_err(APIError::BadRequest)?;
+    let here = copy::local_server(&state.lock().cfg)?;
     request
         .items
         .sort_by(|a, b| (a.kind, &a.name).cmp(&(b.kind, &b.name)));
@@ -218,11 +197,6 @@ pub async fn copy(
         }
         Ok(result)
     })
-    .await;
-
-    match result {
-        Ok(Ok(result)) => Json(result).into_response(),
-        Ok(Err(e)) => e.into_response(),
-        Err(e) => APIError::UnexpectedError(e.into()).into_response(),
-    }
+    .await??;
+    Ok(Json(result))
 }

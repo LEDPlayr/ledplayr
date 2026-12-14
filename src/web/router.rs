@@ -1,4 +1,4 @@
-use std::{net::Ipv4Addr, sync::Arc};
+use std::net::Ipv4Addr;
 
 use anyhow::Context;
 use axum::{
@@ -6,7 +6,6 @@ use axum::{
     routing::{get, post, put, MethodRouter},
     Router,
 };
-use parking_lot::Mutex;
 use tokio_util::sync::CancellationToken;
 use tower_http::trace::{self, TraceLayer};
 use tracing::Level;
@@ -14,12 +13,9 @@ use utoipa::OpenApi;
 use utoipa_rapidoc::RapiDoc;
 use utoipauto::utoipauto;
 
-use crate::{
-    state::State,
-    web::{
-        buttons, config, files, layout, logs, media, meshes, pictures, player, playlists, projects,
-        same_site, scenes, schedules, sequences, sync, system, testing, upload,
-    },
+use crate::web::{
+    buttons, config, files, layout, logs, media, meshes, pictures, player, playlists, projects,
+    same_site, scenes, schedules, sequences, sync, system, testing, upload, Shared,
 };
 
 /// Large enough for a long, high-resolution show
@@ -29,15 +25,13 @@ const MAX_DOCUMENT: usize = 50_000_000;
 /// into memory to check it
 const MAX_PICTURE: usize = 64 << 20;
 
-type AppState = Arc<Mutex<State>>;
-
 #[utoipauto]
 #[derive(OpenApi)]
 #[openapi()]
 pub struct ApiDoc;
 
 /// Every API route, with the methods it takes
-fn api_routes() -> Vec<(&'static str, MethodRouter<AppState>)> {
+fn api_routes() -> Vec<(&'static str, MethodRouter<Shared>)> {
     vec![
         (
             "/api/upload",
@@ -203,7 +197,7 @@ fn api_routes() -> Vec<(&'static str, MethodRouter<AppState>)> {
     ]
 }
 
-pub async fn run_server(state: AppState, cancel: CancellationToken) {
+pub async fn run_server(state: Shared, cancel: CancellationToken) {
     let mut ip = Ipv4Addr::new(0, 0, 0, 0);
     let mut port = 3000;
 
@@ -256,18 +250,22 @@ pub async fn run_server(state: AppState, cancel: CancellationToken) {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::{BTreeSet, HashMap};
+    use std::{
+        collections::{BTreeSet, HashMap},
+        sync::Arc,
+    };
 
     use axum::{body::Body, extract::Request, http::StatusCode, middleware::Next};
     use diesel::{Connection, SqliteConnection};
+    use parking_lot::Mutex;
     use tower::ServiceExt;
 
     use super::*;
-    use crate::models::PlayerStatus;
+    use crate::{models::PlayerStatus, state::State};
 
     const METHODS: [&str; 5] = ["GET", "POST", "PUT", "DELETE", "PATCH"];
 
-    fn state() -> AppState {
+    fn state() -> Shared {
         Arc::new(Mutex::new(State {
             cfg: toml::from_str("database_url = ':memory:'\nstorage = '/nowhere'").unwrap(),
             db_conn: SqliteConnection::establish(":memory:").unwrap(),

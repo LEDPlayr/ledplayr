@@ -1,11 +1,4 @@
-use std::sync::Arc;
-
-use axum::{
-    extract::{self},
-    response::{IntoResponse, Response},
-    Json,
-};
-use parking_lot::Mutex;
+use axum::{extract, response::Response, Json};
 
 use crate::{
     db::{
@@ -16,8 +9,9 @@ use crate::{
     state::State,
     storage::{self, StorageType},
     web::{
-        error::APIError,
+        error::{ok, APIError, Found, Reply},
         stored_file::{self, Disposition},
+        AppState,
     },
 };
 
@@ -33,13 +27,8 @@ use crate::{
     ),
     tag = "Meshes"
 )]
-pub async fn list_meshes(extract::State(state): extract::State<Arc<Mutex<State>>>) -> Response {
-    let mut state = state.lock();
-
-    match db::get_meshes(&mut state.db_conn) {
-        Ok(m) => Json(m).into_response(),
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+pub async fn list_meshes(extract::State(state): AppState) -> Reply<Vec<Mesh>> {
+    Ok(Json(db::get_meshes(&mut state.lock().db_conn)?))
 }
 
 /// Get a 3D mesh
@@ -59,18 +48,13 @@ pub async fn list_meshes(extract::State(state): extract::State<Arc<Mutex<State>>
     tag = "Meshes"
 )]
 pub async fn download_mesh(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     extract::Path(mesh_name): extract::Path<String>,
     request: extract::Request,
-) -> Response {
-    let path = storage::file_path(&state.lock().cfg, &mesh_name, StorageType::Meshes);
-    match path {
-        Ok(path) => {
-            let mime = "model/gltf-binary".parse().expect("valid MIME type");
-            stored_file::send(&path, &mime, Disposition::Inline, request, "Mesh").await
-        }
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+) -> Result<Response, APIError> {
+    let path = storage::file_path(&state.lock().cfg, &mesh_name, StorageType::Meshes)?;
+    let mime = "model/gltf-binary".parse().expect("valid MIME type");
+    Ok(stored_file::send(&path, &mime, Disposition::Inline, request, "Mesh").await)
 }
 
 /// New mesh
@@ -88,11 +72,8 @@ pub async fn download_mesh(
     ),
     tag = "Meshes"
 )]
-pub async fn new_mesh(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
-    Json(mesh): Json<NewMesh>,
-) -> Response {
-    save_mesh(state, mesh, true).await
+pub async fn new_mesh(extract::State(state): AppState, Json(mesh): Json<NewMesh>) -> Reply<Status> {
+    save_mesh(&mut state.lock(), mesh, true)
 }
 
 /// Update a mesh
@@ -113,12 +94,12 @@ pub async fn new_mesh(
     tag = "Meshes"
 )]
 pub async fn update_mesh(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     extract::Path(mesh_name): extract::Path<String>,
     Json(mut mesh): Json<NewMesh>,
-) -> Response {
+) -> Reply<Status> {
     mesh.name = mesh_name;
-    save_mesh(state, mesh, false).await
+    save_mesh(&mut state.lock(), mesh, false)
 }
 
 /// Delete a mesh
@@ -138,45 +119,34 @@ pub async fn update_mesh(
     tag = "Meshes"
 )]
 pub async fn del_mesh(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     extract::Path(mesh): extract::Path<String>,
-) -> Response {
+) -> Reply<Status> {
     let mut state = state.lock();
 
     // A mesh can be uploaded without saying where it goes, so it's only missing if
     // neither its row nor its file is there
-    let row = match db::del_mesh(&mut state.db_conn, &mesh) {
-        Ok(row) => row.is_some(),
-        Err(e) => return APIError::UnexpectedError(e).into_response(),
-    };
-    match storage::del_file(&state.cfg, &mesh, StorageType::Meshes) {
-        Ok(file) if row || file => APIError::Ok.into_response(),
-        Ok(_) => APIError::NotFound("Mesh".into()).into_response(),
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+    let row = db::del_mesh(&mut state.db_conn, &mesh)?.is_some();
+    let file = storage::del_file(&state.cfg, &mesh, StorageType::Meshes)?;
+    (row || file).then_some(()).found("Mesh")?;
+    ok()
 }
 
 /// Saves the mesh, refusing a name that's taken if `only_new`
-async fn save_mesh(state: Arc<Mutex<State>>, mesh: NewMesh, only_new: bool) -> Response {
+fn save_mesh(state: &mut State, mesh: NewMesh, only_new: bool) -> Reply<Status> {
     if mesh.name.is_empty() {
-        return APIError::BadRequest("Name cannot be empty".into()).into_response();
+        return Err(APIError::BadRequest("Name cannot be empty".into()));
     }
-
-    let mut state = state.lock();
-
-    if only_new {
-        match db::get_meshes(&mut state.db_conn) {
-            Ok(meshes) if meshes.iter().any(|m| m.name == mesh.name) => {
-                return APIError::Conflict(format!("There's already a mesh called {}", mesh.name))
-                    .into_response();
-            }
-            Ok(_) => {}
-            Err(e) => return APIError::UnexpectedError(e).into_response(),
-        }
+    if only_new
+        && db::get_meshes(&mut state.db_conn)?
+            .iter()
+            .any(|m| m.name == mesh.name)
+    {
+        return Err(APIError::Conflict(format!(
+            "There's already a mesh called {}",
+            mesh.name
+        )));
     }
-
-    match db::new_mesh(&mut state.db_conn, mesh) {
-        Ok(_) => APIError::Ok.into_response(),
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+    db::new_mesh(&mut state.db_conn, mesh)?;
+    ok()
 }

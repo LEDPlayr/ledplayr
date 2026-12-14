@@ -1,10 +1,7 @@
-use std::{io::Write, sync::Arc};
+use std::io::Write;
 
 use anyhow::{Context, Result};
-use axum::{
-    extract::{self, multipart::Field, Multipart},
-    response::{IntoResponse, Response},
-};
+use axum::extract::{self, multipart::Field, Multipart};
 use parking_lot::Mutex;
 use tempfile::NamedTempFile;
 
@@ -14,7 +11,10 @@ use crate::{
     models::{FileUpload, SequenceSync, Status},
     state::State,
     storage::{self, StorageType},
-    web::error::APIError,
+    web::{
+        error::{ok, APIError, Reply},
+        AppState,
+    },
 };
 
 /// Upload files
@@ -39,41 +39,28 @@ use crate::{
     tag = "Upload"
 )]
 pub async fn file_upload(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     mut multipart: Multipart,
-) -> Response {
+) -> Reply<Status> {
     // What another LEDPlayr says about the sequence that comes next
     let mut sync: Option<SequenceSync> = None;
-    loop {
-        let field = match multipart.next_field().await {
-            Ok(Some(field)) => field,
-            Ok(None) => return APIError::Ok.into_response(),
-            Err(e) => return APIError::from(e).into_response(),
-        };
+    while let Some(field) = multipart.next_field().await? {
         let Some(filename) = field.file_name().map(String::from) else {
             if field.name() == Some("sequence") {
-                let text = match field.text().await {
-                    Ok(text) => text,
-                    Err(e) => return APIError::from(e).into_response(),
-                };
-                match serde_json::from_str(&text) {
-                    Ok(s) => sync = Some(s),
-                    Err(e) => {
-                        return APIError::BadRequest(format!("The sequence field isn't valid: {e}"))
-                            .into_response()
-                    }
-                }
+                let text = field.text().await?;
+                sync = Some(serde_json::from_str(&text).map_err(|e| {
+                    APIError::BadRequest(format!("The sequence field isn't valid: {e}"))
+                })?);
             }
             continue;
         };
-        if let Err(e) = save(&state, filename, field, sync.take()).await {
-            return e.into_response();
-        }
+        save(&state, filename, field, sync.take()).await?;
     }
+    ok()
 }
 
 async fn save(
-    state: &Arc<Mutex<State>>,
+    state: &Mutex<State>,
     filename: String,
     mut field: Field<'_>,
     sync: Option<SequenceSync>,
@@ -84,7 +71,7 @@ async fn save(
 
     // Check the upload before it replaces anything
     let mut file = storage::new_file(&state.lock().cfg)?;
-    while let Some(chunk) = field.chunk().await.map_err(APIError::from)? {
+    while let Some(chunk) = field.chunk().await? {
         file.write_all(&chunk).context("Couldn't save the upload")?;
     }
 

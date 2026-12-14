@@ -1,11 +1,4 @@
-use std::sync::Arc;
-
-use axum::{
-    extract,
-    response::{IntoResponse, Response},
-    Json,
-};
-use parking_lot::Mutex;
+use axum::{extract, Json};
 
 use crate::{
     db::{
@@ -14,7 +7,10 @@ use crate::{
     },
     models::Status,
     state::State,
-    web::error::APIError,
+    web::{
+        error::{ok, APIError, Found, Reply},
+        AppState,
+    },
 };
 
 /// List scenes
@@ -29,13 +25,8 @@ use crate::{
     ),
     tag = "Scenes"
 )]
-pub async fn list_scenes(extract::State(state): extract::State<Arc<Mutex<State>>>) -> Response {
-    let mut state = state.lock();
-
-    match db::get_scenes(&mut state.db_conn) {
-        Ok(scenes) => Json(scenes).into_response(),
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+pub async fn list_scenes(extract::State(state): AppState) -> Reply<Vec<Scene>> {
+    Ok(Json(db::get_scenes(&mut state.lock().db_conn)?))
 }
 
 /// Get a scene
@@ -55,16 +46,12 @@ pub async fn list_scenes(extract::State(state): extract::State<Arc<Mutex<State>>
     tag = "Scenes"
 )]
 pub async fn get_scene(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     extract::Path(scene): extract::Path<String>,
-) -> Response {
-    let mut state = state.lock();
-
-    match db::get_scene(&mut state.db_conn, &scene) {
-        Ok(Some(s)) => Json(s).into_response(),
-        Ok(None) => APIError::NotFound("Scene".into()).into_response(),
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+) -> Reply<Scene> {
+    Ok(Json(
+        db::get_scene(&mut state.lock().db_conn, &scene)?.found("Scene")?,
+    ))
 }
 
 /// New scene
@@ -83,10 +70,10 @@ pub async fn get_scene(
     tag = "Scenes"
 )]
 pub async fn new_scene(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     Json(scene): Json<NewScene>,
-) -> Response {
-    save_scene(state, scene, true).await
+) -> Reply<Status> {
+    save_scene(&mut state.lock(), scene, true)
 }
 
 /// Update a scene
@@ -107,12 +94,12 @@ pub async fn new_scene(
     tag = "Scenes"
 )]
 pub async fn update_scene(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     extract::Path(scene_name): extract::Path<String>,
     Json(mut scene): Json<NewScene>,
-) -> Response {
+) -> Reply<Status> {
     scene.name = scene_name;
-    save_scene(state, scene, false).await
+    save_scene(&mut state.lock(), scene, false)
 }
 
 /// Delete a scene
@@ -132,42 +119,24 @@ pub async fn update_scene(
     tag = "Scenes"
 )]
 pub async fn del_scene(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     extract::Path(scene): extract::Path<String>,
-) -> Response {
-    let mut state = state.lock();
-
-    match db::del_scene(&mut state.db_conn, &scene) {
-        Ok(Some(_)) => APIError::Ok.into_response(),
-        Ok(None) => APIError::NotFound("Scene".into()).into_response(),
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+) -> Reply<Status> {
+    db::del_scene(&mut state.lock().db_conn, &scene)?.found("Scene")?;
+    ok()
 }
 
 /// Saves the scene, refusing a name that's taken if `only_new`
-async fn save_scene(state: Arc<Mutex<State>>, scene: NewScene, only_new: bool) -> Response {
+fn save_scene(state: &mut State, scene: NewScene, only_new: bool) -> Reply<Status> {
     if scene.name.is_empty() {
-        return APIError::BadRequest("Name cannot be empty".into()).into_response();
+        return Err(APIError::BadRequest("Name cannot be empty".into()));
     }
-
-    let mut state = state.lock();
-
-    if only_new {
-        match db::get_scene(&mut state.db_conn, &scene.name) {
-            Ok(Some(_)) => {
-                return APIError::Conflict(format!(
-                    "There's already a scene called {}",
-                    scene.name
-                ))
-                .into_response();
-            }
-            Ok(None) => {}
-            Err(e) => return APIError::UnexpectedError(e).into_response(),
-        }
+    if only_new && db::get_scene(&mut state.db_conn, &scene.name)?.is_some() {
+        return Err(APIError::Conflict(format!(
+            "There's already a scene called {}",
+            scene.name
+        )));
     }
-
-    match db::new_scene(&mut state.db_conn, scene) {
-        Ok(_) => APIError::Ok.into_response(),
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+    db::new_scene(&mut state.db_conn, scene)?;
+    ok()
 }

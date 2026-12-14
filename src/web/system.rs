@@ -1,7 +1,4 @@
-use axum::{
-    response::{IntoResponse, Response},
-    Json,
-};
+use axum::Json;
 use systemstat::{saturating_sub_bytes, Platform};
 
 use crate::{built_info, models::System};
@@ -15,7 +12,7 @@ use crate::{built_info, models::System};
     ),
     tag = "System"
 )]
-pub async fn get_system() -> Response {
+pub async fn get_system() -> Json<System> {
     let uname = rustix::system::uname();
     let os = ini::Ini::load_from_file("/etc/os-release")
         .ok()
@@ -39,5 +36,4 @@ pub async fn get_system() -> Response {
         load: sys.load_average().ok().map(|l| l.one),
         memory,
     })
-    .into_response()
 }

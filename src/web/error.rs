@@ -2,9 +2,31 @@ use axum::{http::StatusCode, response::IntoResponse, Json};
 
 use crate::{models::Status, storage::InvalidFilename};
 
+/// What a handler answers with: JSON, or an error
+pub type Reply<T> = Result<Json<T>, APIError>;
+
+/// The answer for something that worked and has nothing to say
+pub fn ok() -> Reply<Status> {
+    Ok(Json(Status {
+        status: "ok".into(),
+        error: None,
+    }))
+}
+
+/// Something that may not be there, which is a 404 if it isn't
+pub trait Found<T> {
+    /// `what` reads before "not found", such as "Scene"
+    fn found(self, what: &str) -> Result<T, APIError>;
+}
+
+impl<T> Found<T> for Option<T> {
+    fn found(self, what: &str) -> Result<T, APIError> {
+        self.ok_or_else(|| APIError::NotFound(what.into()))
+    }
+}
+
 #[derive(Debug)]
 pub enum APIError {
-    Ok,
     NotFound(String),
     BadRequest(String),
     Forbidden(String),
@@ -33,76 +55,67 @@ impl From<anyhow::Error> for APIError {
     }
 }
 
+impl From<diesel::result::Error> for APIError {
+    fn from(e: diesel::result::Error) -> Self {
+        Self::UnexpectedError(e.into())
+    }
+}
+
+impl From<serde_json::Error> for APIError {
+    fn from(e: serde_json::Error) -> Self {
+        Self::UnexpectedError(e.into())
+    }
+}
+
+/// A blocking task that panicked or was cancelled
+impl From<tokio::task::JoinError> for APIError {
+    fn from(e: tokio::task::JoinError) -> Self {
+        Self::UnexpectedError(e.into())
+    }
+}
+
+impl From<std::io::Error> for APIError {
+    fn from(e: std::io::Error) -> Self {
+        Self::UnexpectedError(e.into())
+    }
+}
+
+impl APIError {
+    pub fn status(&self) -> StatusCode {
+        match self {
+            APIError::NotFound(_) => StatusCode::NOT_FOUND,
+            APIError::BadRequest(_) => StatusCode::BAD_REQUEST,
+            APIError::Forbidden(_) => StatusCode::FORBIDDEN,
+            APIError::Conflict(_) => StatusCode::CONFLICT,
+            APIError::BadGateway(_) => StatusCode::BAD_GATEWAY,
+            APIError::TooLarge(_) => StatusCode::PAYLOAD_TOO_LARGE,
+            APIError::UnexpectedError(e) if e.is::<InvalidFilename>() => StatusCode::BAD_REQUEST,
+            APIError::UnexpectedError(_) => StatusCode::INTERNAL_SERVER_ERROR,
+        }
+    }
+}
+
 impl IntoResponse for APIError {
     fn into_response(self) -> axum::response::Response {
-        match self {
-            APIError::Ok => Json(Status {
-                status: "ok".into(),
-                error: None,
-            })
-            .into_response(),
-            APIError::NotFound(s) => (
-                StatusCode::NOT_FOUND,
-                Json(Status {
-                    status: "error".into(),
-                    error: Some(format!("{s} not found")),
-                }),
-            )
-                .into_response(),
-            APIError::BadRequest(e) => (
-                StatusCode::BAD_REQUEST,
-                Json(Status {
-                    status: "error".into(),
-                    error: Some(e),
-                }),
-            )
-                .into_response(),
-            APIError::Forbidden(e) => (
-                StatusCode::FORBIDDEN,
-                Json(Status {
-                    status: "error".into(),
-                    error: Some(e),
-                }),
-            )
-                .into_response(),
-            APIError::Conflict(e) => (
-                StatusCode::CONFLICT,
-                Json(Status {
-                    status: "error".into(),
-                    error: Some(e),
-                }),
-            )
-                .into_response(),
-            APIError::TooLarge(e) => (
-                StatusCode::PAYLOAD_TOO_LARGE,
-                Json(Status {
-                    status: "error".into(),
-                    error: Some(e),
-                }),
-            )
-                .into_response(),
-            APIError::BadGateway(e) => (
-                StatusCode::BAD_GATEWAY,
-                Json(Status {
-                    status: "error".into(),
-                    error: Some(e),
-                }),
-            )
-                .into_response(),
-            APIError::UnexpectedError(e) if e.is::<InvalidFilename>() => {
-                APIError::BadRequest(e.to_string()).into_response()
-            }
+        let status = self.status();
+        let error = match self {
+            APIError::NotFound(s) => format!("{s} not found"),
+            APIError::BadRequest(e)
+            | APIError::Forbidden(e)
+            | APIError::Conflict(e)
+            | APIError::BadGateway(e)
+            | APIError::TooLarge(e) => e,
             APIError::UnexpectedError(e) => {
-                tracing::error!("An unexpected error occured: {e}");
-                (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    Json(Status {
-                        status: "error".into(),
-                        error: Some(e.to_string()),
-                    }),
-                )
-                    .into_response()
+                if status == StatusCode::INTERNAL_SERVER_ERROR {
+                    tracing::error!("An unexpected error occured: {e}");
+                }
+                e.to_string()
             }
-        }
+        };
+        let body = Status {
+            status: "error".into(),
+            error: Some(error),
+        };
+        (status, Json(body)).into_response()
     }
 }

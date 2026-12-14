@@ -1,11 +1,4 @@
-use std::sync::Arc;
-
-use axum::{
-    extract,
-    response::{IntoResponse, Response},
-    Json,
-};
-use parking_lot::Mutex;
+use axum::{extract, Json};
 
 use crate::{
     config::Config,
@@ -16,7 +9,10 @@ use crate::{
     },
     state::State,
     storage::{self, StorageType},
-    web::error::APIError,
+    web::{
+        error::{ok, Found, Reply},
+        AppState,
+    },
 };
 
 /// Reads and parses one project file into a `ProjectSummary`, tolerating
@@ -141,24 +137,19 @@ fn summarize_project(state: &mut State, layout_fingerprint: &str, name: &str) ->
     ),
     tag = "Projects"
 )]
-pub async fn list_projects(extract::State(state): extract::State<Arc<Mutex<State>>>) -> Response {
+pub async fn list_projects(extract::State(state): AppState) -> Reply<Vec<ProjectSummary>> {
     let mut state = state.lock();
     // As the bake does: without a layout, it bakes for an empty one
-    let layout_fingerprint = match storage::read_layout(&state.cfg) {
-        Ok(layout) => layout.unwrap_or_default().fingerprint(),
-        Err(e) => return APIError::UnexpectedError(e).into_response(),
-    };
-
-    match storage::list_files(&state.cfg, StorageType::Projects) {
-        Ok(files) => {
-            let summaries: Vec<ProjectSummary> = files
-                .iter()
-                .map(|name| summarize_project(&mut state, &layout_fingerprint, name))
-                .collect();
-            Json(summaries).into_response()
-        }
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+    let layout_fingerprint = storage::read_layout(&state.cfg)?
+        .unwrap_or_default()
+        .fingerprint();
+    let files = storage::list_files(&state.cfg, StorageType::Projects)?;
+    Ok(Json(
+        files
+            .iter()
+            .map(|name| summarize_project(&mut state, &layout_fingerprint, name))
+            .collect(),
+    ))
 }
 
 /// Get a sequence-editor project
@@ -178,19 +169,11 @@ pub async fn list_projects(extract::State(state): extract::State<Arc<Mutex<State
     tag = "Projects"
 )]
 pub async fn get_project(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     extract::Path(name): extract::Path<String>,
-) -> Response {
-    let state = state.lock();
-
-    match storage::read_file(&state.cfg, &name, StorageType::Projects) {
-        Ok(Some(data)) => match serde_json::from_slice::<serde_json::Value>(&data) {
-            Ok(value) => Json(value).into_response(),
-            Err(e) => APIError::UnexpectedError(e.into()).into_response(),
-        },
-        Ok(None) => APIError::NotFound("Project".into()).into_response(),
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+) -> Reply<serde_json::Value> {
+    let data = storage::read_file(&state.lock().cfg, &name, StorageType::Projects)?;
+    Ok(Json(serde_json::from_slice(&data.found("Project")?)?))
 }
 
 /// Save a sequence-editor project
@@ -210,21 +193,13 @@ pub async fn get_project(
     tag = "Projects"
 )]
 pub async fn save_project(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     extract::Path(name): extract::Path<String>,
     Json(value): Json<serde_json::Value>,
-) -> Response {
-    let state = state.lock();
-
-    let bytes = match serde_json::to_vec(&value) {
-        Ok(b) => b,
-        Err(e) => return APIError::UnexpectedError(e.into()).into_response(),
-    };
-
-    match storage::write_file(&state.cfg, &name, StorageType::Projects, &bytes) {
-        Ok(_) => APIError::Ok.into_response(),
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+) -> Reply<Status> {
+    let bytes = serde_json::to_vec(&value)?;
+    storage::write_file(&state.lock().cfg, &name, StorageType::Projects, &bytes)?;
+    ok()
 }
 
 /// Delete a sequence-editor project
@@ -244,21 +219,15 @@ pub async fn save_project(
     tag = "Projects"
 )]
 pub async fn del_project(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     extract::Path(name): extract::Path<String>,
-) -> Response {
+) -> Reply<Status> {
     let mut state = state.lock();
-
-    match storage::del_file(&state.cfg, &name, StorageType::Projects) {
-        Ok(true) => {}
-        Ok(false) => return APIError::NotFound("Project".into()).into_response(),
-        Err(e) => return APIError::UnexpectedError(e).into_response(),
-    }
+    let deleted = storage::del_file(&state.cfg, &name, StorageType::Projects)?;
+    deleted.then_some(()).found("Project")?;
     // Its playlist is still played by schedules, so it stays, as an ordinary one
-    match db::detach_project_playlists(&mut state.db_conn, &name) {
-        Ok(()) => APIError::Ok.into_response(),
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+    db::detach_project_playlists(&mut state.db_conn, &name)?;
+    ok()
 }
 
 /// Update a project's playlist
@@ -280,14 +249,11 @@ pub async fn del_project(
     tag = "Projects"
 )]
 pub async fn set_project_playlist(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     extract::Path(name): extract::Path<String>,
     Json(baked): Json<ProjectPlaylist>,
-) -> Response {
-    match update_playlist(&mut state.lock(), &name, baked) {
-        Ok(result) => Json(result).into_response(),
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+) -> Reply<BakedPlaylist> {
+    Ok(Json(update_playlist(&mut state.lock(), &name, baked)?))
 }
 
 fn update_playlist(

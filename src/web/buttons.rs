@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use axum::{
     body::Bytes,
     extract,
@@ -7,7 +5,6 @@ use axum::{
     response::{IntoResponse, Response},
     Json,
 };
-use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -18,10 +15,11 @@ use crate::{
         models::{Button, ButtonSettings, PressKind},
     },
     models::Status,
-    state::State,
+    web::{
+        error::{ok, APIError, Found, Reply},
+        AppState,
+    },
 };
-
-use super::error::APIError;
 
 /// A serial port that buttons are heard through, from the config
 #[derive(Serialize, ToSchema)]
@@ -65,12 +63,8 @@ pub struct Tried {
     ),
     tag = "Buttons"
 )]
-pub async fn list_buttons(extract::State(state): extract::State<Arc<Mutex<State>>>) -> Response {
-    let mut state = state.lock();
-    match db::get_buttons(&mut state.db_conn) {
-        Ok(m) => Json(m).into_response(),
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+pub async fn list_buttons(extract::State(state): AppState) -> Reply<Vec<Button>> {
+    Ok(Json(db::get_buttons(&mut state.lock().db_conn)?))
 }
 
 /// List receivers
@@ -84,20 +78,21 @@ pub async fn list_buttons(extract::State(state): extract::State<Arc<Mutex<State>
     ),
     tag = "Buttons"
 )]
-pub async fn list_receivers(extract::State(state): extract::State<Arc<Mutex<State>>>) -> Response {
+pub async fn list_receivers(extract::State(state): AppState) -> Json<Vec<Receiver>> {
     let state = state.lock();
-    let receivers: Vec<Receiver> = state
-        .cfg
-        .receivers
-        .iter()
-        .flatten()
-        .map(|r| Receiver {
-            name: r.name.clone(),
-            device: r.device.clone(),
-            open: state.buttons.open.contains(&r.name),
-        })
-        .collect();
-    Json(receivers).into_response()
+    Json(
+        state
+            .cfg
+            .receivers
+            .iter()
+            .flatten()
+            .map(|r| Receiver {
+                name: r.name.clone(),
+                device: r.device.clone(),
+                open: state.buttons.open.contains(&r.name),
+            })
+            .collect(),
+    )
 }
 
 /// A message from a button
@@ -117,25 +112,21 @@ pub async fn list_receivers(extract::State(state): extract::State<Arc<Mutex<Stat
     tag = "Buttons"
 )]
 pub async fn button_message(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     body: Bytes,
-) -> Response {
+) -> Result<Response, APIError> {
     if body.len() > button::MAX_LINE {
-        return APIError::BadRequest(format!("The message is over {} bytes", button::MAX_LINE))
-            .into_response();
+        return Err(APIError::BadRequest(format!(
+            "The message is over {} bytes",
+            button::MAX_LINE
+        )));
     }
-    let message = match button::parse(&body) {
-        Ok(message) => message,
-        Err(e) => {
-            return APIError::BadRequest(format!("The message can't be read: {e}")).into_response()
-        }
-    };
+    let message = button::parse(&body)
+        .map_err(|e| APIError::BadRequest(format!("The message can't be read: {e}")))?;
     match button::handle(&state, &Source::Http, message).await {
-        Outcome::Ack(ack) => Json(ack).into_response(),
-        Outcome::Status { accepted: true } => StatusCode::NO_CONTENT.into_response(),
-        Outcome::Status { accepted: false } => {
-            APIError::Forbidden("unknown".into()).into_response()
-        }
+        Outcome::Ack(ack) => Ok(Json(ack).into_response()),
+        Outcome::Status { accepted: true } => Ok(StatusCode::NO_CONTENT.into_response()),
+        Outcome::Status { accepted: false } => Err(APIError::Forbidden("unknown".into())),
     }
 }
 
@@ -154,15 +145,11 @@ pub async fn button_message(
     tag = "Buttons"
 )]
 pub async fn get_button(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     extract::Path(button_id): extract::Path<i32>,
-) -> Response {
-    let mut state = state.lock();
-    match db::get_button(&mut state.db_conn, button_id) {
-        Ok(Some(d)) => Json(d).into_response(),
-        Ok(None) => APIError::NotFound(format!("Button {button_id}")).into_response(),
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+) -> Reply<Button> {
+    let button = db::get_button(&mut state.lock().db_conn, button_id)?;
+    Ok(Json(button.found(&format!("Button {button_id}"))?))
 }
 
 /// Add a button
@@ -179,15 +166,12 @@ pub async fn get_button(
     tag = "Buttons"
 )]
 pub async fn new_button(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     Json(settings): Json<ButtonSettings>,
-) -> Response {
+) -> Result<(StatusCode, Json<Button>), APIError> {
     let key = button::new_key();
-    let mut state = state.lock();
-    match db::add_button(&mut state.db_conn, &settings, &key) {
-        Ok(b) => (StatusCode::CREATED, Json(b)).into_response(),
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+    let button = db::add_button(&mut state.lock().db_conn, &settings, &key)?;
+    Ok((StatusCode::CREATED, Json(button)))
 }
 
 /// Change a button, or add it with this ID
@@ -208,32 +192,33 @@ pub async fn new_button(
     tag = "Buttons"
 )]
 pub async fn update_button(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     extract::Path(button_id): extract::Path<i32>,
     Json(put): Json<PutButton>,
-) -> Response {
+) -> Reply<Button> {
     if !(1..=db::MAX_BUTTON_ID).contains(&button_id) {
-        return APIError::BadRequest(format!("A button's ID is from 1 to {}", db::MAX_BUTTON_ID))
-            .into_response();
+        return Err(APIError::BadRequest(format!(
+            "A button's ID is from 1 to {}",
+            db::MAX_BUTTON_ID
+        )));
     }
     if let Some(key) = &put.key {
         if key.len() != 22 || !key.bytes().all(|b| b.is_ascii_alphanumeric()) {
-            return APIError::BadRequest("A key is 22 letters and digits".into()).into_response();
+            return Err(APIError::BadRequest(
+                "A key is 22 letters and digits".into(),
+            ));
         }
     }
     // Made before it's known whether it's needed, so the lock isn't held making it
     let fresh = button::new_key();
-    let mut state = state.lock();
-    match db::put_button(
-        &mut state.db_conn,
+    let button = db::put_button(
+        &mut state.lock().db_conn,
         button_id,
         &put.settings,
         put.key.as_deref(),
         || fresh,
-    ) {
-        Ok(b) => Json(b).into_response(),
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+    )?;
+    Ok(Json(button))
 }
 
 /// Give a button a new key
@@ -253,16 +238,12 @@ pub async fn update_button(
     tag = "Buttons"
 )]
 pub async fn new_button_key(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     extract::Path(button_id): extract::Path<i32>,
-) -> Response {
+) -> Reply<Button> {
     let key = button::new_key();
-    let mut state = state.lock();
-    match db::set_button_key(&mut state.db_conn, button_id, &key) {
-        Ok(Some(b)) => Json(b).into_response(),
-        Ok(None) => APIError::NotFound(format!("Button {button_id}")).into_response(),
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+    let button = db::set_button_key(&mut state.lock().db_conn, button_id, &key)?;
+    Ok(Json(button.found(&format!("Button {button_id}"))?))
 }
 
 /// Try a press
@@ -282,14 +263,14 @@ pub async fn new_button_key(
     tag = "Buttons"
 )]
 pub async fn try_press(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     extract::Path(button_id): extract::Path<i32>,
     Json(press): Json<TryPress>,
-) -> Response {
-    match button::try_press(&state, button_id, press.kind).await {
-        Some(done) => Json(Tried { done }).into_response(),
-        None => APIError::NotFound(format!("Button {button_id}")).into_response(),
-    }
+) -> Reply<Tried> {
+    let done = button::try_press(&state, button_id, press.kind).await;
+    Ok(Json(Tried {
+        done: done.found(&format!("Button {button_id}"))?,
+    }))
 }
 
 /// Delete a button
@@ -307,13 +288,9 @@ pub async fn try_press(
     tag = "Buttons"
 )]
 pub async fn del_button(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     extract::Path(button_id): extract::Path<i32>,
-) -> Response {
-    let mut state = state.lock();
-    match db::del_button(&mut state.db_conn, button_id) {
-        Ok(Some(_)) => APIError::Ok.into_response(),
-        Ok(None) => APIError::NotFound(format!("Button {button_id}")).into_response(),
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+) -> Reply<Status> {
+    db::del_button(&mut state.lock().db_conn, button_id)?.found(&format!("Button {button_id}"))?;
+    ok()
 }

@@ -1,10 +1,6 @@
-use std::{collections::HashMap, sync::Arc};
+use std::collections::HashMap;
 
-use axum::{
-    extract,
-    response::{IntoResponse, Response},
-    Json,
-};
+use axum::{extract, Json};
 use parking_lot::Mutex;
 
 use crate::{
@@ -14,7 +10,10 @@ use crate::{
     patterns::TestSpec,
     state::State,
     storage,
-    web::error::APIError,
+    web::{
+        error::{ok, Found, Reply},
+        AppState,
+    },
 };
 
 /// Get the player status
@@ -27,10 +26,8 @@ use crate::{
     ),
     tag = "Player"
 )]
-pub async fn get_status(extract::State(state): extract::State<Arc<Mutex<State>>>) -> Response {
-    let state = state.lock();
-
-    Json(state.player_status.clone()).into_response()
+pub async fn get_status(extract::State(state): AppState) -> Json<PlayerStatus> {
+    Json(state.lock().player_status.clone())
 }
 
 /// What's playing
@@ -44,16 +41,13 @@ pub async fn get_status(extract::State(state): extract::State<Arc<Mutex<State>>>
     ),
     tag = "Player"
 )]
-pub async fn get_now_playing(extract::State(state): extract::State<Arc<Mutex<State>>>) -> Response {
+pub async fn get_now_playing(extract::State(state): AppState) -> Reply<NowPlaying> {
     let mut state = state.lock();
     let now = chrono::Local::now().naive_local();
-    let upcoming = match upcoming_shows(&mut state.db_conn, now) {
-        Ok(shows) => shows,
-        Err(e) => return APIError::UnexpectedError(e).into_response(),
-    };
+    let upcoming = upcoming_shows(&mut state.db_conn, now)?;
     let playing = state.playing.as_ref();
     let duration = playing.map(|p| p.step_time * p.frame_count);
-    Json(NowPlaying {
+    Ok(Json(NowPlaying {
         status: state.player_status.clone(),
         playlist: playing.and_then(|p| p.playlist.clone()),
         sequence: playing.map(|p| p.sequence.clone()),
@@ -69,8 +63,7 @@ pub async fn get_now_playing(extract::State(state): extract::State<Arc<Mutex<Sta
         next_sequence: playing.and_then(|p| p.next_sequence.clone()),
         today: now.format("%Y-%m-%d").to_string(),
         upcoming,
-    })
-    .into_response()
+    }))
 }
 
 /// What needs attention
@@ -85,7 +78,7 @@ pub async fn get_now_playing(extract::State(state): extract::State<Arc<Mutex<Sta
     ),
     tag = "Player"
 )]
-pub async fn get_attention(extract::State(state): extract::State<Arc<Mutex<State>>>) -> Response {
+pub async fn get_attention(extract::State(state): AppState) -> Reply<Vec<Problem>> {
     let mut state = state.lock();
     let mut facts = || -> anyhow::Result<_> {
         let layout = storage::read_layout(&state.cfg)?;
@@ -103,10 +96,7 @@ pub async fn get_attention(extract::State(state): extract::State<Arc<Mutex<State
             .collect();
         Ok((layout, schedules, playlists, buttons, projects))
     };
-    let (layout, schedules, playlists, buttons, projects) = match facts() {
-        Ok(facts) => facts,
-        Err(e) => return APIError::UnexpectedError(e).into_response(),
-    };
+    let (layout, schedules, playlists, buttons, projects) = facts()?;
     let cfg = &state.cfg;
     let exists = |name: &str, media: bool| {
         let kind = if media {
@@ -116,7 +106,7 @@ pub async fn get_attention(extract::State(state): extract::State<Arc<Mutex<State
         };
         storage::file_path(cfg, name, kind).is_ok_and(|p| p.is_file())
     };
-    Json(attention::check(&attention::Facts {
+    Ok(Json(attention::check(&attention::Facts {
         now: chrono::Local::now(),
         status: &state.player_status,
         layout: layout.as_ref(),
@@ -128,8 +118,7 @@ pub async fn get_attention(extract::State(state): extract::State<Arc<Mutex<State
         receivers: cfg.receivers.as_deref().unwrap_or_default(),
         open: &state.buttons.open,
         projects: &projects,
-    }))
-    .into_response()
+    })))
 }
 
 /// The shows the scheduler will start next, with their playlists' names
@@ -164,19 +153,8 @@ fn upcoming_shows(
     ),
     tag = "Player"
 )]
-pub async fn start_scheduler(extract::State(state): extract::State<Arc<Mutex<State>>>) -> Response {
-    let ctrl;
-    {
-        let state = state.lock();
-        ctrl = state.player_ctrl.clone();
-    }
-
-    if let Err(e) = ctrl.send(PlayerState::Schedule).await {
-        tracing::error!("Could not start player: {e}");
-        return APIError::UnexpectedError(e.into()).into_response();
-    }
-
-    APIError::Ok.into_response()
+pub async fn start_scheduler(extract::State(state): AppState) -> Reply<Status> {
+    send(&state, PlayerState::Schedule, "Could not start player").await
 }
 
 /// Stop the player
@@ -189,19 +167,8 @@ pub async fn start_scheduler(extract::State(state): extract::State<Arc<Mutex<Sta
     ),
     tag = "Player"
 )]
-pub async fn stop(extract::State(state): extract::State<Arc<Mutex<State>>>) -> Response {
-    let ctrl;
-    {
-        let state = state.lock();
-        ctrl = state.player_ctrl.clone();
-    }
-
-    if let Err(e) = ctrl.send(PlayerState::Stop).await {
-        tracing::error!("Could not stop player: {e}");
-        return APIError::UnexpectedError(e.into()).into_response();
-    }
-
-    APIError::Ok.into_response()
+pub async fn stop(extract::State(state): AppState) -> Reply<Status> {
+    send(&state, PlayerState::Stop, "Could not stop player").await
 }
 
 /// Run LED test patterns
@@ -216,21 +183,15 @@ pub async fn stop(extract::State(state): extract::State<Arc<Mutex<State>>>) -> R
     tag = "Player"
 )]
 pub async fn run_test(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     Json(test_spec): Json<TestSpec>,
-) -> Response {
-    let ctrl;
-    {
-        let state = state.lock();
-        ctrl = state.player_ctrl.clone();
-    }
-
-    if let Err(e) = ctrl.send(PlayerState::Test(test_spec)).await {
-        tracing::error!("Could not start tests: {e}");
-        return APIError::UnexpectedError(e.into()).into_response();
-    }
-
-    APIError::Ok.into_response()
+) -> Reply<Status> {
+    send(
+        &state,
+        PlayerState::Test(test_spec),
+        "Could not start tests",
+    )
+    .await
 }
 
 /// Play a single sequence
@@ -248,15 +209,16 @@ pub async fn run_test(
     tag = "Player"
 )]
 pub async fn run_sequence(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     extract::Path(sequence): extract::Path<String>,
-) -> Response {
-    let found = db::get_sequence(&mut state.lock().db_conn, &sequence);
-    match found {
-        Ok(Some(_)) => start(&state, PlayerState::Sequence(sequence)).await,
-        Ok(None) => APIError::NotFound("Sequence".into()).into_response(),
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+) -> Reply<Status> {
+    db::get_sequence(&mut state.lock().db_conn, &sequence)?.found("Sequence")?;
+    send(
+        &state,
+        PlayerState::Sequence(sequence),
+        "Could not start player",
+    )
+    .await
 }
 
 /// Play a single playlist
@@ -274,23 +236,24 @@ pub async fn run_sequence(
     tag = "Player"
 )]
 pub async fn run_playlist(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     extract::Path(playlist): extract::Path<String>,
-) -> Response {
-    let found = db::get_playlist(&mut state.lock().db_conn, &playlist);
-    match found {
-        Ok(Some(_)) => start(&state, PlayerState::Playlist(playlist)).await,
-        Ok(None) => APIError::NotFound("Playlist".into()).into_response(),
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+) -> Reply<Status> {
+    db::get_playlist(&mut state.lock().db_conn, &playlist)?.found("Playlist")?;
+    send(
+        &state,
+        PlayerState::Playlist(playlist),
+        "Could not start player",
+    )
+    .await
 }
 
-async fn start(state: &Arc<Mutex<State>>, next: PlayerState) -> Response {
+/// Asks the player to do something, logging `failed` if it can't be asked
+async fn send(state: &Mutex<State>, next: PlayerState, failed: &str) -> Reply<Status> {
     let ctrl = state.lock().player_ctrl.clone();
     if let Err(e) = ctrl.send(next).await {
-        tracing::error!("Could not start player: {e}");
-        return APIError::UnexpectedError(e.into()).into_response();
+        tracing::error!("{failed}: {e}");
+        return Err(anyhow::Error::from(e).into());
     }
-
-    APIError::Ok.into_response()
+    ok()
 }

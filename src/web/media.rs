@@ -1,12 +1,5 @@
-use std::sync::Arc;
-
-use axum::{
-    extract,
-    response::{IntoResponse, Response},
-    Json,
-};
+use axum::{extract, response::Response, Json};
 use parking_lot::Mutex;
-
 use serde_json::Value;
 
 use crate::{
@@ -15,8 +8,9 @@ use crate::{
     state::State,
     storage::{self, StorageType},
     web::{
-        error::APIError,
+        error::{ok, APIError, Found, Reply},
         stored_file::{self, Disposition},
+        AppState,
     },
 };
 
@@ -40,18 +34,13 @@ use crate::{
     tag = "Media"
 )]
 pub async fn get_media(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     extract::Path(filename): extract::Path<String>,
     request: extract::Request,
-) -> Response {
-    let path = storage::file_path(&state.lock().cfg, &filename, storage::StorageType::Media);
-    match path {
-        Ok(path) => {
-            let mime = mime_guess::from_path(&filename).first_or_octet_stream();
-            stored_file::send(&path, &mime, Disposition::Inline, request, "Media").await
-        }
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+) -> Result<Response, APIError> {
+    let path = storage::file_path(&state.lock().cfg, &filename, StorageType::Media)?;
+    let mime = mime_guess::from_path(&filename).first_or_octet_stream();
+    Ok(stored_file::send(&path, &mime, Disposition::Inline, request, "Media").await)
 }
 
 /// Delete a media file
@@ -71,16 +60,12 @@ pub async fn get_media(
     tag = "Media"
 )]
 pub async fn del_media(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     extract::Path(filename): extract::Path<String>,
-) -> Response {
-    let state = state.lock();
-
-    match storage::del_file(&state.cfg, &filename, storage::StorageType::Media) {
-        Ok(true) => APIError::Ok.into_response(),
-        Ok(false) => APIError::NotFound("Media".into()).into_response(),
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+) -> Reply<Status> {
+    let deleted = storage::del_file(&state.lock().cfg, &filename, StorageType::Media)?;
+    deleted.then_some(()).found("Media")?;
+    ok()
 }
 
 /// List audio files, with what plays them
@@ -95,11 +80,8 @@ pub async fn del_media(
     ),
     tag = "Media"
 )]
-pub async fn list_media(extract::State(state): extract::State<Arc<Mutex<State>>>) -> Response {
-    match media_details(&state) {
-        Ok(details) => Json(details).into_response(),
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+pub async fn list_media(extract::State(state): AppState) -> Reply<Vec<MediaDetails>> {
+    Ok(Json(media_details(&state)?))
 }
 
 fn media_details(state: &Mutex<State>) -> anyhow::Result<Vec<MediaDetails>> {
@@ -223,14 +205,12 @@ fn rename_in_project(project: &mut Value, from: &str, to: &str) -> bool {
     tag = "Media"
 )]
 pub async fn rename_media(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     extract::Path(filename): extract::Path<String>,
     Json(rename): Json<Rename>,
-) -> Response {
-    match rename_file(&mut state.lock(), &filename, rename.name.trim()) {
-        Ok(()) => APIError::Ok.into_response(),
-        Err(e) => e.into_response(),
-    }
+) -> Reply<Status> {
+    rename_file(&mut state.lock(), &filename, rename.name.trim())?;
+    ok()
 }
 
 fn rename_file(state: &mut State, from: &str, to: &str) -> Result<(), APIError> {
@@ -251,7 +231,7 @@ fn rename_file(state: &mut State, from: &str, to: &str) -> Result<(), APIError> 
             "There's already a file called '{to}'"
         )));
     }
-    std::fs::rename(&old, &new).map_err(anyhow::Error::from)?;
+    std::fs::rename(&old, &new)?;
     db::rename_audio_track(&mut state.db_conn, from, to)?;
     for name in storage::list_files(&state.cfg, StorageType::Projects)? {
         let Some(bytes) = storage::read_file(&state.cfg, &name, StorageType::Projects)? else {

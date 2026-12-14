@@ -1,16 +1,15 @@
-use std::sync::Arc;
-
-use axum::{
-    extract,
-    response::{IntoResponse, Response},
-    Json,
-};
-use chrono;
+use axum::{extract, Json};
 use parking_lot::Mutex;
 
-use crate::{audio, bluetooth, clock, db, models::*, state::State};
-
-use super::error::APIError;
+use crate::{
+    audio, bluetooth, clock, db,
+    models::*,
+    state::State,
+    web::{
+        error::{ok, APIError, Reply},
+        AppState,
+    },
+};
 
 /// List available timezones
 ///
@@ -24,11 +23,9 @@ use super::error::APIError;
     ),
     tag = "Config"
 )]
-pub async fn list_timezones() -> Response {
-    match clock::zoneinfo() {
-        Some(base) => Json(clock::zones(base)).into_response(),
-        None => APIError::UnexpectedError(clock::ClockError::NoZoneinfo.into()).into_response(),
-    }
+pub async fn list_timezones() -> Reply<Vec<String>> {
+    let base = clock::zoneinfo().ok_or(anyhow::Error::from(clock::ClockError::NoZoneinfo))?;
+    Ok(Json(clock::zones(base)))
 }
 
 /// Set system time and timezone
@@ -46,20 +43,16 @@ pub async fn list_timezones() -> Response {
     ),
     tag = "Config"
 )]
-pub async fn set_time(Json(config): Json<TimeAndTimezone>) -> Response {
-    let time = match chrono::DateTime::parse_from_rfc3339(&config.time) {
-        Ok(time) => time.with_timezone(&chrono::Utc),
-        Err(_) => return APIError::BadRequest("Invalid time format".into()).into_response(),
-    };
-    match clock::set(time, &config.timezone) {
-        Ok(()) => APIError::Ok.into_response(),
-        Err(e) => match e.downcast_ref::<clock::ClockError>() {
-            Some(clock::ClockError::NotAllowed) => APIError::Forbidden(e.to_string()),
-            Some(clock::ClockError::NotAZone(_)) => APIError::BadRequest(e.to_string()),
-            _ => APIError::UnexpectedError(e),
-        }
-        .into_response(),
-    }
+pub async fn set_time(Json(config): Json<TimeAndTimezone>) -> Reply<Status> {
+    let time = chrono::DateTime::parse_from_rfc3339(&config.time)
+        .map_err(|_| APIError::BadRequest("Invalid time format".into()))?
+        .with_timezone(&chrono::Utc);
+    clock::set(time, &config.timezone).map_err(|e| match e.downcast_ref() {
+        Some(clock::ClockError::NotAllowed) => APIError::Forbidden(e.to_string()),
+        Some(clock::ClockError::NotAZone(_)) => APIError::BadRequest(e.to_string()),
+        _ => APIError::UnexpectedError(e),
+    })?;
+    ok()
 }
 
 /// Get current server time and timezone
@@ -74,13 +67,11 @@ pub async fn set_time(Json(config): Json<TimeAndTimezone>) -> Response {
     ),
     tag = "Config"
 )]
-pub async fn get_time() -> Response {
-    let now = chrono::Local::now();
-    let time = now.to_rfc3339();
-
-    let timezone = clock::current_zone().unwrap_or_else(|| "Unknown".into());
-
-    Json(TimeAndTimezone { time, timezone }).into_response()
+pub async fn get_time() -> Json<TimeAndTimezone> {
+    Json(TimeAndTimezone {
+        time: chrono::Local::now().to_rfc3339(),
+        timezone: clock::current_zone().unwrap_or_else(|| "Unknown".into()),
+    })
 }
 
 /// List available Bluetooth devices
@@ -95,16 +86,11 @@ pub async fn get_time() -> Response {
     ),
     tag = "Config"
 )]
-pub async fn list_bluetooth_devices(
-    extract::State(_state): extract::State<Arc<Mutex<State>>>,
-) -> Response {
-    match bluetooth::list_devices().await {
-        Ok(devices) => Json(devices).into_response(),
-        Err(e) => {
-            APIError::UnexpectedError(anyhow::anyhow!("Failed to list Bluetooth devices: {}", e))
-                .into_response()
-        }
-    }
+pub async fn list_bluetooth_devices() -> Reply<Vec<BluetoothDevice>> {
+    let devices = bluetooth::list_devices()
+        .await
+        .map_err(|e| anyhow::anyhow!("Failed to list Bluetooth devices: {e}"))?;
+    Ok(Json(devices))
 }
 
 /// Connect to a Bluetooth device
@@ -121,16 +107,11 @@ pub async fn list_bluetooth_devices(
     ),
     tag = "Config"
 )]
-pub async fn connect_bluetooth_device(
-    extract::State(_state): extract::State<Arc<Mutex<State>>>,
-    Json(request): Json<BluetoothConnect>,
-) -> Response {
-    match bluetooth::connect(&request.mac_address).await {
-        Ok(_) => APIError::Ok.into_response(),
-        Err(e) => {
-            APIError::BadRequest(format!("Failed to connect to device: {}", e)).into_response()
-        }
-    }
+pub async fn connect_bluetooth_device(Json(request): Json<BluetoothConnect>) -> Reply<Status> {
+    bluetooth::connect(&request.mac_address)
+        .await
+        .map_err(|e| APIError::BadRequest(format!("Failed to connect to device: {e}")))?;
+    ok()
 }
 
 /// Disconnect from a Bluetooth device
@@ -147,16 +128,11 @@ pub async fn connect_bluetooth_device(
     ),
     tag = "Config"
 )]
-pub async fn disconnect_bluetooth_device(
-    extract::State(_state): extract::State<Arc<Mutex<State>>>,
-    Json(request): Json<BluetoothConnect>,
-) -> Response {
-    match bluetooth::disconnect(&request.mac_address).await {
-        Ok(_) => APIError::Ok.into_response(),
-        Err(e) => {
-            APIError::BadRequest(format!("Failed to disconnect from device: {}", e)).into_response()
-        }
-    }
+pub async fn disconnect_bluetooth_device(Json(request): Json<BluetoothConnect>) -> Reply<Status> {
+    bluetooth::disconnect(&request.mac_address)
+        .await
+        .map_err(|e| APIError::BadRequest(format!("Failed to disconnect from device: {e}")))?;
+    ok()
 }
 
 /// The device shows play on
@@ -176,18 +152,12 @@ fn chosen_device(state: &Mutex<State>) -> anyhow::Result<Option<String>> {
     ),
     tag = "Config"
 )]
-pub async fn list_audio_devices(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
-) -> Response {
-    let chosen = match chosen_device(&state) {
-        Ok(chosen) => chosen,
-        Err(e) => return APIError::UnexpectedError(e).into_response(),
-    };
-    match audio::list_devices(chosen.as_deref()).await {
-        Ok(devices) => Json(devices).into_response(),
-        Err(e) => APIError::UnexpectedError(anyhow::anyhow!("Failed to list audio devices: {}", e))
-            .into_response(),
-    }
+pub async fn list_audio_devices(extract::State(state): AppState) -> Reply<Vec<AudioDevice>> {
+    let chosen = chosen_device(&state)?;
+    let devices = audio::list_devices(chosen.as_deref())
+        .await
+        .map_err(|e| anyhow::anyhow!("Failed to list audio devices: {e}"))?;
+    Ok(Json(devices))
 }
 
 /// Choose the audio device
@@ -205,42 +175,31 @@ pub async fn list_audio_devices(
     tag = "Config"
 )]
 pub async fn set_audio_device(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     Json(request): Json<SetDefaultAudio>,
-) -> Response {
-    let devices = match audio::list_devices(None).await {
-        Ok(devices) => devices,
-        Err(e) => {
-            return APIError::UnexpectedError(anyhow::anyhow!(
-                "Failed to validate audio devices: {}",
-                e
-            ))
-            .into_response()
-        }
-    };
+) -> Reply<Status> {
+    let devices = audio::list_devices(None)
+        .await
+        .map_err(|e| anyhow::anyhow!("Failed to validate audio devices: {e}"))?;
     if !devices.iter().any(|d| d.name == request.device_name) {
-        return APIError::BadRequest("Audio device not found".into()).into_response();
+        return Err(APIError::BadRequest("Audio device not found".into()));
     }
     // The system's own output is what plays when nothing's chosen
     let device = Some(request.device_name.as_str()).filter(|d| *d != audio::SYSTEM_DEFAULT);
-    match db::set_setting(&mut state.lock().db_conn, db::AUDIO_DEVICE, device) {
-        Ok(()) => APIError::Ok.into_response(),
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+    db::set_setting(&mut state.lock().db_conn, db::AUDIO_DEVICE, device)?;
+    ok()
 }
 
 /// Read or set the volume of the device shows play on, off the async runtime
-async fn volume(state: &Mutex<State>, set: Option<SetVolume>) -> Result<Option<Volume>, APIError> {
-    let device = chosen_device(state)
-        .map_err(APIError::UnexpectedError)?
-        .unwrap_or_else(|| audio::SYSTEM_DEFAULT.into());
-    tokio::task::spawn_blocking(move || match set {
+async fn volume(state: &Mutex<State>, set: Option<SetVolume>) -> Reply<Option<Volume>> {
+    let device = chosen_device(state)?.unwrap_or_else(|| audio::SYSTEM_DEFAULT.into());
+    let volume = tokio::task::spawn_blocking(move || match set {
         Some(set) => audio::set_volume(&device, set.level, set.muted),
         None => audio::get_volume(&device),
     })
-    .await
-    .map_err(|e| APIError::UnexpectedError(e.into()))?
-    .map_err(|e| APIError::UnexpectedError(e.context("Can't reach the sound card's mixer")))
+    .await?
+    .map_err(|e| e.context("Can't reach the sound card's mixer"))?;
+    Ok(Json(volume))
 }
 
 /// Get the volume
@@ -255,11 +214,8 @@ async fn volume(state: &Mutex<State>, set: Option<SetVolume>) -> Result<Option<V
     ),
     tag = "Config"
 )]
-pub async fn get_volume(extract::State(state): extract::State<Arc<Mutex<State>>>) -> Response {
-    match volume(&state, None).await {
-        Ok(volume) => Json(volume).into_response(),
-        Err(e) => e.into_response(),
-    }
+pub async fn get_volume(extract::State(state): AppState) -> Reply<Option<Volume>> {
+    volume(&state, None).await
 }
 
 /// Set the volume
@@ -277,14 +233,13 @@ pub async fn get_volume(extract::State(state): extract::State<Arc<Mutex<State>>>
     tag = "Config"
 )]
 pub async fn set_volume(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     Json(request): Json<SetVolume>,
-) -> Response {
+) -> Reply<Option<Volume>> {
     if request.level.is_some_and(|l| !(0.0..=1.0).contains(&l)) {
-        return APIError::BadRequest("The volume must be from 0 to 1".into()).into_response();
+        return Err(APIError::BadRequest(
+            "The volume must be from 0 to 1".into(),
+        ));
     }
-    match volume(&state, Some(request)).await {
-        Ok(volume) => Json(volume).into_response(),
-        Err(e) => e.into_response(),
-    }
+    volume(&state, Some(request)).await
 }

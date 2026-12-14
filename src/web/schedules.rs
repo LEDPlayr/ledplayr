@@ -1,13 +1,14 @@
-use std::sync::Arc;
+use axum::{extract, Json};
 
-use axum::{
-    extract,
-    response::{IntoResponse, Response},
-    Json,
+use crate::{
+    db,
+    models::*,
+    state::State,
+    web::{
+        error::{ok, APIError, Found, Reply},
+        AppState,
+    },
 };
-use parking_lot::Mutex;
-
-use crate::{db, models::*, state::State, web::error::APIError};
 
 /// List schedules
 ///
@@ -21,19 +22,14 @@ use crate::{db, models::*, state::State, web::error::APIError};
     ),
     tag = "Schedules"
 )]
-pub async fn list_schedules(extract::State(state): extract::State<Arc<Mutex<State>>>) -> Response {
-    let mut state = state.lock();
-
-    match db::get_schedules(&mut state.db_conn) {
-        Ok(schedules) => {
-            let schedules: Vec<Schedule> = schedules
-                .into_iter()
-                .filter_map(|s| s.try_into().ok())
-                .collect();
-            Json(schedules).into_response()
-        }
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+pub async fn list_schedules(extract::State(state): AppState) -> Reply<Vec<Schedule>> {
+    let schedules = db::get_schedules(&mut state.lock().db_conn)?;
+    Ok(Json(
+        schedules
+            .into_iter()
+            .filter_map(|s| s.try_into().ok())
+            .collect(),
+    ))
 }
 
 /// Get a schedule
@@ -53,19 +49,11 @@ pub async fn list_schedules(extract::State(state): extract::State<Arc<Mutex<Stat
     tag = "Schedules"
 )]
 pub async fn get_schedule(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     extract::Path(schedule): extract::Path<String>,
-) -> Response {
-    let mut state = state.lock();
-
-    match db::get_schedule(&mut state.db_conn, &schedule) {
-        Ok(Some(s)) => match Schedule::try_from(s) {
-            Ok(schedule) => Json(schedule).into_response(),
-            Err(e) => APIError::BadRequest(e).into_response(),
-        },
-        Ok(None) => APIError::NotFound("Schedule".into()).into_response(),
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+) -> Reply<Schedule> {
+    let schedule = db::get_schedule(&mut state.lock().db_conn, &schedule)?.found("Schedule")?;
+    Ok(Json(schedule.try_into().map_err(APIError::BadRequest)?))
 }
 
 /// New schedule
@@ -84,10 +72,10 @@ pub async fn get_schedule(
     tag = "Schedules"
 )]
 pub async fn new_schedule(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     Json(schedule): Json<Schedule>,
-) -> Response {
-    create_schedule(state, schedule).await
+) -> Reply<Status> {
+    create_schedule(&mut state.lock(), schedule)
 }
 
 /// Update a schedule
@@ -111,22 +99,19 @@ pub async fn new_schedule(
     tag = "Schedules"
 )]
 pub async fn update_schedule(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     extract::Path(name): extract::Path<String>,
     Json(schedule): Json<Schedule>,
-) -> Response {
+) -> Reply<Status> {
     if schedule.name.is_empty() {
-        return APIError::BadRequest("Name cannot be empty".into()).into_response();
+        return Err(APIError::BadRequest("Name cannot be empty".into()));
     }
-    let schedule = match db::models::NewSchedule::try_from(schedule) {
-        Ok(s) => s,
-        Err(e) => return APIError::BadRequest(e).into_response(),
-    };
+    let schedule = db::models::NewSchedule::try_from(schedule).map_err(APIError::BadRequest)?;
     match db::put_schedule(&mut state.lock().db_conn, &name, schedule) {
-        Ok(Some(())) => APIError::Ok.into_response(),
-        Ok(None) => APIError::NotFound(format!("Schedule '{name}'")).into_response(),
-        Err(e) if e.is::<db::NameTaken>() => APIError::Conflict(e.to_string()).into_response(),
-        Err(e) => APIError::UnexpectedError(e).into_response(),
+        Ok(Some(())) => ok(),
+        Ok(None) => Err(APIError::NotFound(format!("Schedule '{name}'"))),
+        Err(e) if e.is::<db::NameTaken>() => Err(APIError::Conflict(e.to_string())),
+        Err(e) => Err(e.into()),
     }
 }
 
@@ -147,44 +132,24 @@ pub async fn update_schedule(
     tag = "Schedules"
 )]
 pub async fn del_schedule(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     extract::Path(schedule): extract::Path<String>,
-) -> Response {
-    let mut state = state.lock();
-
-    match db::del_schedule(&mut state.db_conn, &schedule) {
-        Ok(Some(_)) => APIError::Ok.into_response(),
-        Ok(None) => APIError::NotFound("Schedule".into()).into_response(),
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+) -> Reply<Status> {
+    db::del_schedule(&mut state.lock().db_conn, &schedule)?.found("Schedule")?;
+    ok()
 }
 
-async fn create_schedule(state: Arc<Mutex<State>>, schedule: Schedule) -> Response {
+fn create_schedule(state: &mut State, schedule: Schedule) -> Reply<Status> {
     if schedule.name.is_empty() {
-        return APIError::BadRequest("Name cannot be empty".into()).into_response();
+        return Err(APIError::BadRequest("Name cannot be empty".into()));
     }
-
-    let mut state = state.lock();
-
-    match db::get_schedule(&mut state.db_conn, &schedule.name) {
-        Ok(Some(_)) => {
-            return APIError::Conflict(format!(
-                "There's already a schedule called {}",
-                schedule.name
-            ))
-            .into_response();
-        }
-        Ok(None) => {}
-        Err(e) => return APIError::UnexpectedError(e).into_response(),
+    if db::get_schedule(&mut state.db_conn, &schedule.name)?.is_some() {
+        return Err(APIError::Conflict(format!(
+            "There's already a schedule called {}",
+            schedule.name
+        )));
     }
-
-    let schedule = match db::models::NewSchedule::try_from(schedule) {
-        Ok(s) => s,
-        Err(e) => return APIError::BadRequest(e).into_response(),
-    };
-
-    match db::new_schedule(&mut state.db_conn, schedule) {
-        Ok(_) => APIError::Ok.into_response(),
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+    let schedule = db::models::NewSchedule::try_from(schedule).map_err(APIError::BadRequest)?;
+    db::new_schedule(&mut state.db_conn, schedule)?;
+    ok()
 }

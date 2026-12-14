@@ -1,11 +1,11 @@
-use std::{collections::HashMap, io::Write, sync::Arc};
+use std::{collections::HashMap, io::Write};
 
 use anyhow::Context;
 use axum::{
     body::Bytes,
     extract,
     http::{header, HeaderMap, HeaderName},
-    response::{IntoResponse, Response},
+    response::IntoResponse,
     Json,
 };
 use ledplayr_layout::{ChannelMap, ControllerPlan};
@@ -18,7 +18,10 @@ use crate::{
     state::State,
     storage::{self, StorageType},
     text,
-    web::error::APIError,
+    web::{
+        error::{ok, APIError, Found, Reply},
+        AppState,
+    },
 };
 
 /// List all sequences
@@ -33,23 +36,18 @@ use crate::{
     ),
     tag = "Sequences"
 )]
-pub async fn list_sequences(extract::State(state): extract::State<Arc<Mutex<State>>>) -> Response {
+pub async fn list_sequences(extract::State(state): AppState) -> Reply<Vec<SequenceMeta>> {
     let mut state = state.lock();
-
-    let fingerprint = match storage::read_layout(&state.cfg) {
-        Ok(layout) => layout.unwrap_or_default().fingerprint(),
-        Err(e) => return APIError::UnexpectedError(e).into_response(),
-    };
-    match db::get_sequences_with_variables(&mut state.db_conn) {
-        Ok(sequences) => Json(
-            sequences
-                .into_iter()
-                .map(|(sequence, variables)| meta(sequence, variables, &fingerprint))
-                .collect::<Vec<_>>(),
-        )
-        .into_response(),
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+    let fingerprint = storage::read_layout(&state.cfg)?
+        .unwrap_or_default()
+        .fingerprint();
+    let sequences = db::get_sequences_with_variables(&mut state.db_conn)?;
+    Ok(Json(
+        sequences
+            .into_iter()
+            .map(|(sequence, variables)| meta(sequence, variables, &fingerprint))
+            .collect(),
+    ))
 }
 
 /// What's known about a sequence, given the layout's fingerprint now
@@ -89,16 +87,10 @@ fn meta(
     tag = "Sequences"
 )]
 pub async fn get_sequence(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     extract::Path(filename): extract::Path<String>,
-) -> Response {
-    let state = state.lock();
-
-    match storage::read_file(&state.cfg, &filename, StorageType::Sequences) {
-        Ok(Some(data)) => data.into_response(),
-        Ok(None) => APIError::NotFound("Sequence".into()).into_response(),
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+) -> Result<Vec<u8>, APIError> {
+    storage::read_file(&state.lock().cfg, &filename, StorageType::Sequences)?.found("Sequence")
 }
 
 /// Delete a sequence
@@ -118,38 +110,28 @@ pub async fn get_sequence(
     tag = "Sequences"
 )]
 pub async fn del_sequence(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     extract::Path(filename): extract::Path<String>,
-) -> Response {
+) -> Reply<Status> {
     let mut state = state.lock();
 
     // Check before the file goes, as the playlists would be left pointing at nothing
-    match db::playlists_with_sequence(&mut state.db_conn, &filename) {
-        Ok(playlists) if !playlists.is_empty() => {
-            return APIError::Conflict(format!(
-                "'{filename}' is in {} {}. Take it out first.",
-                if playlists.len() == 1 {
-                    "the playlist"
-                } else {
-                    "the playlists"
-                },
-                text::quoted_list(&playlists)
-            ))
-            .into_response()
-        }
-        Ok(_) => (),
-        Err(e) => return APIError::UnexpectedError(e).into_response(),
+    let playlists = db::playlists_with_sequence(&mut state.db_conn, &filename)?;
+    if !playlists.is_empty() {
+        return Err(APIError::Conflict(format!(
+            "'{filename}' is in {} {}. Take it out first.",
+            if playlists.len() == 1 {
+                "the playlist"
+            } else {
+                "the playlists"
+            },
+            text::quoted_list(&playlists)
+        )));
     }
 
-    if let Err(e) = storage::del_file(&state.cfg, &filename, StorageType::Sequences) {
-        return APIError::UnexpectedError(e).into_response();
-    }
-
-    match db::del_sequence(&mut state.db_conn, &filename) {
-        Ok(Some(_)) => APIError::Ok.into_response(),
-        Ok(None) => APIError::NotFound("Sequence".into()).into_response(),
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+    storage::del_file(&state.cfg, &filename, StorageType::Sequences)?;
+    db::del_sequence(&mut state.db_conn, &filename)?.found("Sequence")?;
+    ok()
 }
 
 /// Get a sequence's metadata
@@ -169,22 +151,16 @@ pub async fn del_sequence(
     tag = "Sequences"
 )]
 pub async fn get_sequence_meta(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     extract::Path(filename): extract::Path<String>,
-) -> Response {
+) -> Reply<SequenceMeta> {
     let mut state = state.lock();
-
-    match db::get_sequence(&mut state.db_conn, &filename) {
-        Ok(Some((sequence, variables))) => {
-            let fingerprint = match storage::read_layout(&state.cfg) {
-                Ok(layout) => layout.unwrap_or_default().fingerprint(),
-                Err(e) => return APIError::UnexpectedError(e).into_response(),
-            };
-            Json(meta(sequence, variables, &fingerprint)).into_response()
-        }
-        Ok(None) => APIError::NotFound("Sequence".into()).into_response(),
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+    let (sequence, variables) =
+        db::get_sequence(&mut state.db_conn, &filename)?.found("Sequence")?;
+    let fingerprint = storage::read_layout(&state.cfg)?
+        .unwrap_or_default()
+        .fingerprint();
+    Ok(Json(meta(sequence, variables, &fingerprint)))
 }
 
 /// What a sequence needs to be copied
@@ -205,32 +181,23 @@ pub async fn get_sequence_meta(
     tag = "Sequences"
 )]
 pub async fn get_sequence_sync(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     extract::Path(filename): extract::Path<String>,
-) -> Response {
+) -> Reply<SequenceSync> {
     let mut state = state.lock();
-    let seq = match db::get_sequence(&mut state.db_conn, &filename) {
-        Ok(Some((seq, _))) => seq,
-        Ok(None) => return APIError::NotFound("Sequence".into()).into_response(),
-        Err(e) => return APIError::UnexpectedError(e).into_response(),
-    };
+    let (seq, _) = db::get_sequence(&mut state.db_conn, &filename)?.found("Sequence")?;
     // Without a channel map of its own, it uses the imported layout's, as the player does
     let channel_map = match seq.channel_map_id.as_deref() {
-        Some(id) => db::get_channel_map(&mut state.db_conn, id),
-        None => storage::read_layout(&state.cfg).map(|l| l.and_then(|l| l.imported_channel_map)),
+        Some(id) => db::get_channel_map(&mut state.db_conn, id)?,
+        None => storage::read_layout(&state.cfg)?.and_then(|l| l.imported_channel_map),
     };
-    let channel_map = match channel_map {
-        Ok(map) => map,
-        Err(e) => return APIError::UnexpectedError(e).into_response(),
-    };
-    Json(SequenceSync {
+    Ok(Json(SequenceSync {
         audio_track: seq.audio_track,
         source_project: seq.source_project,
         layout_fingerprint: seq.layout_fingerprint,
         project_fingerprint: seq.project_fingerprint,
         channel_map,
-    })
-    .into_response()
+    }))
 }
 
 /// The most frames that can be asked for at once
@@ -257,15 +224,12 @@ const MAX_FRAMES: u32 = 2000;
     tag = "Sequences"
 )]
 pub async fn get_sequence_frames(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     extract::Path(filename): extract::Path<String>,
     extract::Query(range): extract::Query<FrameRange>,
     headers: HeaderMap,
-) -> Response {
-    let (data, revision) = match frames(&state, &filename, range) {
-        Ok(frames) => frames,
-        Err(e) => return e.into_response(),
-    };
+) -> Result<impl IntoResponse, APIError> {
+    let (data, revision) = frames(&state, &filename, range)?;
 
     // Lights that don't change from one frame to the next compress very well, which
     // matters most when the editor fetches a whole song from a Pi over Wi-Fi
@@ -275,15 +239,13 @@ pub async fn get_sequence_frames(
         .is_some_and(|v| v.split(',').any(|e| e.trim().starts_with("gzip")));
     let (data, encoding) = if gzip {
         let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
-        match encoder.write_all(&data).and_then(|()| encoder.finish()) {
-            Ok(compressed) => (compressed, "gzip"),
-            Err(e) => return APIError::UnexpectedError(e.into()).into_response(),
-        }
+        encoder.write_all(&data)?;
+        (encoder.finish()?, "gzip")
     } else {
         (data, "identity")
     };
 
-    (
+    Ok((
         [
             (header::CONTENT_TYPE, "application/octet-stream".to_string()),
             (
@@ -294,8 +256,7 @@ pub async fn get_sequence_frames(
             (header::VARY, "accept-encoding".to_string()),
         ],
         data,
-    )
-        .into_response()
+    ))
 }
 
 fn frames(
@@ -305,8 +266,7 @@ fn frames(
 ) -> Result<(Vec<u8>, u64), APIError> {
     let (layout, map, mut fseq) = {
         let mut state = state.lock();
-        let (sequence, _) = db::get_sequence(&mut state.db_conn, filename)?
-            .ok_or_else(|| APIError::NotFound("Sequence".into()))?;
+        let (sequence, _) = db::get_sequence(&mut state.db_conn, filename)?.found("Sequence")?;
         let layout = storage::read_layout(&state.cfg)?.unwrap_or_default();
         let map = match &sequence.channel_map_id {
             Some(id) => db::get_channel_map(&mut state.db_conn, id)?,
@@ -315,8 +275,7 @@ fn frames(
         .ok_or_else(|| {
             APIError::BadRequest("There's nothing to say which models this is for".into())
         })?;
-        let fseq = storage::read_sequence(&state.cfg, filename)?
-            .ok_or_else(|| APIError::NotFound("Sequence".into()))?;
+        let fseq = storage::read_sequence(&state.cfg, filename)?.found("Sequence")?;
         (layout, map, fseq)
     };
     fseq.check_supported()
@@ -354,17 +313,13 @@ fn frames(
     tag = "Sequences"
 )]
 pub async fn update_sequence(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     extract::Path(filename): extract::Path<String>,
     Json(update): Json<UpdateSequence>,
-) -> Response {
-    let mut state = state.lock();
-
-    match db::set_audio_track(&mut state.db_conn, &filename, update.audio_track) {
-        Ok(Some(_)) => APIError::Ok.into_response(),
-        Ok(None) => APIError::NotFound("Sequence".into()).into_response(),
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+) -> Reply<Status> {
+    db::set_audio_track(&mut state.lock().db_conn, &filename, update.audio_track)?
+        .found("Sequence")?;
+    ok()
 }
 
 /// Bake a sequence-editor project into a playable sequence
@@ -388,15 +343,13 @@ pub async fn update_sequence(
     tag = "Sequences"
 )]
 pub async fn bake_sequence(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     extract::Path(filename): extract::Path<String>,
     extract::Query(options): extract::Query<BakeOptions>,
     frames: Bytes,
-) -> Response {
-    match bake(&state, &filename, options, &frames) {
-        Ok(()) => APIError::Ok.into_response(),
-        Err(e) => e.into_response(),
-    }
+) -> Reply<Status> {
+    bake(&state, &filename, options, &frames)?;
+    ok()
 }
 
 fn bake(

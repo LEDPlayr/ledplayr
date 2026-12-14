@@ -1,19 +1,18 @@
-use std::{collections::HashMap, sync::Arc};
+use std::collections::HashMap;
 
 use axum::{
     extract::{self, Multipart},
-    response::{IntoResponse, Response},
+    response::Response,
     Json,
 };
-use parking_lot::Mutex;
 
 use crate::{
     models::*,
     pictures::{self, BadPicture},
-    state::State,
     web::{
-        error::APIError,
+        error::{ok, APIError, Found, Reply},
         stored_file::{self, Disposition},
+        AppState,
     },
 };
 
@@ -29,11 +28,8 @@ use crate::{
     ),
     tag = "Pictures"
 )]
-pub async fn list_pictures(extract::State(state): extract::State<Arc<Mutex<State>>>) -> Response {
-    match pictures::list(&state.lock().cfg) {
-        Ok(list) => Json(list).into_response(),
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+pub async fn list_pictures(extract::State(state): AppState) -> Reply<Vec<Picture>> {
+    Ok(Json(pictures::list(&state.lock().cfg)?))
 }
 
 /// Where pictures are used
@@ -49,20 +45,15 @@ pub async fn list_pictures(extract::State(state): extract::State<Arc<Mutex<State
     ),
     tag = "Pictures"
 )]
-pub async fn pictures_used(extract::State(state): extract::State<Arc<Mutex<State>>>) -> Response {
-    let projects = super::projects::read_projects(&state.lock().cfg);
-    match projects {
-        Ok(projects) => {
-            let mut used: HashMap<String, Vec<String>> = HashMap::new();
-            for (project, value) in projects {
-                for picture in project_pictures(&value) {
-                    used.entry(picture).or_default().push(project.clone());
-                }
-            }
-            Json(used).into_response()
+pub async fn pictures_used(extract::State(state): AppState) -> Reply<HashMap<String, Vec<String>>> {
+    let projects = super::projects::read_projects(&state.lock().cfg)?;
+    let mut used: HashMap<String, Vec<String>> = HashMap::new();
+    for (project, value) in projects {
+        for picture in project_pictures(&value) {
+            used.entry(picture).or_default().push(project.clone());
         }
-        Err(e) => APIError::UnexpectedError(e).into_response(),
     }
+    Ok(Json(used))
 }
 
 /// The pictures a project shows, each once
@@ -99,14 +90,11 @@ fn project_pictures(project: &serde_json::Value) -> Vec<String> {
     tag = "Pictures"
 )]
 pub async fn get_picture(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     extract::Path(name): extract::Path<String>,
-) -> Response {
-    match pictures::read(&state.lock().cfg, &name) {
-        Ok(Some(picture)) => Json(picture).into_response(),
-        Ok(None) => APIError::NotFound(format!("Picture '{name}'")).into_response(),
-        Err(e) => error(e).into_response(),
-    }
+) -> Reply<Picture> {
+    let picture = pictures::read(&state.lock().cfg, &name).map_err(error)?;
+    Ok(Json(picture.found(&format!("Picture '{name}'"))?))
 }
 
 /// Save a picture
@@ -127,36 +115,25 @@ pub async fn get_picture(
     tag = "Pictures"
 )]
 pub async fn save_picture(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     extract::Path(name): extract::Path<String>,
     mut multipart: Multipart,
-) -> Response {
+) -> Reply<Picture> {
     let mut files = HashMap::new();
-    loop {
-        let field = match multipart.next_field().await {
-            Ok(Some(field)) => field,
-            Ok(None) => break,
-            Err(e) => return APIError::from(e).into_response(),
-        };
+    while let Some(field) = multipart.next_field().await? {
         let Some(file) = field.file_name().or(field.name()).map(String::from) else {
             continue;
         };
-        match field.bytes().await {
-            Ok(data) => files.insert(file, data.to_vec()),
-            Err(e) => return APIError::from(e).into_response(),
-        };
+        files.insert(file, field.bytes().await?.to_vec());
     }
 
     let state = state.clone();
-    match tokio::task::spawn_blocking(move || pictures::save(&state.lock().cfg, &name, files)).await
-    {
-        Ok(Ok(picture)) => {
-            tracing::info!("Saved picture: {}", picture.name);
-            Json(picture).into_response()
-        }
-        Ok(Err(e)) => error(e).into_response(),
-        Err(e) => APIError::UnexpectedError(e.into()).into_response(),
-    }
+    let picture =
+        tokio::task::spawn_blocking(move || pictures::save(&state.lock().cfg, &name, files))
+            .await?
+            .map_err(error)?;
+    tracing::info!("Saved picture: {}", picture.name);
+    Ok(Json(picture))
 }
 
 /// Delete a picture
@@ -171,13 +148,11 @@ pub async fn save_picture(
     tag = "Pictures"
 )]
 pub async fn del_picture(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     extract::Path(name): extract::Path<String>,
-) -> Response {
-    match pictures::delete(&state.lock().cfg, &name) {
-        Ok(()) => APIError::Ok.into_response(),
-        Err(e) => error(e).into_response(),
-    }
+) -> Reply<Status> {
+    pictures::delete(&state.lock().cfg, &name).map_err(error)?;
+    ok()
 }
 
 /// List a picture's files
@@ -196,14 +171,11 @@ pub async fn del_picture(
     tag = "Pictures"
 )]
 pub async fn list_picture_files(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     extract::Path(name): extract::Path<String>,
-) -> Response {
-    match pictures::files(&state.lock().cfg, &name) {
-        Ok(Some(files)) => Json(files).into_response(),
-        Ok(None) => APIError::NotFound(format!("Picture '{name}'")).into_response(),
-        Err(e) => error(e).into_response(),
-    }
+) -> Reply<Vec<String>> {
+    let files = pictures::files(&state.lock().cfg, &name).map_err(error)?;
+    Ok(Json(files.found(&format!("Picture '{name}'"))?))
 }
 
 /// Get one of a picture's files
@@ -224,49 +196,42 @@ pub async fn list_picture_files(
     tag = "Pictures"
 )]
 pub async fn get_picture_file(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     extract::Path((name, file)): extract::Path<(String, String)>,
     request: extract::Request,
-) -> Response {
-    let path = {
+) -> Result<Response, APIError> {
+    let (path, file) = {
         let cfg = &state.lock().cfg;
         // The original keeps its own extension, so it can be asked for as just "original"
         let file = if file == "original" {
-            match pictures::original(cfg, &name) {
-                Ok(Some(original)) => original,
-                Ok(None) => return APIError::NotFound(format!("Picture '{name}'")).into_response(),
-                Err(e) => return error(e).into_response(),
-            }
+            pictures::original(cfg, &name)
+                .map_err(error)?
+                .found(&format!("Picture '{name}'"))?
         } else {
             file
         };
-        pictures::file_path(cfg, &name, &file).map(|path| (path, file))
+        (pictures::file_path(cfg, &name, &file).map_err(error)?, file)
     };
-    match path {
-        // The original is only ever downloaded, and can be any kind of file
-        Ok((path, file)) if pictures::is_original(&file) => {
-            let mime = mime_guess::mime::APPLICATION_OCTET_STREAM;
-            stored_file::send(&path, &mime, Disposition::Download, request, "Picture").await
-        }
-        Ok((path, file)) => {
-            let mime = mime_guess::from_path(&file).first_or_octet_stream();
-            stored_file::send(&path, &mime, Disposition::Inline, request, "Picture").await
-        }
-        Err(e) => error(e).into_response(),
-    }
+    // The original is only ever downloaded, and can be any kind of file
+    let (mime, disposition) = if pictures::is_original(&file) {
+        (
+            mime_guess::mime::APPLICATION_OCTET_STREAM,
+            Disposition::Download,
+        )
+    } else {
+        (
+            mime_guess::from_path(&file).first_or_octet_stream(),
+            Disposition::Inline,
+        )
+    };
+    Ok(stored_file::send(&path, &mime, disposition, request, "Picture").await)
 }
 
 /// A bad name or picture is the request's fault
 fn error(e: anyhow::Error) -> APIError {
     match e.downcast_ref::<BadPicture>() {
         Some(bad) => APIError::BadRequest(bad.to_string()),
-        None if e
-            .downcast_ref::<crate::storage::InvalidFilename>()
-            .is_some() =>
-        {
-            APIError::BadRequest(e.to_string())
-        }
-        None => APIError::UnexpectedError(e),
+        None => e.into(),
     }
 }
 

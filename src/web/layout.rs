@@ -1,14 +1,14 @@
-use std::sync::Arc;
-
-use axum::{
-    extract,
-    response::{IntoResponse, Response},
-    Json,
-};
+use axum::{extract, Json};
 use ledplayr_layout::Layout;
-use parking_lot::Mutex;
 
-use crate::{models::Status, state::State, storage, web::error::APIError};
+use crate::{
+    models::Status,
+    storage,
+    web::{
+        error::{APIError, Reply},
+        AppState,
+    },
+};
 
 /// Get the layout
 ///
@@ -23,13 +23,9 @@ use crate::{models::Status, state::State, storage, web::error::APIError};
     ),
     tag = "Layout"
 )]
-pub async fn get_layout(extract::State(state): extract::State<Arc<Mutex<State>>>) -> Response {
+pub async fn get_layout(extract::State(state): AppState) -> Reply<Layout> {
     let state = state.lock();
-
-    match storage::read_layout(&state.cfg) {
-        Ok(layout) => Json(layout.unwrap_or_default()).into_response(),
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+    Ok(Json(storage::read_layout(&state.cfg)?.unwrap_or_default()))
 }
 
 /// Save the layout
@@ -50,28 +46,22 @@ pub async fn get_layout(extract::State(state): extract::State<Arc<Mutex<State>>>
     tag = "Layout"
 )]
 pub async fn save_layout(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::State(state): AppState,
     Json(mut layout): Json<Layout>,
-) -> Response {
+) -> Reply<Layout> {
     let state = state.lock();
 
-    let current = match storage::read_layout(&state.cfg) {
-        Ok(layout) => layout.unwrap_or_default(),
-        Err(e) => return APIError::UnexpectedError(e).into_response(),
-    };
+    let current = storage::read_layout(&state.cfg)?.unwrap_or_default();
     if layout.revision != current.revision {
-        return APIError::Conflict(
+        return Err(APIError::Conflict(
             "The layout was changed somewhere else. Reload it and try again.".into(),
-        )
-        .into_response();
+        ));
     }
     if let Err(e) = layout.validate() {
-        return APIError::BadRequest(e.to_string()).into_response();
+        return Err(APIError::BadRequest(e.to_string()));
     }
 
     layout.revision += 1;
-    match storage::write_layout(&state.cfg, &layout) {
-        Ok(()) => Json(layout).into_response(),
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
+    storage::write_layout(&state.cfg, &layout)?;
+    Ok(Json(layout))
 }

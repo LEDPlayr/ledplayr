@@ -1,8 +1,4 @@
-use axum::{
-    extract::Query,
-    response::{IntoResponse, Response},
-    Json,
-};
+use axum::{extract::Query, Json};
 use serde::Deserialize;
 use utoipa::IntoParams;
 
@@ -33,7 +29,7 @@ pub struct LengthQuery {
 pub async fn get_test_pattern(
     q: Query<LengthQuery>,
     Json(seq): Json<patterns::Sequence>,
-) -> Response {
+) -> Json<Vec<Color>> {
     let data = seq.as_vec(q.length);
     let data = data
         .chunks(3)
@@ -42,7 +38,7 @@ pub async fn get_test_pattern(
             g: c[1],
             b: c[2],
         })
-        .collect::<Vec<_>>();
+        .collect();
 
-    Json(data).into_response()
+    Json(data)
 }
