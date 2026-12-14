@@ -2692,9 +2692,9 @@ export type ListPlaylistsError = ListPlaylistsErrors[keyof ListPlaylistsErrors];
 
 export type ListPlaylistsResponses = {
   /**
-   * List of available playlists
+   * Every playlist
    */
-  200: Array<string>;
+  200: Array<Playlist>;
 };
 
 export type ListPlaylistsResponse = ListPlaylistsResponses[keyof ListPlaylistsResponses];
@@ -3496,9 +3496,9 @@ export type ListSequencesError = ListSequencesErrors[keyof ListSequencesErrors];
 
 export type ListSequencesResponses = {
   /**
-   * The requested sequence
+   * Every sequence
    */
-  200: Array<string>;
+  200: Array<SequenceMeta>;
 };
 
 export type ListSequencesResponse = ListSequencesResponses[keyof ListSequencesResponses];

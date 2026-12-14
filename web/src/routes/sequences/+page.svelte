@@ -17,7 +17,6 @@
   import {
     delSequence,
     fileUpload,
-    getSequenceMeta,
     listMedia,
     listSequences,
     runSequence,
@@ -58,12 +57,7 @@
   const loadSequences = async () => {
     const { data, error } = await listSequences();
     if (error) notify(`${error.error}`, "error");
-    const metas = await Promise.all(
-      (data ?? []).map(
-        async (filename) => (await getSequenceMeta({ path: { filename } })).data,
-      ),
-    );
-    sequences = metas.filter((m) => m !== undefined);
+    sequences = data ?? [];
   };
 
   const loadMedia = async () => {

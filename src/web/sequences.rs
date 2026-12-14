@@ -23,12 +23,12 @@ use crate::{
 
 /// List all sequences
 ///
-/// List all sequence files
+/// Every sequence, with what's known about it
 #[utoipa::path(
     get,
     path = "/api/sequences",
     responses(
-        (status = 200, description = "The requested sequence", body = Vec<String>),
+        (status = 200, description = "Every sequence", body = Vec<SequenceMeta>),
         (status = 500, description = "Something went wrong", body = Status)
     ),
     tag = "Sequences"
@@ -36,9 +36,39 @@ use crate::{
 pub async fn list_sequences(extract::State(state): extract::State<Arc<Mutex<State>>>) -> Response {
     let mut state = state.lock();
 
-    match db::get_sequences(&mut state.db_conn) {
-        Ok(seqs) => Json(seqs.into_iter().map(|s| s.name).collect::<Vec<String>>()).into_response(),
+    let fingerprint = match storage::read_layout(&state.cfg) {
+        Ok(layout) => layout.unwrap_or_default().fingerprint(),
+        Err(e) => return APIError::UnexpectedError(e).into_response(),
+    };
+    match db::get_sequences_with_variables(&mut state.db_conn) {
+        Ok(sequences) => Json(
+            sequences
+                .into_iter()
+                .map(|(sequence, variables)| meta(sequence, variables, &fingerprint))
+                .collect::<Vec<_>>(),
+        )
+        .into_response(),
         Err(e) => APIError::UnexpectedError(e).into_response(),
+    }
+}
+
+/// What's known about a sequence, given the layout's fingerprint now
+fn meta(
+    sequence: db::models::Sequence,
+    variables: Vec<db::models::Variable>,
+    fingerprint: &str,
+) -> SequenceMeta {
+    SequenceMeta {
+        // Anything baked before fingerprints were saved might be out of date, too
+        out_of_date: sequence.source_project.is_some()
+            && sequence.layout_fingerprint.as_deref() != Some(fingerprint),
+        name: sequence.name,
+        step_time_ms: sequence.step_time as u32,
+        frame_count: sequence.frames as u32,
+        channel_count: sequence.channels as u32,
+        variables: variables.into_iter().map(|v| (v.name, v.value)).collect(),
+        audio_track: sequence.audio_track,
+        source_project: sequence.source_project,
     }
 }
 
@@ -145,24 +175,12 @@ pub async fn get_sequence_meta(
     let mut state = state.lock();
 
     match db::get_sequence(&mut state.db_conn, &filename) {
-        Ok(Some((seq, vars))) => {
-            let layout = match storage::read_layout(&state.cfg) {
-                Ok(layout) => layout.unwrap_or_default(),
+        Ok(Some((sequence, variables))) => {
+            let fingerprint = match storage::read_layout(&state.cfg) {
+                Ok(layout) => layout.unwrap_or_default().fingerprint(),
                 Err(e) => return APIError::UnexpectedError(e).into_response(),
             };
-            Json(SequenceMeta {
-                name: seq.name,
-                step_time_ms: seq.step_time as u32,
-                frame_count: seq.frames as u32,
-                channel_count: seq.channels as u32,
-                variables: vars.into_iter().map(|v| (v.name, v.value)).collect(),
-                audio_track: seq.audio_track,
-                // Anything baked before fingerprints were saved might be, too
-                out_of_date: seq.source_project.is_some()
-                    && seq.layout_fingerprint != Some(layout.fingerprint()),
-                source_project: seq.source_project,
-            })
-            .into_response()
+            Json(meta(sequence, variables, &fingerprint)).into_response()
         }
         Ok(None) => APIError::NotFound("Sequence".into()).into_response(),
         Err(e) => APIError::UnexpectedError(e).into_response(),

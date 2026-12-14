@@ -23,8 +23,8 @@
 
   onMount(async () => {
     const [p, s] = await Promise.all([listPlaylists(), listSequences()]);
-    playlists = p.data ?? [];
-    sequences = s.data ?? [];
+    playlists = (p.data ?? []).map((playlist) => playlist.name);
+    sequences = (s.data ?? []).map((sequence) => sequence.name);
   });
 
   async function play() {

@@ -6,7 +6,7 @@
 
   import { onMount, untrack } from "svelte";
 
-  import { getSequenceMeta, listSequences } from "#lib/client/index.js";
+  import { listSequences } from "#lib/client/index.js";
   import EffectPicker from "#lib/components/sequence/EffectPicker.svelte";
   import EffectSettings from "#lib/components/sequence/EffectSettings.svelte";
   import TransitionField from "#lib/components/sequence/TransitionField.svelte";
@@ -75,14 +75,9 @@
   let sequences: SequenceMeta[] = $state([]);
 
   onMount(async () => {
-    const { data: names = [] } = await listSequences();
-    const metas = await Promise.all(
-      names.map(async (filename) => (await getSequenceMeta({ path: { filename } })).data),
-    );
+    const { data: metas = [] } = await listSequences();
     // A project can't show what it was baked into
-    sequences = metas
-      .filter((m) => m !== undefined)
-      .filter((m) => m.source_project !== projectName);
+    sequences = metas.filter((m) => m.source_project !== projectName);
   });
 
   /** Fit a new clip to what's left of the sequence */

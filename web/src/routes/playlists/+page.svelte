@@ -16,8 +16,6 @@
   import {
     delPlaylist,
     detachPlaylist,
-    getPlaylist,
-    getSequenceMeta,
     listPlaylists,
     listSequences,
     newPlaylist,
@@ -56,23 +54,15 @@
   const loadPlaylists = async () => {
     const { data, error } = await listPlaylists();
     if (error) notify(`${error.error}`, "error");
-    const loaded = await Promise.all(
-      (data ?? []).map(async (playlist) => (await getPlaylist({ path: { playlist } })).data),
-    );
-    playlists = loaded.filter((p) => p !== undefined);
+    playlists = data ?? [];
   };
 
   const loadSequences = async () => {
-    const { data, error } = await listSequences();
-    sequences = data ?? [];
+    const { data: metas = [], error } = await listSequences();
     if (error) notify(`${error.error}`, "error");
-    const metas = await Promise.all(
-      sequences.map(async (filename) => (await getSequenceMeta({ path: { filename } })).data),
-    );
+    sequences = metas.map((m) => m.name);
     durations = Object.fromEntries(
-      metas
-        .filter((m) => m !== undefined)
-        .map((m) => [m.name, (m.frame_count * m.step_time_ms) / 1000]),
+      metas.map((m) => [m.name, (m.frame_count * m.step_time_ms) / 1000]),
     );
   };
 

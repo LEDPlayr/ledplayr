@@ -2527,17 +2527,17 @@
           "Playlists"
         ],
         "summary": "List playlists",
-        "description": "List the name of all playlists",
+        "description": "Every playlist, with what it plays",
         "operationId": "list_playlists",
         "responses": {
           "200": {
-            "description": "List of available playlists",
+            "description": "Every playlist",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "string"
+                    "$ref": "#/components/schemas/Playlist"
                   }
                 }
               }
@@ -3847,17 +3847,17 @@
           "Sequences"
         ],
         "summary": "List all sequences",
-        "description": "List all sequence files",
+        "description": "Every sequence, with what's known about it",
         "operationId": "list_sequences",
         "responses": {
           "200": {
-            "description": "The requested sequence",
+            "description": "Every sequence",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "array",
                   "items": {
-                    "type": "string"
+                    "$ref": "#/components/schemas/SequenceMeta"
                   }
                 }
               }

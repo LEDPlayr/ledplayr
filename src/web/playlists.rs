@@ -17,25 +17,49 @@ use crate::{
 
 /// List playlists
 ///
-/// List the name of all playlists
+/// Every playlist, with what it plays
 #[utoipa::path(
     get,
     path = "/api/playlists",
     responses(
-        (status = 200, description = "List of available playlists", body = [String]),
+        (status = 200, description = "Every playlist", body = [Playlist]),
         (status = 500, description = "Something went wrong", body = Status)
     ),
     tag = "Playlists"
 )]
 pub async fn list_playlists(extract::State(state): extract::State<Arc<Mutex<State>>>) -> Response {
-    let mut state = state.lock();
-
-    match db::get_playlists(&mut state.db_conn) {
-        Ok(playlists) => {
-            let ret: Vec<String> = playlists.iter().map(|p| p.name.clone()).collect();
-            Json(ret).into_response()
-        }
+    let conn = &mut state.lock().db_conn;
+    let playlists = db::get_playlists(conn).and_then(|playlists| {
+        playlists
+            .iter()
+            .filter_map(|p| db::get_playlist(conn, &p.name).transpose())
+            .map(|p| p.map(to_playlist))
+            .collect::<anyhow::Result<Vec<_>>>()
+    });
+    match playlists {
+        Ok(playlists) => Json(playlists).into_response(),
         Err(e) => APIError::UnexpectedError(e).into_response(),
+    }
+}
+
+/// A playlist as the API shows it
+fn to_playlist((playlist, sequences): db::models::PlaylistAndSeq) -> Playlist {
+    Playlist {
+        entries: sequences
+            .into_iter()
+            .map(|s| PlaylistEntry {
+                duration: Some((s.sequence.step_time * s.sequence.frames) as f32 / 1000.0),
+                sequence: s.sequence.name,
+                play_once: s.play_once,
+                times: s.times,
+                enabled: s.enabled,
+            })
+            .collect(),
+        name: playlist.name,
+        description: playlist.description,
+        repeat: playlist.repeat,
+        loop_count: playlist.loop_count,
+        source_project: playlist.source_project,
     }
 }
 
@@ -94,28 +118,7 @@ pub async fn get_playlist(
     let mut state = state.lock();
 
     match db::get_playlist(&mut state.db_conn, &playlist) {
-        Ok(Some((p, s))) => {
-            let entries = s
-                .into_iter()
-                .map(|s| PlaylistEntry {
-                    duration: Some((s.sequence.step_time * s.sequence.frames) as f32 / 1000.0),
-                    sequence: s.sequence.name,
-                    play_once: s.play_once,
-                    times: s.times,
-                    enabled: s.enabled,
-                })
-                .collect();
-
-            Json(Playlist {
-                name: p.name,
-                description: p.description,
-                repeat: p.repeat,
-                loop_count: p.loop_count,
-                entries,
-                source_project: p.source_project,
-            })
-            .into_response()
-        }
+        Ok(Some(playlist)) => Json(to_playlist(playlist)).into_response(),
         Ok(None) => APIError::NotFound(format!("Playlist '{playlist}'")).into_response(),
         Err(e) => APIError::UnexpectedError(e).into_response(),
     }

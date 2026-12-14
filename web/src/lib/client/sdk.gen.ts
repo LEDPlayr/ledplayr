@@ -1054,7 +1054,7 @@ export const detachPlaylist = <ThrowOnError extends boolean = false>(
 /**
  * List playlists
  *
- * List the name of all playlists
+ * Every playlist, with what it plays
  */
 export const listPlaylists = <ThrowOnError extends boolean = false>(
   options?: Options<ListPlaylistsData, ThrowOnError>,
@@ -1412,7 +1412,7 @@ export const getSequenceSync = <ThrowOnError extends boolean = false>(
 /**
  * List all sequences
  *
- * List all sequence files
+ * Every sequence, with what's known about it
  */
 export const listSequences = <ThrowOnError extends boolean = false>(
   options?: Options<ListSequencesData, ThrowOnError>,

@@ -82,8 +82,11 @@ pub fn run(options: &Options) -> Result<()> {
     };
 
     let plan = plan(&collector, options.scale)?;
-    let sequences_there: HashSet<String> =
-        server.get("/api/sequences")?.expect("list sequences")?;
+    let sequences: Vec<Value> = server.get("/api/sequences")?.expect("list sequences")?;
+    let sequences_there: HashSet<String> = sequences
+        .iter()
+        .filter_map(|s| s["name"].as_str().map(String::from))
+        .collect();
     let media_there: HashSet<String> = server.get("/api/media")?.expect("list audio")?;
     print_plan(&plan, &sequences_there, &media_there);
 

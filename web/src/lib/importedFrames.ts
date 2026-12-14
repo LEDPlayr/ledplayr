@@ -141,10 +141,19 @@ export async function loadImportedFrames(
   onProgress: (fraction: number) => void = () => {},
 ): Promise<void> {
   const wanted = new Map<string, Set<number>>();
+  // Each sequence's details, asked for once however many clips show it. The editor's
+  // effect that calls this only tracks what's read before the first await, so the
+  // clips are still read one at a time, waiting on each, as they always were.
+  const metas = new Map<string, ReturnType<typeof getSequenceMeta>>();
   for (const clip of project.layers.flatMap((l) => l.clips)) {
     const effect = clip.effect;
     if (!isImported(effect)) continue;
-    const { data: meta } = await getSequenceMeta({ path: { filename: effect.sequence } });
+    let request = metas.get(effect.sequence);
+    if (!request) {
+      request = getSequenceMeta({ path: { filename: effect.sequence } });
+      metas.set(effect.sequence, request);
+    }
+    const { data: meta } = await request;
     if (!meta) continue;
     const ends = [clip.start_frame, clip.start_frame + clip.length_frames - 1].map((f) =>
       sourceFrame(clip, effect, f, project.step_time_ms, meta.step_time_ms),

@@ -1,8 +1,8 @@
 use anyhow::{bail, Context, Result};
 use chrono::{Datelike, Timelike};
 use diesel::{
-    sqlite::Sqlite, BelongingToDsl, Connection, ExpressionMethods, Insertable, OptionalExtension,
-    QueryDsl, RunQueryDsl, SelectableHelper, SqliteConnection,
+    sqlite::Sqlite, BelongingToDsl, Connection, ExpressionMethods, GroupedBy, Insertable,
+    OptionalExtension, QueryDsl, RunQueryDsl, SelectableHelper, SqliteConnection,
 };
 use diesel_migrations::{embed_migrations, EmbeddedMigrations, MigrationHarness};
 
@@ -36,6 +36,18 @@ pub fn run_migrations(connection: &mut impl MigrationHarness<Sqlite>) -> Result<
 
 pub fn get_sequences(conn: &mut SqliteConnection) -> Result<Vec<Sequence>> {
     Ok(sequences::table.load(conn)?)
+}
+
+/// Every sequence, with its variables
+pub fn get_sequences_with_variables(
+    conn: &mut SqliteConnection,
+) -> Result<Vec<(Sequence, Vec<Variable>)>> {
+    let sequences = sequences::table.select(Sequence::as_select()).load(conn)?;
+    let variables = Variable::belonging_to(&sequences)
+        .select(Variable::as_select())
+        .load(conn)?
+        .grouped_by(&sequences);
+    Ok(sequences.into_iter().zip(variables).collect())
 }
 
 pub fn get_sequence(

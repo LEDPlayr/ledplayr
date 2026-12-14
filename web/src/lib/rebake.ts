@@ -3,23 +3,14 @@ import type { Scene, SequenceMeta } from "#lib/client/index.js";
 
 import { bakeProject } from "#lib/bake.js";
 import { chapterFilenames, chapters } from "#lib/chapters.js";
-import {
-  getLayout,
-  getProject,
-  getSequenceMeta,
-  listScenes,
-  listSequences,
-} from "#lib/client/index.js";
+import { getLayout, getProject, listScenes, listSequences } from "#lib/client/index.js";
 import { indexLayout } from "#lib/layout.js";
 import { normalizeProject } from "#lib/sequenceProject.js";
 
 /** Sequences that may not match the layout any more */
 export async function outOfDateSequences(): Promise<SequenceMeta[]> {
-  const { data: names = [] } = await listSequences();
-  const all = await Promise.all(
-    names.map(async (filename) => (await getSequenceMeta({ path: { filename } })).data),
-  );
-  return all.filter((s) => s !== undefined).filter((s) => s.out_of_date);
+  const { data: all = [] } = await listSequences();
+  return all.filter((s) => s.out_of_date);
 }
 
 /** A bake that didn't happen, and why */
