@@ -1684,7 +1684,6 @@ dependencies = [
  "axum",
  "bluer",
  "built 0.9.0",
- "byteorder",
  "caps",
  "chrono",
  "clap",
@@ -1695,7 +1694,6 @@ dependencies = [
  "diesel_migrations",
  "dotenvy",
  "flate2",
- "futures-core",
  "futures-util",
  "image",
  "ledplayr-client",
@@ -1724,10 +1722,8 @@ dependencies = [
  "tracing-appender",
  "tracing-subscriber",
  "utoipa",
- "utoipa-gen",
  "utoipa-rapidoc",
  "utoipauto",
- "zstd",
 ]
 
 [[package]]

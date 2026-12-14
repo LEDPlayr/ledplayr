@@ -39,7 +39,6 @@ anyhow = "1.0.105"
 axum = { version = "0.8.9", features = ["multipart"] }
 bluer = { version = "0.17", features = ["bluetoothd"] }
 caps = "0.5.6"
-byteorder = "1.5.1"
 chrono = "0.4.45"
 clap = "4.6.10"
 colorgrad = { version = "0.9.0", features = ["preset"] }
@@ -51,7 +50,6 @@ diesel_migrations = { version = "2.4.0", features = ["sqlite"] }
 libsqlite3-sys = { version = "0.40.0", features = ["bundled"] }
 dotenvy = "0.15.7"
 flate2 = "1.1.11"
-futures-core = "0.3.34"
 futures-util = "0.3.34"
 image = "0.25.10"
 ledplayr-client = { path = "crates/ledplayr-client" }
@@ -82,10 +80,8 @@ tracing = "0.1.44"
 tracing-appender = "0.2.5"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 utoipa = { version = "6.0.0", features = ["axum_extras"] }
-utoipa-gen = { version = "6.0.1", features = ["axum_extras"] }
 utoipa-rapidoc = { version = "7.0.0", features = ["axum"] }
 utoipauto = "0.3.1"
-zstd = "0.14.5"
 rand = "0.10"
 
 [build-dependencies]
