@@ -1278,7 +1278,8 @@ export const getSchedule = <ThrowOnError extends boolean = false>(
 /**
  * Update a schedule
  *
- * Create or update the given schedule
+ * Replace the schedule called `schedule` with the one given, which can rename it.
+ * One that isn't there is created, unless it's being renamed.
  */
 export const updateSchedule = <ThrowOnError extends boolean = false>(
   options: Options<UpdateScheduleData, ThrowOnError>,

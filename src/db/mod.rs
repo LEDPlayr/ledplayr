@@ -540,6 +540,52 @@ pub fn new_schedule(conn: &mut SqliteConnection, schedule: NewSchedule) -> Resul
     }
 }
 
+/// Another of the same kind already has the name something's being given
+#[derive(Debug, thiserror::Error)]
+#[error("There's already a {kind} called '{name}'")]
+pub struct NameTaken {
+    pub kind: &'static str,
+    pub name: String,
+}
+
+/// Replace the schedule called `name` with `schedule`, which can rename it. One that
+/// isn't there is created, unless it's being renamed, when it's `None`. Fails with
+/// `NameTaken` if another schedule has the new name.
+pub fn put_schedule(
+    conn: &mut SqliteConnection,
+    name: &str,
+    schedule: NewSchedule,
+) -> Result<Option<()>> {
+    conn.transaction(|conn| {
+        if schedule.name != name {
+            let taken = schedules::table
+                .filter(schedules::name.eq(&schedule.name))
+                .count()
+                .get_result::<i64>(conn)?;
+            if taken > 0 {
+                return Err(NameTaken {
+                    kind: "schedule",
+                    name: schedule.name,
+                }
+                .into());
+            }
+        }
+        let updated = diesel::update(schedules::table.filter(schedules::name.eq(name)))
+            .set(&schedule)
+            .execute(conn)?;
+        if updated > 0 {
+            return Ok(Some(()));
+        }
+        if schedule.name != name {
+            return Ok(None);
+        }
+        diesel::insert_into(schedules::table)
+            .values(&schedule)
+            .execute(conn)?;
+        Ok(Some(()))
+    })
+}
+
 pub fn del_schedule(conn: &mut SqliteConnection, schedule: String) -> Result<Option<()>> {
     let deleted =
         diesel::delete(schedules::table.filter(schedules::name.eq(schedule))).execute(conn)?;
@@ -797,27 +843,59 @@ mod tests {
         get_playlist(conn, name.into()).unwrap().unwrap().0.id
     }
 
+    fn every_day(name: &str, playlist_id: i32) -> NewSchedule {
+        NewSchedule {
+            name: name.into(),
+            playlist_id,
+            enabled: true,
+            start_date: 0,
+            end_date: 0,
+            start_time: 0,
+            end_time: 0,
+            monday: true,
+            tuesday: true,
+            wednesday: true,
+            thursday: true,
+            friday: true,
+            saturday: true,
+            sunday: true,
+        }
+    }
+
     fn schedule(conn: &mut SqliteConnection, name: &str, playlist_id: i32) {
-        new_schedule(
-            conn,
-            NewSchedule {
-                name: name.into(),
-                playlist_id,
-                enabled: true,
-                start_date: 0,
-                end_date: 0,
-                start_time: 0,
-                end_time: 0,
-                monday: true,
-                tuesday: true,
-                wednesday: true,
-                thursday: true,
-                friday: true,
-                saturday: true,
-                sunday: true,
-            },
-        )
-        .unwrap();
+        new_schedule(conn, every_day(name, playlist_id)).unwrap();
+    }
+
+    #[test]
+    fn a_schedule_is_renamed_in_place() {
+        let mut conn = conn();
+        let conn = &mut conn;
+        let id = playlist(conn, "Show");
+        schedule(conn, "Evenings", id);
+        schedule(conn, "Weekends", id);
+        let before = get_schedule(conn, "Evenings".into()).unwrap().unwrap();
+
+        // Onto another's name, nothing changes
+        let e = put_schedule(conn, "Evenings", every_day("Weekends", id)).unwrap_err();
+        assert!(e.is::<NameTaken>());
+        assert_eq!(get_schedules(conn).unwrap().len(), 2);
+
+        let mut renamed = every_day("Nights", id);
+        renamed.enabled = false;
+        assert_eq!(put_schedule(conn, "Evenings", renamed).unwrap(), Some(()));
+        assert!(get_schedule(conn, "Evenings".into()).unwrap().is_none());
+        let after = get_schedule(conn, "Nights".into()).unwrap().unwrap();
+        assert_eq!(after.id, before.id);
+        assert!(!after.enabled);
+        assert_eq!(get_schedules(conn).unwrap().len(), 2);
+
+        // Renaming one that isn't there doesn't make it
+        let missing = every_day("Mornings", id);
+        assert_eq!(put_schedule(conn, "Gone", missing).unwrap(), None);
+        // But saving one under its own name does, as sync does
+        let new = every_day("Mornings", id);
+        assert_eq!(put_schedule(conn, "Mornings", new).unwrap(), Some(()));
+        assert_eq!(get_schedules(conn).unwrap().len(), 3);
     }
 
     #[test]

@@ -3197,7 +3197,7 @@
           "Schedules"
         ],
         "summary": "Update a schedule",
-        "description": "Create or update the given schedule",
+        "description": "Replace the schedule called `schedule` with the one given, which can rename it.\nOne that isn't there is created, unless it's being renamed.",
         "operationId": "update_schedule",
         "parameters": [
           {
@@ -3231,8 +3231,28 @@
               }
             }
           },
-          "422": {
+          "400": {
             "description": "Incomplete schedule supplied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The schedule being renamed wasn't found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another schedule has the new name",
             "content": {
               "application/json": {
                 "schema": {

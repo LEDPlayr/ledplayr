@@ -3149,7 +3149,15 @@ export type UpdateScheduleErrors = {
   /**
    * Incomplete schedule supplied
    */
-  422: Status;
+  400: Status;
+  /**
+   * The schedule being renamed wasn't found
+   */
+  404: Status;
+  /**
+   * Another schedule has the new name
+   */
+  409: Status;
   /**
    * Something went wrong
    */

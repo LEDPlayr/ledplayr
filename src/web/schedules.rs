@@ -91,7 +91,8 @@ pub async fn new_schedule(
 
 /// Update a schedule
 ///
-/// Create or update the given schedule
+/// Replace the schedule called `schedule` with the one given, which can rename it.
+/// One that isn't there is created, unless it's being renamed.
 #[utoipa::path(
     put,
     path = "/api/schedule/{schedule}",
@@ -101,18 +102,31 @@ pub async fn new_schedule(
     request_body(content = Schedule),
     responses(
         (status = 200, description = "The requested schedule was updated", body = Status),
-        (status = 422, description = "Incomplete schedule supplied", body = Status),
+        (status = 400, description = "Incomplete schedule supplied", body = Status),
+        (status = 404, description = "The schedule being renamed wasn't found", body = Status),
+        (status = 409, description = "Another schedule has the new name", body = Status),
         (status = 500, description = "Something went wrong", body = Status)
     ),
     tag = "Schedules"
 )]
 pub async fn update_schedule(
     extract::State(state): extract::State<Arc<Mutex<State>>>,
-    extract::Path(schedule_name): extract::Path<String>,
-    Json(mut schedule): Json<Schedule>,
+    extract::Path(name): extract::Path<String>,
+    Json(schedule): Json<Schedule>,
 ) -> Response {
-    schedule.name = schedule_name;
-    create_or_update_schedule(state, schedule).await
+    if schedule.name.is_empty() {
+        return APIError::BadRequest("Name cannot be empty".into()).into_response();
+    }
+    let schedule = match db::models::NewSchedule::try_from(schedule) {
+        Ok(s) => s,
+        Err(e) => return APIError::BadRequest(e).into_response(),
+    };
+    match db::put_schedule(&mut state.lock().db_conn, &name, schedule) {
+        Ok(Some(())) => APIError::Ok.into_response(),
+        Ok(None) => APIError::NotFound(format!("Schedule '{name}'")).into_response(),
+        Err(e) if e.is::<db::NameTaken>() => APIError::Conflict(e.to_string()).into_response(),
+        Err(e) => APIError::UnexpectedError(e).into_response(),
+    }
 }
 
 /// Delete a schedule

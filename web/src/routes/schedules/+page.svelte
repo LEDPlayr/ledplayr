@@ -12,6 +12,7 @@
     listPlaylistsNumbered,
     listSchedules,
     newSchedule,
+    updateSchedule,
   } from "#lib/client/index.js";
   import FormDialog from "#lib/components/FormDialog.svelte";
   import Panel from "#lib/components/Panel.svelte";
@@ -98,15 +99,15 @@
 
   const saveSchedule = async () => {
     const name = editing.name.trim();
-    const { error } = await newSchedule({ body: { ...editing, name } });
+    const body = { ...editing, name };
+    // Saving under the name it had renames it, if the name's changed
+    const { error } =
+      editingName === undefined
+        ? await newSchedule({ body })
+        : await updateSchedule({ path: { schedule: editingName }, body });
     if (error) {
       notify(`${error.error}`, "error");
       return false;
-    }
-    // Schedules are kept by name, so a renamed one would otherwise be there twice
-    if (editingName !== undefined && editingName !== name) {
-      const { error } = await delSchedule({ path: { schedule: editingName } });
-      if (error) notify(`Saved as ${name}, but ${editingName} is still there`, "error");
     }
     notify(`Saved ${name}`, "success");
     await loadSchedules();

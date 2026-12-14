@@ -15,6 +15,8 @@ Draft
   zone's difference from UTC, such as an hour in British Summer Time.
 - Deleting a schedule, camera view, 3D model, audio file or project that isn't there
   says it wasn't found, rather than that it was deleted.
+- Renaming a schedule renames it in one step. If that went wrong, both the old and the
+  new one were kept, and both played.
 
 ### Security
 
