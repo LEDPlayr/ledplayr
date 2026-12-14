@@ -1,5 +1,16 @@
 # Release Notes
 
+## v1.2.0
+
+Draft
+
+- The audio output chosen on the Settings page is kept when LEDPlayr restarts. It's
+  saved as soon as it's picked, and the `[audio]` section of the config file is no
+  longer used.
+- The Settings page sets the output's system volume, and mutes and unmutes it.
+- The phone layout's title bar shows LEDPlayr's icon.
+- If a show's audio can't play, the log says why.
+
 ## v1.1.0
 
 14 December 2026

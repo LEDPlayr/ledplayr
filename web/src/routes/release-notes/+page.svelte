@@ -56,6 +56,9 @@
             {#if release.date}
               <span class="text-sm opacity-60">{release.date}</span>
             {/if}
+            {#if release.draft}
+              <span class="badge badge-warning badge-sm">Draft</span>
+            {/if}
             {#if isRunning(release, $sysInfo?.version)}
               <span class="badge badge-success badge-sm">Running</span>
             {/if}

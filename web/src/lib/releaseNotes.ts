@@ -19,24 +19,32 @@ export interface Release {
   id: string;
   /** As written, such as `13 December 2026` */
   date?: string;
+  /** Not released yet, written as `Draft` in place of the date */
+  draft: boolean;
   blocks: Block[];
 }
 
 const DATE = /^\d{1,2} \w+ \d{4}$/;
 
-/** Each release, as written: one for each second-level heading, with the date under it */
+/**
+ * Each release, as written: one for each second-level heading, with the date under it, or
+ * `Draft` if it's not released yet
+ */
 export function releases(text: string): Release[] {
   const out: Release[] = [];
   for (const block of parseMarkdown(text)) {
     if (block.kind === "heading" && block.level === 2) {
-      out.push({ version: plainText(block.children), id: block.id, blocks: [] });
+      out.push({ version: plainText(block.children), id: block.id, draft: false, blocks: [] });
       continue;
     }
     const release = out.at(-1);
     if (!release) continue; // The title
     const text = block.kind === "paragraph" ? plainText(block.children) : "";
-    if (release.blocks.length === 0 && !release.date && DATE.test(text)) {
+    const first = release.blocks.length === 0 && !release.date && !release.draft;
+    if (first && DATE.test(text)) {
       release.date = text;
+    } else if (first && text === "Draft") {
+      release.draft = true;
     } else {
       release.blocks.push(block);
     }
