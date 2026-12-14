@@ -110,6 +110,7 @@ pub async fn get_playlist(
                 repeat: p.repeat,
                 loop_count: p.loop_count,
                 entries,
+                source_project: p.source_project,
             })
             .into_response()
         }
@@ -235,15 +236,31 @@ async fn create_or_update_playlist(state: Arc<Mutex<State>>, playlist: Playlist)
 
     let mut state = state.lock();
 
-    let sequences = playlist
-        .entries
-        .into_iter()
-        .map(|s| NewSequencePlus {
-            enabled: s.enabled,
-            play_once: s.play_once,
-            sequence: s.sequence,
-        })
-        .collect();
+    // A playlist baked from a project plays what the project says
+    let linked = match db::get_playlist(&mut state.db_conn, playlist.name.clone()) {
+        Ok(Some((p, entries))) if p.source_project.is_some() => Some(entries),
+        Ok(_) => None,
+        Err(e) => return APIError::UnexpectedError(e).into_response(),
+    };
+    let sequences = match linked {
+        Some(entries) => entries
+            .into_iter()
+            .map(|s| NewSequencePlus {
+                enabled: s.enabled,
+                play_once: s.play_once,
+                sequence: s.sequence.name,
+            })
+            .collect(),
+        None => playlist
+            .entries
+            .into_iter()
+            .map(|s| NewSequencePlus {
+                enabled: s.enabled,
+                play_once: s.play_once,
+                sequence: s.sequence,
+            })
+            .collect(),
+    };
 
     let new_playlist = db::models::NewPlaylist {
         name: playlist.name,
@@ -255,6 +272,34 @@ async fn create_or_update_playlist(state: Arc<Mutex<State>>, playlist: Playlist)
     match db::new_playlist(&mut state.db_conn, (new_playlist, sequences)) {
         Ok(Some(_)) => APIError::Ok.into_response(),
         Ok(None) => APIError::NotFound("Playlist/Sequence".into()).into_response(),
+        Err(e) => APIError::UnexpectedError(e).into_response(),
+    }
+}
+
+/// Detach a playlist from its project
+///
+/// Makes a playlist baked from a project an ordinary one, which baking the project again
+/// leaves alone. The next bake makes a new playlist.
+#[utoipa::path(
+    post,
+    path = "/api/playlist/{playlist}/detach",
+    params(
+        ("playlist" = String, Path, description = "The name of the playlist")
+    ),
+    responses(
+        (status = 200, description = "It's an ordinary playlist", body = Status),
+        (status = 404, description = "The playlist wasn't found", body = Status),
+        (status = 500, description = "Something went wrong", body = Status)
+    ),
+    tag = "Playlists"
+)]
+pub async fn detach_playlist(
+    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::Path(playlist_name): extract::Path<String>,
+) -> Response {
+    match db::detach_playlist(&mut state.lock().db_conn, &playlist_name) {
+        Ok(Some(())) => APIError::Ok.into_response(),
+        Ok(None) => APIError::NotFound("Playlist".into()).into_response(),
         Err(e) => APIError::UnexpectedError(e).into_response(),
     }
 }

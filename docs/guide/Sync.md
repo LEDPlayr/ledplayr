@@ -45,7 +45,7 @@ differently:
 | Pictures | With their original files |
 | Projects | |
 | Sequences | With their audio and channel map |
-| Playlists | |
+| Playlists | Not the project they were baked from: the copy is an ordinary playlist |
 | Schedules | |
 | Buttons | What they're called, their key, receiver and actions, not their battery or when they were last heard |
 

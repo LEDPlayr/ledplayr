@@ -4,6 +4,8 @@
   import PhArrowFatDown from "~icons/ph/arrow-fat-down";
   import PhArrowFatUp from "~icons/ph/arrow-fat-up";
   import PhArrowsClockwise from "~icons/ph/arrows-clockwise";
+  import PhLinkBreakDuotone from "~icons/ph/link-break-duotone";
+  import PhLinkDuotone from "~icons/ph/link-duotone";
   import PhNotePencilDuotone from "~icons/ph/note-pencil-duotone";
   import PhPlayDuotone from "~icons/ph/play-duotone";
   import PhPlusDuotone from "~icons/ph/plus-duotone";
@@ -13,6 +15,7 @@
 
   import {
     delPlaylist,
+    detachPlaylist,
     getPlaylist,
     getSequenceMeta,
     listPlaylists,
@@ -25,6 +28,7 @@
   import Panel from "#lib/components/Panel.svelte";
   import { formatDuration, sequenceName } from "#lib/nowPlaying.js";
   import { notify, updateStatus } from "#lib/utils.js";
+  import { resolve } from "$app/paths";
 
   const emptyPlaylist = (): Playlist => ({
     name: "",
@@ -148,6 +152,28 @@
     await loadPlaylists();
   };
 
+  /** Whether the playlist's baked from a project, which decides what's in it */
+  const linked = $derived(!!editing.source_project);
+
+  const detach = async () => {
+    if (editingName === undefined || !editing.source_project) return;
+    const project = editing.source_project;
+    if (
+      !confirm(
+        `Baking ${project} won't change ${editingName} any more, and makes a new playlist instead. Detach it?`,
+      )
+    )
+      return;
+    const { error } = await detachPlaylist({ path: { playlist: editingName } });
+    if (error) {
+      notify(`${error.error}`, "error");
+      return;
+    }
+    editing.source_project = undefined;
+    notify(`${editingName} is an ordinary playlist now`, "success");
+    await loadPlaylists();
+  };
+
   const addSequence = () => {
     if (!sequenceToAdd) return;
     editing.entries.push({
@@ -211,6 +237,14 @@
                 <span class="grow font-semibold sm:hidden">Name:</span>
                 <span>
                   {row.name}
+                  {#if row.source_project}
+                    <span
+                      class="badge badge-sm badge-ghost ml-1"
+                      title="Made from the project {row.source_project}">
+                      <PhLinkDuotone />
+                      {row.source_project}
+                    </span>
+                  {/if}
                   {#if row.description}
                     <span class="block text-sm opacity-60">{row.description}</span>
                   {/if}
@@ -285,90 +319,115 @@
     {/if}
   </div>
 
+  {#if linked}
+    <div class="alert alert-info alert-soft text-sm" data-testid="linked">
+      <PhLinkDuotone class="size-5 shrink-0" />
+      <span class="grow">
+        Made from <b>{editing.source_project}</b>, from its markers, so its sequences change in
+        the editor, and baking it updates them.
+      </span>
+      <div class="flex gap-2">
+        <a
+          class="btn btn-sm"
+          href={resolve("/editor/[name]", { name: editing.source_project ?? "" })}>
+          Open {editing.source_project}
+        </a>
+        <button type="button" class="btn btn-sm" onclick={detach}>
+          <PhLinkBreakDuotone /> Detach
+        </button>
+      </div>
+    </div>
+  {/if}
+
   <h4 class="mt-2 font-semibold">
     Sequences
     <span class="text-sm font-normal opacity-60">
       · {describeLength(editing)}
     </span>
   </h4>
-  {#if editing.entries.length > 0}
-    <ul class="flex flex-col gap-1" data-testid="playlist-entries">
-      {#each editing.entries as entry, i (i)}
-        <li
-          class="border-base-300 flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2">
-          <label class="label grow gap-2" class:opacity-50={!entry.enabled}>
-            <input
-              type="checkbox"
-              class="checkbox checkbox-sm"
-              bind:checked={entry.enabled}
-              aria-label="Play {sequenceName(entry.sequence)}" />
-            <span class="text-base-content">{sequenceName(entry.sequence)}</span>
-            {#if secondsOf(entry)}
-              <span class="text-sm tabular-nums">
-                {formatDuration(secondsOf(entry) * 1000)}
+  <!-- A linked playlist's sequences are the project's chapters -->
+  <fieldset class="contents" disabled={linked}>
+    {#if editing.entries.length > 0}
+      <ul class="flex flex-col gap-1" data-testid="playlist-entries">
+        {#each editing.entries as entry, i (i)}
+          <li
+            class="border-base-300 flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2">
+            <label class="label grow gap-2" class:opacity-50={!entry.enabled}>
+              <input
+                type="checkbox"
+                class="checkbox checkbox-sm"
+                bind:checked={entry.enabled}
+                aria-label="Play {sequenceName(entry.sequence)}" />
+              <span class="text-base-content">{sequenceName(entry.sequence)}</span>
+              {#if secondsOf(entry)}
+                <span class="text-sm tabular-nums">
+                  {formatDuration(secondsOf(entry) * 1000)}
+                </span>
+              {/if}
+            </label>
+            {#if neverPlays(editing, i)}
+              <span class="text-warning w-full text-sm" data-testid="never-plays">
+                Never plays, as one before it is repeating.
               </span>
             {/if}
-          </label>
-          {#if neverPlays(editing, i)}
-            <span class="text-warning w-full text-sm" data-testid="never-plays">
-              Never plays, as one before it is repeating.
-            </span>
-          {/if}
-          <select
-            class="select select-sm w-auto"
-            bind:value={entry.play_once}
-            aria-label="When {sequenceName(entry.sequence)} plays">
-            <option value={false}>Repeating</option>
-            <option value={true}>One shot</option>
-          </select>
-          <div class="flex">
-            <button
-              type="button"
-              class="btn btn-ghost btn-sm btn-square"
-              disabled={i === 0}
-              onclick={() => move(i, i - 1)}
-              aria-label="Move {sequenceName(entry.sequence)} up">
-              <PhArrowFatUp />
-            </button>
-            <button
-              type="button"
-              class="btn btn-ghost btn-sm btn-square"
-              disabled={i === editing.entries.length - 1}
-              onclick={() => move(i, i + 1)}
-              aria-label="Move {sequenceName(entry.sequence)} down">
-              <PhArrowFatDown />
-            </button>
-            <button
-              type="button"
-              class="btn btn-ghost btn-sm btn-square"
-              onclick={() => editing.entries.splice(i, 1)}
-              aria-label="Remove {sequenceName(entry.sequence)}">
-              <PhXBold />
-            </button>
-          </div>
-        </li>
-      {/each}
-    </ul>
-  {:else}
-    <p class="text-sm italic opacity-70">Nothing in it yet.</p>
-  {/if}
-
-  <div class="join w-full">
-    <label class="select select-sm join-item grow">
-      <span class="label">Add</span>
-      <select bind:value={sequenceToAdd} aria-label="Sequence to add">
-        <option value="" disabled>Choose a sequence…</option>
-        {#each sequences as s (s)}
-          <option value={s}>{sequenceName(s)}</option>
+            <select
+              class="select select-sm w-auto"
+              bind:value={entry.play_once}
+              aria-label="When {sequenceName(entry.sequence)} plays">
+              <option value={false}>Repeating</option>
+              <option value={true}>One shot</option>
+            </select>
+            <div class="flex">
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm btn-square"
+                disabled={i === 0}
+                onclick={() => move(i, i - 1)}
+                aria-label="Move {sequenceName(entry.sequence)} up">
+                <PhArrowFatUp />
+              </button>
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm btn-square"
+                disabled={i === editing.entries.length - 1}
+                onclick={() => move(i, i + 1)}
+                aria-label="Move {sequenceName(entry.sequence)} down">
+                <PhArrowFatDown />
+              </button>
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm btn-square"
+                onclick={() => editing.entries.splice(i, 1)}
+                aria-label="Remove {sequenceName(entry.sequence)}">
+                <PhXBold />
+              </button>
+            </div>
+          </li>
         {/each}
-      </select>
-    </label>
-    <button
-      type="button"
-      class="btn btn-sm join-item"
-      disabled={!sequenceToAdd}
-      onclick={addSequence}>
-      <PhPlusDuotone /> Add
-    </button>
-  </div>
+      </ul>
+    {:else}
+      <p class="text-sm italic opacity-70">Nothing in it yet.</p>
+    {/if}
+
+    {#if !linked}
+      <div class="join w-full">
+        <label class="select select-sm join-item grow">
+          <span class="label">Add</span>
+          <select bind:value={sequenceToAdd} aria-label="Sequence to add">
+            <option value="" disabled>Choose a sequence…</option>
+            {#each sequences as s (s)}
+              <option value={s}>{sequenceName(s)}</option>
+            {/each}
+          </select>
+        </label>
+        <button
+          type="button"
+          class="btn btn-sm join-item"
+          disabled={!sequenceToAdd}
+          onclick={addSequence}>
+          <PhPlusDuotone /> Add
+        </button>
+      </div>
+    {/if}
+  </fieldset>
 </FormDialog>

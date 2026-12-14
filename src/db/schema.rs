@@ -53,6 +53,7 @@ diesel::table! {
         description -> Text,
         repeat -> Bool,
         loop_count -> Integer,
+        source_project -> Nullable<Text>,
     }
 }
 

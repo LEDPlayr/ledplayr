@@ -38,6 +38,7 @@
 
   import { emptyAudioEnvelope, loadProjectAudioEnvelope } from "#lib/audioEnvelope.js";
   import { bakeProject } from "#lib/bake.js";
+  import { chapters, frameDifference, LOOP_JUMP } from "#lib/chapters.js";
   import {
     getProject,
     listMedia,
@@ -147,6 +148,7 @@
     else if (!ctrl && !e.altKey && key === "]" && any) alignSelection("end");
     else if (!ctrl && !e.altKey && key === "v") tool = "select";
     else if (!ctrl && !e.altKey && key === "h") tool = "pan";
+    else if (!ctrl && !e.altKey && key === "m") timeline?.addMarker();
     else return;
     e.preventDefault();
   }
@@ -622,11 +624,13 @@
     baking = true;
     bakeProgress = 0;
     const filename = `${project.name}.fseq`;
-    const { error } = await bakeProject(project, index, scenesByName, filename, (done) => {
+    const baked = await bakeProject(project, index, scenesByName, filename, (done) => {
       bakeProgress = done;
     });
     baking = false;
+    const { error, playlist, chapters } = baked;
 
+    // With chapters, the sequence plays as a whole, for trying it out
     if (error) {
       notify(`${error}`, "error");
     } else if (play) {
@@ -635,8 +639,19 @@
       else notify(`Baked, and playing on the lights`, "success");
       await updateStatus();
     } else {
-      notify(`Baked as ${filename}`, "success");
-      await goto(resolve("/sequences"));
+      if (playlist) {
+        const n = `${chapters} chapter${chapters === 1 ? "" : "s"}`;
+        notify(
+          chapters > 0
+            ? `Baked as ${filename}, and ${n} in the playlist ${playlist}`
+            : `Baked as ${filename}, which the playlist ${playlist} plays, as there are no markers`,
+          "success",
+        );
+        await goto(resolve("/playlists"));
+      } else {
+        notify(`Baked as ${filename}`, "success");
+        await goto(resolve("/sequences"));
+      }
     }
   };
 
@@ -842,6 +857,20 @@
 
   $effect(() => {
     if (project) loadProjectPictures(project);
+  });
+
+  // Chapters whose last frame doesn't look like their first, which would jump if they
+  // repeat. Every chapter's checked, so changing one to repeat warns straight away.
+  const loopJumps = $derived.by(() => {
+    void $importedFrames;
+    void $picturesLoaded;
+    if (!project || !index) return [];
+    const at = (frame: number) =>
+      composite(project!, index!, scenesByName, $patterns, frame, audioEnvelope);
+    return chapters(project)
+      .filter((c) => c.markerId && c.end - c.start > 1)
+      .filter((c) => frameDifference(at(c.start), at(c.end - 1)) > LOOP_JUMP)
+      .map((c) => c.markerId!);
   });
 
   let colors = $derived.by(() => {
@@ -1162,6 +1191,7 @@
       <Timeline
         bind:project
         bind:busy={timelineBusy}
+        {loopJumps}
         layout={index.layout}
         {mediaFiles}
         {currentFrame}

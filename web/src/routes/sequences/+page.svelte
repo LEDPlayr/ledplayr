@@ -79,11 +79,15 @@
 
   const rebakeAll = async () => {
     const failed: string[] = [];
+    // A project's chapters are all baked with it
+    const done: string[] = [];
     for (const sequence of $state.snapshot(outOfDate)) {
+      if (done.includes(sequence.name)) continue;
       baking = { name: sequence.name, fraction: 0 };
-      const { error } = await rebake(sequence, (fraction) => {
+      const { error, sequences } = await rebake(sequence, (fraction) => {
         baking = { name: sequence.name, fraction };
       });
+      done.push(...sequences);
       if (error) failed.push(`${sequence.name}: ${error}`);
     }
     baking = undefined;

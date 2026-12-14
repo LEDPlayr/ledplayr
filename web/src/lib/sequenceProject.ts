@@ -1,3 +1,4 @@
+import type { Marker } from "#lib/chapters.js";
 import type { Color, Pattern } from "#lib/client/index.js";
 import type { Dimension } from "#lib/effects.js";
 import type { LyricsTrack } from "#lib/lipSync.js";
@@ -239,6 +240,8 @@ export interface SequenceProject {
   /** The words of the song, for faces to sing: see docs/internals/LipSync.md */
   lyrics: LyricsTrack[];
   layers: Layer[];
+  /** Where chapters start: see `chapters.ts`. Projects from before them have none. */
+  markers?: Marker[];
 }
 
 /** The active clip in a layer at the given frame, if any. */
@@ -350,6 +353,7 @@ export function changeFrameRate(project: SequenceProject, stepTimeMs: number): S
     duration_frames: at(project.duration_frames),
     audio_clips: project.audio_clips.map(moved),
     lyrics: project.lyrics.map((track) => retimeTrack(track, at)),
+    markers: project.markers?.map((m) => ({ ...m, frame: at(m.frame) })),
     layers: project.layers.map((layer) => ({
       ...layer,
       clips: layer.clips.map((clip) => {

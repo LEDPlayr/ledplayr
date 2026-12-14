@@ -52,6 +52,20 @@ export type AudioDevice = {
   name: string;
 };
 
+/**
+ * What baking a project did to its playlist
+ */
+export type BakedPlaylist = {
+  /**
+   * The playlist's name, if it has one
+   */
+  playlist?: string | null;
+  /**
+   * The sequences of chapters that have gone, which were deleted
+   */
+  removed: Array<string>;
+};
+
 export type BinaryFile = Blob | File;
 
 export type BluetoothConnect = {
@@ -151,6 +165,14 @@ export type ChannelMapEntry = {
   channels_per_node: number;
   model_id: string;
   node_count: number;
+};
+
+export type Chapter = {
+  /**
+   * Move on after playing once, rather than repeating
+   */
+  play_once: boolean;
+  sequence: string;
 };
 
 export type Chase = {
@@ -539,6 +561,11 @@ export type Playlist = {
    * Keep playing until stopped, ignoring `loop_count`
    */
   repeat: boolean;
+  /**
+   * The project it's baked from, which decides its entries. Ignored when saving: its
+   * entries stay as they were.
+   */
+  source_project?: string | null;
 };
 
 export type PlaylistEntry = {
@@ -609,6 +636,21 @@ export type ProblemKind = (typeof ProblemKind)[keyof typeof ProblemKind];
  */
 export type ProjectDocument = {
   [key: string]: unknown;
+};
+
+/**
+ * The sequences baked from a project, for its playlist
+ */
+export type ProjectPlaylist = {
+  /**
+   * Its chapters' sequences, in order, if it has any. Without them, a playlist already
+   * baked from it plays `sequence`, and no playlist is made.
+   */
+  chapters: Array<Chapter>;
+  /**
+   * The whole project's sequence, which is never removed
+   */
+  sequence: string;
 };
 
 /**
@@ -2355,6 +2397,40 @@ export type UpdatePlaylistResponses = {
 
 export type UpdatePlaylistResponse = UpdatePlaylistResponses[keyof UpdatePlaylistResponses];
 
+export type DetachPlaylistData = {
+  body?: never;
+  path: {
+    /**
+     * The name of the playlist
+     */
+    playlist: string;
+  };
+  query?: never;
+  url: "/api/playlist/{playlist}/detach";
+};
+
+export type DetachPlaylistErrors = {
+  /**
+   * The playlist wasn't found
+   */
+  404: Status;
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type DetachPlaylistError = DetachPlaylistErrors[keyof DetachPlaylistErrors];
+
+export type DetachPlaylistResponses = {
+  /**
+   * It's an ordinary playlist
+   */
+  200: Status;
+};
+
+export type DetachPlaylistResponse = DetachPlaylistResponses[keyof DetachPlaylistResponses];
+
 export type ListPlaylistsData = {
   body?: never;
   path?: never;
@@ -2500,6 +2576,37 @@ export type SaveProjectResponses = {
 };
 
 export type SaveProjectResponse = SaveProjectResponses[keyof SaveProjectResponses];
+
+export type SetProjectPlaylistData = {
+  body: ProjectPlaylist;
+  path: {
+    /**
+     * The project's filename
+     */
+    name: string;
+  };
+  query?: never;
+  url: "/api/project/{name}/playlist";
+};
+
+export type SetProjectPlaylistErrors = {
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type SetProjectPlaylistError = SetProjectPlaylistErrors[keyof SetProjectPlaylistErrors];
+
+export type SetProjectPlaylistResponses = {
+  /**
+   * The playlist is up to date
+   */
+  200: BakedPlaylist;
+};
+
+export type SetProjectPlaylistResponse =
+  SetProjectPlaylistResponses[keyof SetProjectPlaylistResponses];
 
 export type ListProjectsData = {
   body?: never;

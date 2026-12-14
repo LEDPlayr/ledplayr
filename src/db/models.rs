@@ -142,6 +142,8 @@ pub struct Playlist {
     pub description: String,
     pub repeat: bool,
     pub loop_count: i32,
+    /// The project it was baked from, which keeps its sequences up to date
+    pub source_project: Option<String>,
 }
 
 #[derive(Insertable, PartialEq, Debug, AsChangeset)]

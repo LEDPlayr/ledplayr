@@ -100,6 +100,7 @@ clip with transitions are shaded on the timeline.
 | Space | Play or pause |
 | V | The Select tool |
 | H | The Pan tool |
+| M | Add a marker at the playhead |
 | Ctrl+Z | Undo |
 | Ctrl+Shift+Z or Ctrl+Y | Redo |
 | Ctrl+S | Save |
@@ -222,10 +223,41 @@ into one file. **Bake and play** also plays it once on the real lights. Baking h
 the browser, so a big show bakes faster on a faster computer, and keep the page open
 until it's finished.
 
+### Chapters
+
+Markers split a project into chapters, so a show can play an intro once and then loop a
+part of it until the schedule ends. Add one at the playhead with the **+** next to
+**Markers**, under the ruler, or with M. A marker starts a chapter, which runs until the
+next marker, or the end. Anything before the first marker is the intro, and plays once.
+
+Drag a marker to move it, click it to go to it, and double-click it to name it, choose
+whether its chapter plays once or repeats, or delete it. A chapter that repeats shows ↻.
+If its last frame doesn't look like its first, it may jump each time it goes round, and
+it shows a warning.
+
+A project with markers bakes each chapter as a sequence too, named after the project and
+the chapter, such as "Start - Loop", with its own part of the audio. The chapters go in a
+playlist named after the project, in order, each playing once or repeating as its marker
+says. If there's already a playlist with that name, it's left alone, and the new one has
+a number after its name. The whole project is still baked as one sequence, for trying it
+out with **Bake and play**.
+
+Baking again updates the same playlist, so the schedules that play it still do. Its
+sequences are the project's chapters, so they're changed in the editor, not on the
+Playlists page. Its name, description and how often it plays are its own, and baking
+leaves them alone. The sequences of chapters that have gone are deleted, unless another
+playlist plays them. Without any markers, the playlist plays the whole project.
+
+**Detach**, on the Playlists page, makes it an ordinary playlist, which baking leaves
+alone. The next bake makes a new playlist. Deleting the project detaches its playlist
+too.
+
+### Out of date
+
 A sequence is baked for the layout as it is. If a model is moved, or its lights,
 submodels or groups change afterwards, the Sequences page lists the sequences that are
 out of date. **Bake them all again** bakes
-each from its project. If the layout is saved while a bake is running, the bake stops,
+each from its project, and a chapter's sequence with the rest of its project. If the layout is saved while a bake is running, the bake stops,
 and says so: bake it again.
 
 ## Uploading sequences
@@ -250,6 +282,9 @@ A playlist is sequences played one after another. Each is either:
 
 The playlist itself either plays until it's stopped, or a number of times. Sequences can
 be turned off without taking them out.
+
+A playlist baked from a project's chapters is marked with the project's name: see
+[Chapters](#chapters).
 
 ## Schedules
 

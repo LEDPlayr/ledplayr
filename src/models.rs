@@ -160,6 +160,41 @@ pub struct Playlist {
     #[schema(example = 1)]
     pub loop_count: i32,
     pub entries: Vec<PlaylistEntry>,
+    /// The project it's baked from, which decides its entries. Ignored when saving: its
+    /// entries stay as they were.
+    #[serde(default)]
+    #[schema(example = json!(null))]
+    pub source_project: Option<String>,
+}
+
+/// The sequences baked from a project, for its playlist
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct ProjectPlaylist {
+    /// The whole project's sequence, which is never removed
+    #[schema(example = "Start.fseq")]
+    pub sequence: String,
+    /// Its chapters' sequences, in order, if it has any. Without them, a playlist already
+    /// baked from it plays `sequence`, and no playlist is made.
+    pub chapters: Vec<Chapter>,
+}
+
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct Chapter {
+    #[schema(example = "Start - Loop.fseq")]
+    pub sequence: String,
+    /// Move on after playing once, rather than repeating
+    #[schema(example = false)]
+    pub play_once: bool,
+}
+
+/// What baking a project did to its playlist
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct BakedPlaylist {
+    /// The playlist's name, if it has one
+    #[schema(example = "Start")]
+    pub playlist: Option<String>,
+    /// The sequences of chapters that have gone, which were deleted
+    pub removed: Vec<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, ToSchema)]

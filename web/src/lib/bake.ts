@@ -6,7 +6,13 @@ import { get } from "svelte/store";
 
 import { emptyAudioEnvelope, loadProjectAudioEnvelope } from "#lib/audioEnvelope.js";
 import { renderMixdown } from "#lib/audioMixdown.js";
-import { bakeSequence, fileUpload, getSequenceMeta } from "#lib/client/index.js";
+import { chapterFilenames, chapterFrames, chapters } from "#lib/chapters.js";
+import {
+  bakeSequence,
+  fileUpload,
+  getSequenceMeta,
+  setProjectPlaylist,
+} from "#lib/client/index.js";
 import { loadImportedFrames } from "#lib/importedFrames.js";
 import { loadProjectPatterns } from "#lib/patterns.js";
 import { loadProjectPictures } from "#lib/pictureEffect.js";
@@ -25,12 +31,26 @@ function colorToChannels(c: Color, channels: number): number[] {
   return channels === 1 ? [Math.max(...rgb)] : rgb.slice(0, channels);
 }
 
+/** What a bake made, besides the sequence */
+export interface Baked {
+  error?: string;
+  /** The playlist of its chapters, if it has any */
+  playlist?: string;
+  /** How many chapters it has */
+  chapters: number;
+  /** The sequences it baked: the whole project's, then its chapters' */
+  sequences: string[];
+}
+
 /**
  * Render every frame of `project` client-side (the same `composite()` the
  * live preview uses) into a raw channel byte buffer, then upload it to the
  * bake endpoint to be packaged into a playable `.fseq`. This is a headless,
  * as-fast-as-possible loop, not real-time - it can take a few seconds for a
  * long sequence.
+ *
+ * A project with markers also has a sequence baked for each chapter, from the same
+ * frames, and a playlist of them that's kept up to date.
  */
 export async function bakeProject(
   project: SequenceProject,
@@ -38,13 +58,15 @@ export async function bakeProject(
   scenesByName: Record<string, Scene>,
   filename: string,
   onProgress: (fraction: number) => void = () => {},
-): Promise<{ error?: string }> {
+): Promise<Baked> {
   await loadProjectPatterns(project, index);
   await loadImportedFrames(project, index, (done) => onProgress(done / 2));
   await loadProjectPictures(project);
   const patterns = get(patternStore);
 
   const frameCount = totalFrames(project);
+  const found = chapters(project);
+  const chapterNames = chapterFilenames(project.name, found);
   // Channels for each light, in the order the compositor returns them
   const channels = index.layout.models.flatMap((m) =>
     Array<number>(m.nodes.length).fill(m.channels_per_node),
@@ -58,23 +80,37 @@ export async function bakeProject(
 
   // Collapse every clip on the lane into one physical audio file - the
   // hardware player only understands a single linked audio track per
-  // sequence. A deterministic filename means re-baking overwrites rather
-  // than accumulating mixdown files.
+  // sequence - and one for each chapter. A deterministic filename means
+  // re-baking overwrites rather than accumulating mixdown files.
+  const wavName = (fseq: string) => `${fseq.replace(/\.fseq$/, "")}.mixdown.wav`;
   const mixdownFilename = `${project.name}.mixdown.wav`;
   let audioTrack: string | undefined;
+  let chapterAudio: (string | undefined)[] = found.map(() => undefined);
   if (project.audio_clips.length > 0) {
-    const mixdownBlob = await renderMixdown(
+    const [whole, ...parts] = await renderMixdown(
       project.audio_clips,
       project.step_time_ms,
       frameCount,
+      [{ start: 0, end: frameCount }, ...found],
     );
-    const { error: uploadError } = await fileUpload({
-      body: { file: new File([mixdownBlob], mixdownFilename, { type: "audio/wav" }) },
-    });
-    if (uploadError) {
-      return { error: uploadError.error ?? "Failed to upload audio mixdown" };
+    const files = [
+      new File([whole], mixdownFilename, { type: "audio/wav" }),
+      ...parts.map(
+        (part, i) => new File([part], wavName(chapterNames[i]), { type: "audio/wav" }),
+      ),
+    ];
+    for (const file of files) {
+      const { error: uploadError } = await fileUpload({ body: { file } });
+      if (uploadError) {
+        return {
+          error: uploadError.error ?? "Failed to upload audio mixdown",
+          chapters: 0,
+          sequences: [],
+        };
+      }
     }
     audioTrack = mixdownFilename;
+    chapterAudio = chapterNames.map(wavName);
   } else {
     // Keep audio that was chosen on the Sequences page, but not what's left
     // over from before the project's own audio was removed
@@ -104,16 +140,54 @@ export async function bakeProject(
     });
   }
 
-  const { error } = await bakeSequence({
-    path: { filename },
-    query: {
-      step_time_ms: project.step_time_ms,
-      layout_revision: index.layout.revision,
-      audio_track: audioTrack,
-      source_project: project.name,
-    },
-    body: new Blob([frameData]),
-  });
+  const upload = async (name: string, frames: Uint8Array, audio: string | undefined) => {
+    const { error } = await bakeSequence({
+      path: { filename: name },
+      query: {
+        step_time_ms: project.step_time_ms,
+        layout_revision: index.layout.revision,
+        audio_track: audio,
+        source_project: project.name,
+      },
+      body: new Blob([frames as Uint8Array<ArrayBuffer>]),
+    });
+    return error?.error ?? undefined;
+  };
 
-  return { error: error?.error ?? undefined };
+  const error = await upload(filename, frameData, audioTrack);
+  if (error) return { error, chapters: 0, sequences: [] };
+  for (const [i, chapter] of found.entries()) {
+    const chapterError = await upload(
+      chapterNames[i],
+      chapterFrames(frameData, channelCount, chapter),
+      chapterAudio[i],
+    );
+    if (chapterError) {
+      return { error: `${chapter.name}: ${chapterError}`, chapters: 0, sequences: [filename] };
+    }
+  }
+
+  // Its playlist plays the chapters, or the whole sequence if they've all gone
+  const { data, error: playlistError } = await setProjectPlaylist({
+    path: { name: project.name },
+    body: {
+      sequence: filename,
+      chapters: found.map((chapter, i) => ({
+        sequence: chapterNames[i],
+        play_once: !chapter.repeat,
+      })),
+    },
+  });
+  if (playlistError) {
+    return {
+      error: `Baked, but the playlist couldn't be updated: ${playlistError.error}`,
+      chapters: found.length,
+      sequences: [filename, ...chapterNames],
+    };
+  }
+  return {
+    playlist: data?.playlist ?? undefined,
+    chapters: found.length,
+    sequences: [filename, ...chapterNames],
+  };
 }

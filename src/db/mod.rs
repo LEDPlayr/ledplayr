@@ -239,6 +239,15 @@ pub fn new_playlist(
         Err(e) => return Err(anyhow!(e)),
     };
 
+    set_entries(conn, playlist_id, seqs)
+}
+
+/// Makes the playlist play `seqs`, in order. `None` if one of them isn't a sequence.
+fn set_entries(
+    conn: &mut SqliteConnection,
+    playlist_id: i32,
+    seqs: Vec<NewSequencePlus>,
+) -> Result<Option<()>> {
     // Clear all current playlist items
     diesel::delete(playlists_sequences::table)
         .filter(playlists_sequences::playlist_id.eq(playlist_id))
@@ -272,6 +281,105 @@ pub fn new_playlist(
     }
 
     Ok(Some(()))
+}
+
+/// The playlist baked from the project called `project`, if there is one
+pub fn linked_playlist(conn: &mut SqliteConnection, project: &str) -> Result<Option<Playlist>> {
+    Ok(playlists::table
+        .filter(playlists::source_project.eq(project))
+        .select(Playlist::as_select())
+        .first(conn)
+        .optional()?)
+}
+
+/// A project's playlist, once it's been baked
+#[derive(Debug, PartialEq)]
+pub struct LinkedPlaylist {
+    /// Its name, if it has one
+    pub name: Option<String>,
+    /// The sequences it played before that it doesn't now
+    pub dropped: Vec<String>,
+}
+
+/**
+ * Makes the playlist baked from `project` play `entries`, in order. If there isn't one,
+ * it's made when `create` is set: named after the project, or with a number after the
+ * name if a playlist already has it. Its name, description and how it repeats are its
+ * own, and left as they are.
+ */
+pub fn set_project_playlist(
+    conn: &mut SqliteConnection,
+    project: &str,
+    entries: Vec<NewSequencePlus>,
+    create: bool,
+) -> Result<LinkedPlaylist> {
+    conn.transaction(|conn| {
+        let playlist = match linked_playlist(conn, project)? {
+            Some(playlist) => playlist,
+            None if !create => {
+                return Ok(LinkedPlaylist {
+                    name: None,
+                    dropped: Vec::new(),
+                })
+            }
+            None => {
+                let taken: Vec<String> = playlists::table.select(playlists::name).load(conn)?;
+                let mut name = project.to_string();
+                for n in 2.. {
+                    if !taken.contains(&name) {
+                        break;
+                    }
+                    name = format!("{project} {n}");
+                }
+                let new = NewPlaylist {
+                    name,
+                    description: String::new(),
+                    repeat: false,
+                    loop_count: 1,
+                };
+                diesel::insert_into(playlists::table)
+                    .values((&new, playlists::source_project.eq(project)))
+                    .execute(conn)?;
+                linked_playlist(conn, project)?.context("The new playlist wasn't saved")?
+            }
+        };
+
+        let before: Vec<String> = playlists_sequences::table
+            .filter(playlists_sequences::playlist_id.eq(playlist.id))
+            .inner_join(sequences::table)
+            .select(sequences::name)
+            .load(conn)?;
+        let mut dropped: Vec<String> = before
+            .into_iter()
+            .filter(|name| !entries.iter().any(|e| &e.sequence == name))
+            .collect();
+        dropped.dedup();
+
+        if set_entries(conn, playlist.id, entries)?.is_none() {
+            bail!("A sequence for the playlist wasn't found");
+        }
+        Ok(LinkedPlaylist {
+            name: Some(playlist.name),
+            dropped,
+        })
+    })
+}
+
+/// Stops the playlist following its project, so it's an ordinary one. `None` if there's
+/// no playlist called `name`.
+pub fn detach_playlist(conn: &mut SqliteConnection, name: &str) -> Result<Option<()>> {
+    let detached = diesel::update(playlists::table.filter(playlists::name.eq(name)))
+        .set(playlists::source_project.eq(None::<String>))
+        .execute(conn)?;
+    Ok((detached > 0).then_some(()))
+}
+
+/// Stops any playlist following the project, as it's gone
+pub fn detach_project_playlists(conn: &mut SqliteConnection, project: &str) -> Result<()> {
+    diesel::update(playlists::table.filter(playlists::source_project.eq(project)))
+        .set(playlists::source_project.eq(None::<String>))
+        .execute(conn)?;
+    Ok(())
 }
 
 /// Renames a playlist where it is, so the schedules that play it still do. `None` if
@@ -810,5 +918,134 @@ mod tests {
         // Not onto another's name, or from one that isn't there
         assert!(rename_playlist(&mut conn, "Late", "Carols").is_err());
         assert_eq!(rename_playlist(&mut conn, "Nowhere", "Else").unwrap(), None);
+    }
+
+    fn entries(names: &[(&str, bool)]) -> Vec<NewSequencePlus> {
+        names
+            .iter()
+            .map(|(name, play_once)| NewSequencePlus {
+                enabled: true,
+                play_once: *play_once,
+                sequence: (*name).into(),
+            })
+            .collect()
+    }
+
+    fn played(conn: &mut SqliteConnection, playlist: &str) -> Vec<(String, bool)> {
+        get_playlist(conn, playlist.into())
+            .unwrap()
+            .unwrap()
+            .1
+            .into_iter()
+            .map(|s| (s.sequence.name, s.play_once))
+            .collect()
+    }
+
+    #[test]
+    fn a_project_playlist_is_made_once_and_then_updated() {
+        let mut conn = conn();
+        for name in ["Start.fseq", "Start - Intro.fseq", "Start - Loop.fseq"] {
+            sequence(&mut conn, name);
+        }
+
+        // Without chapters, nothing is made
+        let none =
+            set_project_playlist(&mut conn, "Start", entries(&[("Start.fseq", true)]), false);
+        assert_eq!(none.unwrap().name, None);
+        assert!(get_playlists(&mut conn).unwrap().is_empty());
+
+        let made = set_project_playlist(
+            &mut conn,
+            "Start",
+            entries(&[("Start - Intro.fseq", true), ("Start - Loop.fseq", false)]),
+            true,
+        )
+        .unwrap();
+        assert_eq!(made.name.as_deref(), Some("Start"));
+        let id = get_playlist(&mut conn, "Start".into())
+            .unwrap()
+            .unwrap()
+            .0
+            .id;
+
+        // A schedule plays it, and it's been given another name and its own description
+        schedule(&mut conn, "Evenings", id);
+        rename_playlist(&mut conn, "Start", "Christmas").unwrap();
+        diesel::update(playlists::table)
+            .set(playlists::description.eq("Mine"))
+            .execute(&mut conn)
+            .unwrap();
+
+        // Baked again with one chapter fewer, it's the same playlist
+        let again = set_project_playlist(
+            &mut conn,
+            "Start",
+            entries(&[("Start - Loop.fseq", false)]),
+            false,
+        )
+        .unwrap();
+        assert_eq!(again.name.as_deref(), Some("Christmas"));
+        assert_eq!(again.dropped, vec!["Start - Intro.fseq".to_string()]);
+        assert_eq!(
+            played(&mut conn, "Christmas"),
+            vec![("Start - Loop.fseq".into(), false)]
+        );
+        let (playlist, _) = get_playlist(&mut conn, "Christmas".into())
+            .unwrap()
+            .unwrap();
+        assert_eq!((playlist.id, playlist.description.as_str()), (id, "Mine"));
+        assert_eq!(
+            schedules_with_playlist(&mut conn, "Christmas").unwrap(),
+            ["Evenings"]
+        );
+    }
+
+    #[test]
+    fn a_playlist_someone_made_keeps_its_name() {
+        let mut conn = conn();
+        sequence(&mut conn, "Start - Loop.fseq");
+        playlist_of(&mut conn, "Start", &["Start - Loop.fseq"]);
+        playlist_of(&mut conn, "Start 2", &[]);
+
+        let made = set_project_playlist(
+            &mut conn,
+            "Start",
+            entries(&[("Start - Loop.fseq", false)]),
+            true,
+        )
+        .unwrap();
+        assert_eq!(made.name.as_deref(), Some("Start 3"));
+        // The one that was there already is left alone
+        assert_eq!(
+            played(&mut conn, "Start"),
+            vec![("Start - Loop.fseq".into(), false)]
+        );
+        assert_eq!(
+            get_playlist(&mut conn, "Start".into())
+                .unwrap()
+                .unwrap()
+                .0
+                .source_project,
+            None
+        );
+    }
+
+    #[test]
+    fn a_detached_playlist_is_left_alone_and_a_new_one_made() {
+        let mut conn = conn();
+        sequence(&mut conn, "Start - Loop.fseq");
+        let loop_entry = || entries(&[("Start - Loop.fseq", false)]);
+        set_project_playlist(&mut conn, "Start", loop_entry(), true).unwrap();
+
+        assert_eq!(detach_playlist(&mut conn, "Start").unwrap(), Some(()));
+        assert_eq!(detach_playlist(&mut conn, "Missing").unwrap(), None);
+        assert_eq!(linked_playlist(&mut conn, "Start").unwrap(), None);
+
+        let made = set_project_playlist(&mut conn, "Start", loop_entry(), true).unwrap();
+        assert_eq!(made.name.as_deref(), Some("Start 2"));
+
+        // Once the project's deleted, nothing follows it
+        detach_project_playlists(&mut conn, "Start").unwrap();
+        assert_eq!(linked_playlist(&mut conn, "Start").unwrap(), None);
     }
 }

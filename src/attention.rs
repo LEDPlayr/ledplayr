@@ -515,6 +515,7 @@ mod tests {
                 description: String::new(),
                 repeat: true,
                 loop_count: 0,
+                source_project: None,
             },
             sequences
                 .into_iter()

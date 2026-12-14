@@ -5,20 +5,36 @@ import { decodeAudio } from "#lib/audioDecode.js";
 const MIXDOWN_SAMPLE_RATE = 44100;
 
 /**
- * Renders every audio clip on the project's lane into one physical
- * mono WAV file spanning the whole project (silence outside every clip),
- * for the baked `.fseq` to reference - the real hardware player only
- * understands a single linked audio file per sequence
- * (`src/player.rs:245`), so multi-clip editing has to collapse back down
- * to this before baking, the same way `bakeProject` already renders every
- * visual frame client-side rather than asking the backend to understand
- * effects.
+ * Renders every audio clip on the project's lane into physical mono WAV files (silence
+ * outside every clip), for baked `.fseq`s to reference - the real hardware player only
+ * understands a single linked audio file per sequence (`src/player.rs`), so multi-clip
+ * editing has to collapse back down to this before baking, the same way `bakeProject`
+ * already renders every visual frame client-side rather than asking the backend to
+ * understand effects.
+ *
+ * There's a file for each part, from its `start` frame up to its `end`, so each part's
+ * sound lines up with a sequence made from the same frames.
  */
 export async function renderMixdown(
   clips: AudioClip[],
   stepTimeMs: number,
   frameCount: number,
-): Promise<Blob> {
+  parts: { start: number; end: number }[],
+): Promise<Blob[]> {
+  const samples = await mixAudio(clips, stepTimeMs, frameCount);
+  const at = (frame: number) =>
+    Math.min(samples.length, Math.round(((frame * stepTimeMs) / 1000) * MIXDOWN_SAMPLE_RATE));
+  return parts.map(({ start, end }) =>
+    encodeWav(samples.subarray(at(start), at(end)), MIXDOWN_SAMPLE_RATE),
+  );
+}
+
+/** Every clip mixed together, as mono samples spanning the whole project */
+async function mixAudio(
+  clips: AudioClip[],
+  stepTimeMs: number,
+  frameCount: number,
+): Promise<Float32Array> {
   const totalSeconds = (frameCount * stepTimeMs) / 1000;
   const offlineCtx = new OfflineAudioContext(
     1,
@@ -50,16 +66,14 @@ export async function renderMixdown(
   }
 
   const rendered = await offlineCtx.startRendering();
-  return encodeWav(rendered);
+  return rendered.getChannelData(0);
 }
 
-/** Encodes a (mono or multi-channel, interleaved) `AudioBuffer` as 16-bit
- * PCM WAV - a plain header plus raw samples, no third-party encoder
- * needed. */
-function encodeWav(buffer: AudioBuffer): Blob {
-  const numChannels = buffer.numberOfChannels;
-  const sampleRate = buffer.sampleRate;
-  const numFrames = buffer.length;
+/** Encodes mono samples as 16-bit PCM WAV - a plain header plus raw samples, no
+ * third-party encoder needed. */
+function encodeWav(samples: Float32Array, sampleRate: number): Blob {
+  const numChannels = 1;
+  const numFrames = samples.length;
   const bytesPerSample = 2;
   const blockAlign = numChannels * bytesPerSample;
   const dataSize = numFrames * blockAlign;
@@ -85,16 +99,11 @@ function encodeWav(buffer: AudioBuffer): Blob {
   writeString(36, "data");
   view.setUint32(40, dataSize, true);
 
-  const channels: Float32Array[] = [];
-  for (let ch = 0; ch < numChannels; ch++) channels.push(buffer.getChannelData(ch));
-
   let offset = 44;
   for (let i = 0; i < numFrames; i++) {
-    for (let ch = 0; ch < numChannels; ch++) {
-      const clamped = Math.max(-1, Math.min(1, channels[ch][i]));
-      view.setInt16(offset, clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff, true);
-      offset += 2;
-    }
+    const clamped = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(offset, clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff, true);
+    offset += 2;
   }
 
   return new Blob([arrayBuffer], { type: "audio/wav" });

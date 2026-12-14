@@ -48,6 +48,9 @@ import type {
   DelSequenceData,
   DelSequenceErrors,
   DelSequenceResponses,
+  DetachPlaylistData,
+  DetachPlaylistErrors,
+  DetachPlaylistResponses,
   DisconnectBluetoothDeviceData,
   DisconnectBluetoothDeviceErrors,
   DisconnectBluetoothDeviceResponses,
@@ -204,6 +207,9 @@ import type {
   SetDefaultAudioDeviceData,
   SetDefaultAudioDeviceErrors,
   SetDefaultAudioDeviceResponses,
+  SetProjectPlaylistData,
+  SetProjectPlaylistErrors,
+  SetProjectPlaylistResponses,
   SetTimezoneData,
   SetTimezoneErrors,
   SetTimezoneResponses,
@@ -941,6 +947,20 @@ export const updatePlaylist = <ThrowOnError extends boolean = false>(
   });
 
 /**
+ * Detach a playlist from its project
+ *
+ * Makes a playlist baked from a project an ordinary one, which baking the project again
+ * leaves alone. The next bake makes a new playlist.
+ */
+export const detachPlaylist = <ThrowOnError extends boolean = false>(
+  options: Options<DetachPlaylistData, ThrowOnError>,
+): RequestResult<DetachPlaylistResponses, DetachPlaylistErrors, ThrowOnError> =>
+  (options.client ?? client).post<DetachPlaylistResponses, DetachPlaylistErrors, ThrowOnError>({
+    url: "/api/playlist/{playlist}/detach",
+    ...options,
+  });
+
+/**
  * List playlists
  *
  * List the name of all playlists
@@ -1003,6 +1023,29 @@ export const saveProject = <ThrowOnError extends boolean = false>(
 ): RequestResult<SaveProjectResponses, SaveProjectErrors, ThrowOnError> =>
   (options.client ?? client).put<SaveProjectResponses, SaveProjectErrors, ThrowOnError>({
     url: "/api/project/{name}",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Update a project's playlist
+ *
+ * After a project with chapters is baked, makes its playlist play the chapters' sequences,
+ * making the playlist if there isn't one. Sequences of chapters that have gone are
+ * deleted, unless another playlist plays them.
+ */
+export const setProjectPlaylist = <ThrowOnError extends boolean = false>(
+  options: Options<SetProjectPlaylistData, ThrowOnError>,
+): RequestResult<SetProjectPlaylistResponses, SetProjectPlaylistErrors, ThrowOnError> =>
+  (options.client ?? client).put<
+    SetProjectPlaylistResponses,
+    SetProjectPlaylistErrors,
+    ThrowOnError
+  >({
+    url: "/api/project/{name}/playlist",
     ...options,
     headers: {
       "Content-Type": "application/json",

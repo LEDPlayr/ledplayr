@@ -1,6 +1,8 @@
+import type { Baked } from "#lib/bake.js";
 import type { Scene, SequenceMeta } from "#lib/client/index.js";
 
 import { bakeProject } from "#lib/bake.js";
+import { chapterFilenames, chapters } from "#lib/chapters.js";
 import {
   getLayout,
   getProject,
@@ -20,27 +22,33 @@ export async function outOfDateSequences(): Promise<SequenceMeta[]> {
   return all.filter((s) => s !== undefined).filter((s) => s.out_of_date);
 }
 
-/** Bake a sequence from its project again, using the layout as it is now */
+/**
+ * Bake a sequence from its project again, using the layout as it is now. A chapter's
+ * sequence bakes the whole project, with all of its chapters.
+ */
 export async function rebake(
   sequence: SequenceMeta,
   onProgress: (fraction: number) => void,
-): Promise<{ error?: string }> {
-  if (!sequence.source_project) return { error: "It wasn't made from a project" };
+): Promise<Baked> {
+  const failed = (error: string): Baked => ({ error, chapters: 0, sequences: [] });
+  if (!sequence.source_project) return failed("It wasn't made from a project");
 
-  const { data: project } = await getProject({ path: { name: sequence.source_project } });
-  if (!project) return { error: `The project "${sequence.source_project}" doesn't exist` };
+  const { data: raw } = await getProject({ path: { name: sequence.source_project } });
+  if (!raw) return failed(`The project "${sequence.source_project}" doesn't exist`);
+  const project = normalizeProject(raw);
   const { data: layout, error } = await getLayout();
-  if (!layout) return { error: error?.error ?? "The layout couldn't be loaded" };
+  if (!layout) return failed(error?.error ?? "The layout couldn't be loaded");
   const { data: scenes = [] } = await listScenes();
 
   const scenesByName: Record<string, Scene> = Object.fromEntries(
     scenes.map((s) => [s.name, s]),
   );
+  const isChapter = chapterFilenames(project.name, chapters(project)).includes(sequence.name);
   return bakeProject(
-    normalizeProject(project),
+    project,
     indexLayout(layout),
     scenesByName,
-    sequence.name,
+    isChapter ? `${project.name}.fseq` : sequence.name,
     onProgress,
   );
 }

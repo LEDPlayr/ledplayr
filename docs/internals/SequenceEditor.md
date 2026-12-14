@@ -196,6 +196,10 @@ sequence and the layout revision they were fetched for (`importedFrames.ts`).
    50 ms, so it can show progress.
 4. Sends every frame's channels to `POST /api/sequence/{file}/bake`, with the frame
    time, the audio, the project's name and the layout revision it was composed for.
+5. With markers, sends each chapter's frames the same way, cut from the whole project's,
+   so a clip across a marker looks the same in both. Each has its own part of the
+   mixdown, cut from the same samples.
+6. Sends the chapters' sequences to `PUT /api/project/{name}/playlist`.
 
 The server refuses with 409 if the layout's revision has changed since, as the frames
 are laid out for the old one. Otherwise it writes the FSEQ, compressed with zstd, saves
@@ -207,7 +211,26 @@ bake is exactly what the preview showed. It also means a long show bakes at the 
 of the browser's computer, not the player's.
 
 `rebake.ts` bakes out-of-date sequences again from their projects, one after another,
-for **Bake them all again** on the Sequences page.
+for **Bake them all again** on the Sequences page. A chapter's sequence bakes its whole
+project, and the others baked with it are skipped.
+
+### Chapters and their playlist
+
+Markers are saved in the project as `markers`, each with a frame, a name and whether its
+chapter repeats. `chapters.ts` turns them into chapters, with the part before the first
+marker as the intro. The editor checks each chapter's first and last frames, composed as
+for the preview, and warns of a repeating one whose end doesn't lead back into its start.
+
+A playlist's `source_project` links it to the project it was baked from. The project's
+playlist endpoint, in one transaction, makes the playlist if there isn't one, with a
+number after the project's name if a playlist has it already, and replaces its entries.
+It leaves the name, description, `repeat` and `loop_count` alone. Sequences that were in
+it and aren't now are deleted, if they were baked from the project, no playlist plays
+them and they aren't playing. The whole project's sequence never is.
+
+Saving a linked playlist keeps the entries it has, whatever's sent.
+`POST /api/playlist/{name}/detach` clears the link, and deleting the project clears its
+links. Syncing sends playlists without their links, so the copies are ordinary.
 
 ## The preview
 

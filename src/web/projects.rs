@@ -9,7 +9,8 @@ use parking_lot::Mutex;
 
 use crate::{
     config::Config,
-    models::{ProjectDocument, ProjectSummary, Status},
+    db::{self, models::NewSequencePlus},
+    models::{BakedPlaylist, ProjectDocument, ProjectPlaylist, ProjectSummary, Status},
     state::State,
     storage::{self, StorageType},
     web::error::APIError,
@@ -187,10 +188,88 @@ pub async fn del_project(
     extract::State(state): extract::State<Arc<Mutex<State>>>,
     extract::Path(name): extract::Path<String>,
 ) -> Response {
-    let state = state.lock();
+    let mut state = state.lock();
 
-    match storage::del_file(&state.cfg, &name, StorageType::Projects) {
-        Ok(_) => APIError::Ok.into_response(),
+    if let Err(e) = storage::del_file(&state.cfg, &name, StorageType::Projects) {
+        return APIError::UnexpectedError(e).into_response();
+    }
+    // Its playlist is still played by schedules, so it stays, as an ordinary one
+    match db::detach_project_playlists(&mut state.db_conn, &name) {
+        Ok(()) => APIError::Ok.into_response(),
         Err(e) => APIError::UnexpectedError(e).into_response(),
     }
+}
+
+/// Update a project's playlist
+///
+/// After a project with chapters is baked, makes its playlist play the chapters' sequences,
+/// making the playlist if there isn't one. Sequences of chapters that have gone are
+/// deleted, unless another playlist plays them.
+#[utoipa::path(
+    put,
+    path = "/api/project/{name}/playlist",
+    params(
+        ("name" = String, Path, description = "The project's filename")
+    ),
+    request_body(content = ProjectPlaylist),
+    responses(
+        (status = 200, description = "The playlist is up to date", body = BakedPlaylist),
+        (status = 500, description = "Something went wrong", body = Status)
+    ),
+    tag = "Projects"
+)]
+pub async fn set_project_playlist(
+    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    extract::Path(name): extract::Path<String>,
+    Json(baked): Json<ProjectPlaylist>,
+) -> Response {
+    match update_playlist(&mut state.lock(), &name, baked) {
+        Ok(result) => Json(result).into_response(),
+        Err(e) => APIError::UnexpectedError(e).into_response(),
+    }
+}
+
+fn update_playlist(
+    state: &mut State,
+    project: &str,
+    baked: ProjectPlaylist,
+) -> anyhow::Result<BakedPlaylist> {
+    let create = !baked.chapters.is_empty();
+    let entries = if create {
+        baked
+            .chapters
+            .into_iter()
+            .map(|c| NewSequencePlus {
+                enabled: true,
+                play_once: c.play_once,
+                sequence: c.sequence,
+            })
+            .collect()
+    } else {
+        vec![NewSequencePlus {
+            enabled: true,
+            play_once: true,
+            sequence: baked.sequence.clone(),
+        }]
+    };
+    let linked = db::set_project_playlist(&mut state.db_conn, project, entries, create)?;
+
+    let mut removed = Vec::new();
+    for name in linked.dropped {
+        let playing = state.playing.as_ref().is_some_and(|p| p.sequence == name);
+        let ours = db::get_sequence(&mut state.db_conn, name.clone())?
+            .is_some_and(|(s, _)| s.source_project.as_deref() == Some(project));
+        let unused = db::playlists_with_sequence(&mut state.db_conn, &name)?.is_empty();
+        if name == baked.sequence || playing || !ours || !unused {
+            continue;
+        }
+        storage::del_file(&state.cfg, &name, StorageType::Sequences)?;
+        db::del_sequence(&mut state.db_conn, name.clone())?;
+        removed.push(name);
+    }
+
+    Ok(BakedPlaylist {
+        playlist: linked.name,
+        removed,
+    })
 }

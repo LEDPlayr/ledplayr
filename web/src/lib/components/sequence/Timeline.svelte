@@ -19,6 +19,7 @@
 
   import PhArrowDown from "~icons/ph/arrow-down";
   import PhArrowUp from "~icons/ph/arrow-up";
+  import PhFlagDuotone from "~icons/ph/flag-duotone";
   import PhGearDuotone from "~icons/ph/gear-duotone";
   import PhMicrophoneStageDuotone from "~icons/ph/microphone-stage-duotone";
   import PhPlusDuotone from "~icons/ph/plus-duotone";
@@ -45,6 +46,7 @@
   import AudioClipModal from "./AudioClipModal.svelte";
   import AudioWaveform from "./AudioWaveform.svelte";
   import LyricsLane, { LYRICS_ROW_HEIGHT_PX } from "./LyricsLane.svelte";
+  import MarkerLane, { MARKERS_PX } from "./MarkerLane.svelte";
   import PhraseModal from "./PhraseModal.svelte";
   import WordModal from "./WordModal.svelte";
 
@@ -90,6 +92,8 @@
     onPickTrack?: (trackId: string) => void;
     /** Where pasted phrases go */
     activeTrackId?: string;
+    /** Markers whose chapters' ends don't lead back into their starts */
+    loopJumps?: string[];
   }
   let {
     project = $bindable(),
@@ -113,6 +117,7 @@
     onSelectPhrase = () => {},
     onPickTrack = () => {},
     activeTrackId,
+    loopJumps = [],
   }: Props = $props();
 
   const BLEND_MODES: BlendMode[] = ["normal", "screen", "darken", "lighten", "multiply", "add"];
@@ -220,6 +225,8 @@
   let labelsEl: HTMLElement | undefined = $state();
   let lanesEl: HTMLElement | undefined = $state();
   const RULER_PX = 24;
+  /** The ruler and the markers, held at the top */
+  const HEADER_PX = RULER_PX + MARKERS_PX;
 
   /**
    * Where the pointer is on the lanes, which scroll with them, unlike the screen. Drags
@@ -273,14 +280,14 @@
     const left = labelsEl?.getBoundingClientRect().right ?? view.left;
     const dx = forFrame(edgeStep(e.clientX, left, view.left + scroller.clientWidth), ms);
     const dy = forFrame(
-      edgeStep(e.clientY, view.top + RULER_PX, view.top + scroller.clientHeight),
+      edgeStep(e.clientY, view.top + HEADER_PX, view.top + scroller.clientHeight),
       ms,
     );
     if (!dx && !dy) {
       // Nearer the middle, so it stops until the pointer goes back to an edge
       if (
         !edgeStep(e.clientX, left, view.left + scroller.clientWidth) &&
-        !edgeStep(e.clientY, view.top + RULER_PX, view.top + scroller.clientHeight)
+        !edgeStep(e.clientY, view.top + HEADER_PX, view.top + scroller.clientHeight)
       )
         return;
       scrollFrame = requestAnimationFrame(scrollStep);
@@ -345,8 +352,8 @@
     // A finger scrolls instead
     if (tool !== "select" || event.button !== 0 || event.pointerType === "touch") return;
     const { x, y } = at(event);
-    // The ruler moves the playhead
-    if (y < RULER_PX) return;
+    // The ruler moves the playhead, and the markers are dragged
+    if (y < HEADER_PX) return;
     boxing = {
       x0: x,
       y0: y,
@@ -370,7 +377,7 @@
       lanesEl.setPointerCapture(event.pointerId);
     }
     // Under the ruler and the audio, the lyrics tracks, then the layers
-    const lyricsTop = RULER_PX + ROW_HEIGHT_PX;
+    const lyricsTop = HEADER_PX + ROW_HEIGHT_PX;
     const phrases = itemsInBox(
       project.lyrics.map((t) => t.phrases),
       boxing,
@@ -642,9 +649,28 @@
     bounds: Bounds;
   }
   let audioResizing: AudioResizeState | null = $state(null);
+  let markerBusy = $state(false);
+
+  /** A marker at the playhead, starting a chapter there, unless there's one already */
+  export function addMarker() {
+    const markers = project.markers ?? [];
+    if (markers.some((m) => m.frame === currentFrame)) {
+      notify("There's already a marker at the playhead", "warning");
+      return;
+    }
+    project.markers = [
+      ...markers,
+      {
+        id: newId(),
+        name: `Chapter ${markers.length + 1}`,
+        frame: currentFrame,
+        repeat: false,
+      },
+    ];
+  }
 
   $effect(() => {
-    busy = !!(dragging || resizing || audioDragging || audioResizing);
+    busy = !!(dragging || resizing || audioDragging || audioResizing || markerBusy);
   });
 
   function startAudioResize(event: PointerEvent, clip: AudioClip, edge: "left" | "right") {
@@ -843,6 +869,19 @@
       bind:this={labelsEl}
       class="bg-base-100 border-base-300 sticky left-0 z-40 w-36 shrink-0 border-r sm:w-80">
       <div class="bg-base-100 border-base-300 sticky top-0 z-10 h-6 border-b"></div>
+      <div
+        class="bg-base-100 border-base-300 sticky top-6 z-10 flex items-center gap-1 border-b px-2 text-xs"
+        style="height: {MARKERS_PX}px;">
+        <PhFlagDuotone class="shrink-0 opacity-60" />
+        <span class="grow truncate font-semibold">Markers</span>
+        <button
+          class="btn btn-ghost btn-xs"
+          aria-label="Add marker"
+          title="Add a marker at the playhead (M), starting a chapter there"
+          onclick={addMarker}>
+          <PhPlusDuotone />
+        </button>
+      </div>
 
       <div
         class="bg-base-200 border-base-300 flex items-center gap-1 border-b px-2 text-xs"
@@ -1117,6 +1156,22 @@
             </div>
           {/each}
         </div>
+
+        <MarkerLane
+          bind:project
+          bind:busy={markerBusy}
+          {pxPerFrame}
+          {snapFrame}
+          {onSeek}
+          {loopJumps} />
+
+        <!-- Where each chapter starts, down through the lanes -->
+        {#each project.markers ?? [] as marker (marker.id)}
+          <div
+            class="border-accent/50 pointer-events-none absolute bottom-0 z-25 border-l"
+            style="left: {marker.frame * pxPerFrame}px; top: {HEADER_PX}px;">
+          </div>
+        {/each}
 
         {#if hoverFrame !== undefined}
           <!-- Where the pointer is, in frames and time -->

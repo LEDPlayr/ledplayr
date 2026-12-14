@@ -3,7 +3,7 @@ use std::{net::Ipv4Addr, sync::Arc};
 use anyhow::Context;
 use axum::{
     extract::DefaultBodyLimit,
-    routing::{get, post},
+    routing::{get, post, put},
     Router,
 };
 use parking_lot::Mutex;
@@ -102,6 +102,10 @@ pub async fn run_server(state: Arc<Mutex<State>>, cancel: CancellationToken) {
                 .put(playlists::update_playlist)
                 .delete(playlists::del_playlist),
         )
+        .route(
+            "/api/playlist/{playlist}/detach",
+            post(playlists::detach_playlist),
+        )
         .route("/api/schedules", get(schedules::list_schedules))
         .route("/api/schedule", post(schedules::new_schedule))
         .route(
@@ -166,6 +170,10 @@ pub async fn run_server(state: Arc<Mutex<State>>, cancel: CancellationToken) {
             get(projects::get_project)
                 .put(projects::save_project)
                 .delete(projects::del_project),
+        )
+        .route(
+            "/api/project/{name}/playlist",
+            put(projects::set_project_playlist),
         )
         .route("/api/scenes", get(scenes::list_scenes))
         .route("/api/scene", post(scenes::new_scene))

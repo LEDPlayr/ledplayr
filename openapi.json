@@ -2203,6 +2203,59 @@
         }
       }
     },
+    "/api/playlist/{playlist}/detach": {
+      "post": {
+        "tags": [
+          "Playlists"
+        ],
+        "summary": "Detach a playlist from its project",
+        "description": "Makes a playlist baked from a project an ordinary one, which baking the project again\nleaves alone. The next bake makes a new playlist.",
+        "operationId": "detach_playlist",
+        "parameters": [
+          {
+            "name": "playlist",
+            "in": "path",
+            "description": "The name of the playlist",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "It's an ordinary playlist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The playlist wasn't found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/playlists": {
       "get": {
         "tags": [
@@ -2401,6 +2454,59 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/project/{name}/playlist": {
+      "put": {
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Update a project's playlist",
+        "description": "After a project with chapters is baked, makes its playlist play the chapters' sequences,\nmaking the playlist if there isn't one. Sequences of chapters that have gone are\ndeleted, unless another playlist plays them.",
+        "operationId": "set_project_playlist",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The project's filename",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectPlaylist"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The playlist is up to date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BakedPlaylist"
                 }
               }
             }
@@ -3858,6 +3964,30 @@
           }
         }
       },
+      "BakedPlaylist": {
+        "type": "object",
+        "description": "What baking a project did to its playlist",
+        "required": [
+          "removed"
+        ],
+        "properties": {
+          "playlist": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The playlist's name, if it has one",
+            "example": "Start"
+          },
+          "removed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The sequences of chapters that have gone, which were deleted"
+          }
+        }
+      },
       "BinaryFile": {
         "type": "string",
         "format": "binary"
@@ -4065,6 +4195,24 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          }
+        }
+      },
+      "Chapter": {
+        "type": "object",
+        "required": [
+          "sequence",
+          "play_once"
+        ],
+        "properties": {
+          "play_once": {
+            "type": "boolean",
+            "description": "Move on after playing once, rather than repeating",
+            "example": false
+          },
+          "sequence": {
+            "type": "string",
+            "example": "Start - Loop.fseq"
           }
         }
       },
@@ -5059,6 +5207,14 @@
             "type": "boolean",
             "description": "Keep playing until stopped, ignoring `loop_count`",
             "example": false
+          },
+          "source_project": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The project it's baked from, which decides its entries. Ignored when saving: its\nentries stay as they were.",
+            "example": null
           }
         }
       },
@@ -5149,6 +5305,28 @@
       "ProjectDocument": {
         "type": "object",
         "description": "An editable sequence-editor project document. The shape is owned and\nvalidated by the frontend; the backend only stores/retrieves it as opaque JSON."
+      },
+      "ProjectPlaylist": {
+        "type": "object",
+        "description": "The sequences baked from a project, for its playlist",
+        "required": [
+          "sequence",
+          "chapters"
+        ],
+        "properties": {
+          "chapters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Chapter"
+            },
+            "description": "Its chapters' sequences, in order, if it has any. Without them, a playlist already\nbaked from it plays `sequence`, and no playlist is made."
+          },
+          "sequence": {
+            "type": "string",
+            "description": "The whole project's sequence, which is never removed",
+            "example": "Start.fseq"
+          }
+        }
       },
       "ProjectSummary": {
         "type": "object",
