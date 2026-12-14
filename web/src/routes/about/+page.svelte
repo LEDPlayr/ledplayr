@@ -14,11 +14,14 @@
     <div class="max-w-md">
       <img class="m-auto my-4" src={asset("logo.png")} alt="LEDplayr Logo" />
       <h1 class="text-5xl font-bold">LEDPlayr</h1>
-      <div class="py-6">
-        <p>{$sysInfo?.version ?? "Version Unknown"}</p>
-        <p>{$sysInfo?.os ?? "OS Unknown"}</p>
-        <p>{$sysInfo?.kernel ?? "Kernel Unknown"}</p>
-      </div>
+      <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 py-6 text-left">
+        <dt class="font-semibold">Version</dt>
+        <dd>{$sysInfo?.version ?? "Unknown"}</dd>
+        <dt class="font-semibold">Operating system</dt>
+        <dd>{$sysInfo?.os ?? "Unknown"}</dd>
+        <dt class="font-semibold">Linux kernel</dt>
+        <dd>{$sysInfo?.kernel ?? "Unknown"}</dd>
+      </dl>
       <a class="btn" href={resolve("/release-notes")}>Release Notes</a>
       <a
         class="btn btn-primary"
