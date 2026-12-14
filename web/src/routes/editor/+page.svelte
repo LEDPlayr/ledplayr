@@ -2,6 +2,7 @@
   import type { ProjectSummary } from "#lib/client/index.js";
 
   import PhArrowsClockwise from "~icons/ph/arrows-clockwise";
+  import PhCopyDuotone from "~icons/ph/copy-duotone";
   import PhFilmSlateDuotone from "~icons/ph/film-slate-duotone";
   import PhMusicNotesDuotone from "~icons/ph/music-notes-duotone";
   import PhPlusDuotone from "~icons/ph/plus-duotone";
@@ -9,8 +10,10 @@
 
   import { onMount } from "svelte";
 
-  import { delProject, listProjects, saveProject } from "#lib/client/index.js";
+  import { delProject, getProject, listProjects, saveProject } from "#lib/client/index.js";
   import Delete from "#lib/components/Delete.svelte";
+  import FormDialog from "#lib/components/FormDialog.svelte";
+  import { copyName, duplicateProject, projectNameProblem } from "#lib/projectName.js";
   import { DEFAULT_STEP_TIME_MS, FRAME_RATES, PROJECT_VERSION } from "#lib/sequenceProject.js";
   import { notify } from "#lib/utils.js";
   import { resolve } from "$app/paths";
@@ -41,11 +44,12 @@
     const name = newProjectName.trim();
     if (!name) return;
 
-    // No dots allowed: a dotted name would 404 against the SPA fallback
-    // route (src/web/files.rs::static_handler treats any unmatched path
-    // containing '.' as a missing static asset).
-    if (name.includes(".")) {
-      notify("Project name cannot contain a dot", "error");
+    const problem = projectNameProblem(
+      name,
+      projects.map((p) => p.name),
+    );
+    if (problem) {
+      notify(problem, "error");
       return;
     }
 
@@ -69,6 +73,58 @@
       await loadProjects();
     }
   };
+
+  // The project being duplicated, and what the copy will be called
+  let duplicating: string | undefined = $state();
+  let duplicateOpen = $state(false);
+  let duplicateName = $state("");
+  const duplicateProblem = $derived(
+    projectNameProblem(
+      duplicateName,
+      projects.map((p) => p.name),
+    ),
+  );
+
+  function startDuplicate(name: string) {
+    duplicating = name;
+    duplicateName = copyName(
+      name,
+      projects.map((p) => p.name),
+    );
+    duplicateOpen = true;
+  }
+
+  async function saveDuplicate(): Promise<boolean> {
+    if (!duplicating) return false;
+    // Another tab could have made a project with the name since the list was loaded
+    await loadProjects();
+    const problem = projectNameProblem(
+      duplicateName,
+      projects.map((p) => p.name),
+    );
+    if (problem) {
+      notify(problem, "error");
+      return false;
+    }
+
+    const { data, error } = await getProject({ path: { name: duplicating } });
+    if (!data) {
+      notify(`${error?.error ?? `Couldn't open ${duplicating}`}`, "error");
+      return false;
+    }
+    const name = duplicateName.trim();
+    const { error: saveError } = await saveProject({
+      path: { name },
+      body: duplicateProject(data as { name: string }, name),
+    });
+    if (saveError) {
+      notify(`${saveError.error}`, "error");
+      return false;
+    }
+    notify(`Made ${name}, a copy of ${duplicating}`, "success");
+    await loadProjects();
+    return true;
+  }
 
   const deleteProject = async (name: string) => {
     const { error } = await delProject({ path: { name } });
@@ -126,7 +182,20 @@
               <PhFilmSlateDuotone class="text-primary flex-none text-xl" />
               <span class="truncate font-semibold" title={p.name}>{p.name}</span>
             </div>
-            <Delete showText={false} callback={() => deleteProject(p.name)} />
+            <div class="flex flex-none items-center gap-1">
+              <button
+                class="btn btn-ghost btn-sm btn-square"
+                onclick={() => startDuplicate(p.name)}
+                aria-label="Duplicate {p.name}"
+                title="Duplicate">
+                <PhCopyDuotone />
+              </button>
+              <Delete
+                showText={false}
+                class="btn-sm btn-ghost"
+                callback={() => deleteProject(p.name)}
+                aria-label="Delete {p.name}" />
+            </div>
           </div>
 
           <div class="text-base-content/60 flex flex-col gap-1 text-xs">
@@ -157,3 +226,23 @@
     <p class="text-gray-500">No sequence-editor projects yet.</p>
   {/if}
 </div>
+
+<FormDialog
+  bind:open={duplicateOpen}
+  title="Duplicate {duplicating}"
+  canSave={!duplicateProblem}
+  saveLabel="Duplicate"
+  saveIcon={PhCopyDuotone}
+  onSave={saveDuplicate}>
+  <p class="text-sm opacity-70">
+    A copy of everything in the project. It's baked to a sequence of its own name.
+  </p>
+  <label class="input input-sm w-full">
+    <span class="label">Name</span>
+    <!-- svelte-ignore a11y_autofocus -->
+    <input type="text" bind:value={duplicateName} autofocus />
+  </label>
+  {#if duplicateProblem && duplicateName.trim()}
+    <p class="text-error text-sm">{duplicateProblem}</p>
+  {/if}
+</FormDialog>

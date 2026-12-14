@@ -10,6 +10,9 @@ The Sequence Editor page lists your projects. A project is a sequence that's sti
 made. Give a new one a name and a frame rate, such as 20 or 40 frames a second, and
 open it.
 
+**Duplicate** copies a project under a new name, to start another from it. The copy
+bakes to a sequence of its own name, so it doesn't replace the original's.
+
 The timeline has a lane for each **layer**, and a layer holds **clips**: an effect
 running for a while. Each layer is aimed at one thing:
 
