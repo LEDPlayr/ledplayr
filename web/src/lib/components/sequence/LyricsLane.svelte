@@ -42,7 +42,8 @@
   interface Drag {
     phrase: Phrase;
     part: "phrase" | "left" | "right" | number;
-    startClientX: number;
+    /** Where the pointer was along the lane, which scrolls with it, unlike the screen */
+    startX: number;
     /** The phrase's start and end, or the boundary, when the drag started */
     from: number;
     to: number;
@@ -52,6 +53,10 @@
     moved: boolean;
   }
   let drag: Drag | undefined = $state();
+
+  let laneEl: HTMLElement | undefined = $state();
+  const alongLane = (event: PointerEvent) =>
+    event.clientX - (laneEl?.getBoundingClientRect().left ?? 0);
 
   function start(event: PointerEvent, phrase: Phrase, part: Drag["part"]) {
     event.stopPropagation();
@@ -66,7 +71,7 @@
     drag = {
       phrase,
       part,
-      startClientX: event.clientX,
+      startX: alongLane(event),
       from: boundary,
       to: phrase.start_frame + phrase.length_frames,
       lower: before ? before.start_frame + before.length_frames : 0,
@@ -78,7 +83,7 @@
 
   function move(event: PointerEvent) {
     if (!drag) return;
-    const pixels = event.clientX - drag.startClientX;
+    const pixels = alongLane(event) - drag.startX;
     if (Math.abs(pixels) >= CLICK_THRESHOLD_PX) drag.moved = true;
     if (!drag.moved) return;
     const frames = Math.round(pixels / pxPerFrame);
@@ -129,6 +134,7 @@
 </script>
 
 <div
+  bind:this={laneEl}
   class="bg-base-200/50 border-base-300 relative border-b"
   style="height: {LYRICS_ROW_HEIGHT_PX}px;">
   {#each track.phrases as phrase (phrase.id)}

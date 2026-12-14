@@ -19,6 +19,7 @@
   import PhTrashDuotone from "~icons/ph/trash-duotone";
   import PhUploadSimpleDuotone from "~icons/ph/upload-simple-duotone";
 
+  import { edgeStep, forFrame } from "#lib/autoScroll.js";
   import { addClips, removeClips, shiftClips } from "#lib/clipEdit.js";
   import { loadDictionary, phraseAt, respell } from "#lib/lipSync.js";
   import { importLyrics } from "#lib/lyricsImport.js";
@@ -180,6 +181,115 @@
     onSeek(Math.max(0, Math.round(x / pxPerFrame)));
   }
 
+  // The timeline scrolls by itself, inside `scroller`, with the layer names held on the
+  // left and the ruler held at the top
+  let scroller: HTMLElement | undefined = $state();
+  let labelsEl: HTMLElement | undefined = $state();
+  let lanesEl: HTMLElement | undefined = $state();
+  const RULER_PX = 24;
+
+  /**
+   * Where the pointer is on the lanes, which scroll with them, unlike the screen. Drags
+   * measure with this, so scrolling while dragging moves what's dragged too.
+   */
+  function at(event: { clientX: number; clientY: number }) {
+    const r = lanesEl?.getBoundingClientRect();
+    return { x: event.clientX - (r?.left ?? 0), y: event.clientY - (r?.top ?? 0) };
+  }
+
+  // --- dragging anything near an edge scrolls that way ---
+  let lastDragMove: PointerEvent | undefined;
+  let scrollFrame: number | undefined;
+  /** When it last scrolled, for how far to go next */
+  let lastScrollAt: number | undefined;
+
+  /** Every drag here captures the pointer, so the moves of one are the captured moves */
+  function watchDrag(event: PointerEvent) {
+    // The moves this replays itself, below
+    if (!event.isTrusted) return;
+    const target = event.target;
+    const dragging =
+      event.buttons === 1 &&
+      target instanceof Element &&
+      target !== scroller &&
+      target.hasPointerCapture(event.pointerId);
+    lastDragMove = dragging ? event : undefined;
+    if (dragging && scrollFrame === undefined) {
+      lastScrollAt = undefined;
+      scrollFrame = requestAnimationFrame(scrollStep);
+    }
+  }
+
+  function stopWatching() {
+    lastDragMove = undefined;
+  }
+
+  function scrollStep(now: number) {
+    scrollFrame = undefined;
+    const ms = lastScrollAt === undefined ? 1000 / 60 : now - lastScrollAt;
+    lastScrollAt = now;
+    const e = lastDragMove;
+    if (!e || !scroller) return;
+    const target = e.target as Element;
+    if (!target.isConnected || !target.hasPointerCapture(e.pointerId)) {
+      lastDragMove = undefined;
+      return;
+    }
+    // The lanes that can be seen, without the names and ruler held over them
+    const view = scroller.getBoundingClientRect();
+    const left = labelsEl?.getBoundingClientRect().right ?? view.left;
+    const dx = forFrame(edgeStep(e.clientX, left, view.left + scroller.clientWidth), ms);
+    const dy = forFrame(
+      edgeStep(e.clientY, view.top + RULER_PX, view.top + scroller.clientHeight),
+      ms,
+    );
+    if (!dx && !dy) {
+      // Nearer the middle, so it stops until the pointer goes back to an edge
+      if (
+        !edgeStep(e.clientX, left, view.left + scroller.clientWidth) &&
+        !edgeStep(e.clientY, view.top + RULER_PX, view.top + scroller.clientHeight)
+      )
+        return;
+      scrollFrame = requestAnimationFrame(scrollStep);
+      return;
+    }
+
+    const before = [scroller.scrollLeft, scroller.scrollTop];
+    scroller.scrollBy(dx, dy);
+    // The pointer hasn't moved, but it's somewhere else on the lanes now
+    if (scroller.scrollLeft !== before[0] || scroller.scrollTop !== before[1]) {
+      target.dispatchEvent(new PointerEvent("pointermove", e));
+    }
+    scrollFrame = requestAnimationFrame(scrollStep);
+  }
+
+  // --- the middle button drags the view about ---
+  let panning: { x: number; y: number; left: number; top: number } | undefined = $state();
+
+  function startPan(event: PointerEvent) {
+    if (event.button !== 1 || !scroller) return;
+    // Before a clip or the lanes see it
+    event.preventDefault();
+    event.stopPropagation();
+    panning = {
+      x: event.clientX,
+      y: event.clientY,
+      left: scroller.scrollLeft,
+      top: scroller.scrollTop,
+    };
+    scroller.setPointerCapture(event.pointerId);
+  }
+
+  function pan(event: PointerEvent) {
+    if (!panning || !scroller) return;
+    scroller.scrollLeft = panning.left - (event.clientX - panning.x);
+    scroller.scrollTop = panning.top - (event.clientY - panning.y);
+  }
+
+  function endPan() {
+    panning = undefined;
+  }
+
   // A pointerdown+pointerup with less movement than this counts as a
   // click/select rather than a drag.
   const CLICK_THRESHOLD_PX = 3;
@@ -227,8 +337,8 @@
     clip: Clip;
     /** The clips that go with it: the selection, if it's in it */
     ids: string[];
-    startClientX: number;
-    startClientY: number;
+    startX: number;
+    startY: number;
     originalStartFrame: number;
     bounds: Bounds;
     /**
@@ -249,8 +359,8 @@
     dragging = {
       clip,
       ids: selectedIds.includes(clip.id) ? [...selectedIds] : [clip.id],
-      startClientX: event.clientX,
-      startClientY: event.clientY,
+      startX: at(event).x,
+      startY: at(event).y,
       originalStartFrame: clip.start_frame,
       bounds: neighborBounds(layer, clip.id),
     };
@@ -259,9 +369,9 @@
 
   function onDragMove(event: PointerEvent) {
     if (!dragging) return;
-    const deltaFrames = Math.round((event.clientX - dragging.startClientX) / pxPerFrame);
+    const deltaFrames = Math.round((at(event).x - dragging.startX) / pxPerFrame);
     const wanted = snapFrame(dragging.originalStartFrame + deltaFrames);
-    const layers = Math.round((event.clientY - dragging.startClientY) / ROW_HEIGHT_PX);
+    const layers = Math.round((at(event).y - dragging.startY) / ROW_HEIGHT_PX);
     const copy = copying(event);
 
     // Along its own layer, one clip slides up to its neighbours
@@ -306,10 +416,7 @@
 
   function endDrag(event: PointerEvent, layerId: string) {
     if (!dragging) return;
-    const moved = Math.hypot(
-      event.clientX - dragging.startClientX,
-      event.clientY - dragging.startClientY,
-    );
+    const moved = Math.hypot(at(event).x - dragging.startX, at(event).y - dragging.startY);
     if (moved >= CLICK_THRESHOLD_PX) onDragMove(event);
     const { clip, ids, shifted } = dragging;
     dragging = null;
@@ -334,7 +441,7 @@
   interface ResizeState {
     clip: Clip;
     edge: "left" | "right";
-    startClientX: number;
+    startX: number;
     originalStartFrame: number;
     originalLengthFrames: number;
     /** Where an imported clip started in its sequence */
@@ -348,7 +455,7 @@
     resizing = {
       clip,
       edge,
-      startClientX: event.clientX,
+      startX: at(event).x,
       originalStartFrame: clip.start_frame,
       originalLengthFrames: clip.length_frames,
       originalOffsetMs: isImported(clip.effect) ? clip.effect.offset_ms : 0,
@@ -359,7 +466,7 @@
 
   function onResizeMove(event: PointerEvent) {
     if (!resizing) return;
-    const deltaFrames = Math.round((event.clientX - resizing.startClientX) / pxPerFrame);
+    const deltaFrames = Math.round((at(event).x - resizing.startX) / pxPerFrame);
 
     if (resizing.edge === "right") {
       const snappedLength = snapFrame(resizing.originalLengthFrames + deltaFrames);
@@ -402,7 +509,7 @@
   // popover (file picker + delete) instead. ---
   interface AudioDragState {
     clip: AudioClip;
-    startClientX: number;
+    startX: number;
     originalStartFrame: number;
     bounds: Bounds;
   }
@@ -412,7 +519,7 @@
     event.stopPropagation();
     audioDragging = {
       clip,
-      startClientX: event.clientX,
+      startX: at(event).x,
       originalStartFrame: clip.start_frame,
       bounds: boundsAmong(project.audio_clips, clip.id),
     };
@@ -421,7 +528,7 @@
 
   function onAudioDragMove(event: PointerEvent) {
     if (!audioDragging) return;
-    const deltaFrames = Math.round((event.clientX - audioDragging.startClientX) / pxPerFrame);
+    const deltaFrames = Math.round((at(event).x - audioDragging.startX) / pxPerFrame);
     const wanted = snapFrame(audioDragging.originalStartFrame + deltaFrames);
     const maxStart = audioDragging.bounds.upper - audioDragging.clip.length_frames;
     audioDragging.clip.start_frame = Math.max(
@@ -432,7 +539,7 @@
 
   function endAudioDrag(event: PointerEvent) {
     if (!audioDragging) return;
-    const moved = Math.abs(event.clientX - audioDragging.startClientX);
+    const moved = Math.abs(at(event).x - audioDragging.startX);
     const clip = audioDragging.clip;
     audioDragging = null;
 
@@ -442,7 +549,7 @@
   interface AudioResizeState {
     clip: AudioClip;
     edge: "left" | "right";
-    startClientX: number;
+    startX: number;
     originalStartFrame: number;
     originalLengthFrames: number;
     originalSourceOffsetSeconds: number;
@@ -459,7 +566,7 @@
     audioResizing = {
       clip,
       edge,
-      startClientX: event.clientX,
+      startX: at(event).x,
       originalStartFrame: clip.start_frame,
       originalLengthFrames: clip.length_frames,
       originalSourceOffsetSeconds: clip.source_offset_seconds,
@@ -470,7 +577,7 @@
 
   function onAudioResizeMove(event: PointerEvent) {
     if (!audioResizing) return;
-    const deltaFrames = Math.round((event.clientX - audioResizing.startClientX) / pxPerFrame);
+    const deltaFrames = Math.round((at(event).x - audioResizing.startX) / pxPerFrame);
 
     if (audioResizing.edge === "right") {
       const snappedLength = snapFrame(audioResizing.originalLengthFrames + deltaFrames);
@@ -619,118 +726,137 @@
   const timelineWidth = $derived(total * pxPerFrame);
 </script>
 
-<div class="flex">
-  <!-- Narrower on phones, so there's room for the timeline -->
-  <div class="shrink-0 basis-36 overflow-x-hidden sm:basis-80">
-    <div class="border-base-300 h-6 border-l pl-1"></div>
-
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div
+  bind:this={scroller}
+  class="h-full overflow-auto overscroll-contain"
+  class:cursor-grabbing={!!panning}
+  data-testid="timeline-scroller"
+  onpointerdowncapture={startPan}
+  onpointermove={pan}
+  onpointerup={endPan}
+  onpointercancel={endPan}
+  onmousedown={(e) => {
+    // Not the browser's own scrolling, or pasting on Linux
+    if (e.button === 1) e.preventDefault();
+  }}
+  onpointermovecapture={watchDrag}
+  onpointerupcapture={stopWatching}
+  onpointercancelcapture={stopWatching}>
+  <div class="flex w-max min-w-full">
+    <!-- Held at the left as the lanes scroll. Narrower on phones, so there's room for them. -->
     <div
-      class="bg-base-200 border-base-300 flex items-center gap-1 border-b px-2 text-xs"
-      style="height: {ROW_HEIGHT_PX}px;">
-      <span class="grow truncate font-semibold">Audio</span>
-      <button
-        class="btn btn-ghost btn-xs"
-        aria-label="Add audio clip"
-        title={mediaFiles.length === 0
-          ? "Upload some audio on the Sequences page first"
-          : "Add audio clip"}
-        disabled={mediaFiles.length === 0}
-        onclick={() => (audioModal = { clip: undefined })}>
-        <PhPlusDuotone />
-      </button>
-    </div>
+      bind:this={labelsEl}
+      class="bg-base-100 border-base-300 sticky left-0 z-40 w-36 shrink-0 border-r sm:w-80">
+      <div class="bg-base-100 border-base-300 sticky top-0 z-10 h-6 border-b"></div>
 
-    {#each project.lyrics as track, index (track.id)}
       <div
-        class="bg-base-200/50 border-base-300 flex items-center gap-1 border-b px-2 text-xs"
-        style="height: {LYRICS_ROW_HEIGHT_PX}px;">
-        <PhMicrophoneStageDuotone class="shrink-0 opacity-60" />
-        <span class="grow truncate font-semibold" title={track.name}>{track.name}</span>
-        <button
-          popovertarget="lyrics-popover-{track.id}"
-          style="anchor-name:--lyrics-anchor-{track.id}"
-          class="btn btn-ghost btn-xs"
-          aria-label="Edit {track.name}">
-          <PhGearDuotone />
-        </button>
+        class="bg-base-200 border-base-300 flex items-center gap-1 border-b px-2 text-xs"
+        style="height: {ROW_HEIGHT_PX}px;">
+        <span class="grow truncate font-semibold">Audio</span>
         <button
           class="btn btn-ghost btn-xs"
-          aria-label="Add phrase to {track.name}"
-          onclick={() => (phraseModal = { track, phrase: undefined })}>
+          aria-label="Add audio clip"
+          title={mediaFiles.length === 0
+            ? "Upload some audio on the Sequences page first"
+            : "Add audio clip"}
+          disabled={mediaFiles.length === 0}
+          onclick={() => (audioModal = { clip: undefined })}>
           <PhPlusDuotone />
         </button>
       </div>
-      <!-- Like the layer popover below: no display utilities on the popover itself -->
-      <div
-        popover
-        id="lyrics-popover-{track.id}"
-        class="dropdown rounded-box bg-base-100 border-base-300 w-72 max-w-[calc(100vw-1rem)] border p-3 text-sm shadow-sm"
-        style="position-anchor:--lyrics-anchor-{track.id};">
-        <div class="flex flex-col gap-2">
-          <label class="input input-sm w-full">
-            <span class="label">Name</span>
-            <input type="text" bind:value={project.lyrics[index].name} />
-          </label>
-          <p class="text-xs opacity-70">
-            Drag a phrase to move it, or its ends to change how long it is. Drag the lines
-            between words to fit them to the singing. Click a word to see how it's sung.
-          </p>
+
+      {#each project.lyrics as track, index (track.id)}
+        <div
+          class="bg-base-200/50 border-base-300 flex items-center gap-1 border-b px-2 text-xs"
+          style="height: {LYRICS_ROW_HEIGHT_PX}px;">
+          <PhMicrophoneStageDuotone class="shrink-0 opacity-60" />
+          <span class="grow truncate font-semibold" title={track.name}>{track.name}</span>
           <button
-            class="btn btn-sm btn-error btn-soft"
-            onclick={() => {
-              if (confirm(`Remove ${track.name}, and all its words?`)) removeLyrics(track.id);
-            }}>
-            <PhTrashDuotone /> Remove
+            popovertarget="lyrics-popover-{track.id}"
+            style="anchor-name:--lyrics-anchor-{track.id}"
+            class="btn btn-ghost btn-xs"
+            aria-label="Edit {track.name}">
+            <PhGearDuotone />
+          </button>
+          <button
+            class="btn btn-ghost btn-xs"
+            aria-label="Add phrase to {track.name}"
+            onclick={() => (phraseModal = { track, phrase: undefined })}>
+            <PhPlusDuotone />
           </button>
         </div>
-      </div>
-    {/each}
+        <!-- Like the layer popover below: no display utilities on the popover itself -->
+        <div
+          popover
+          id="lyrics-popover-{track.id}"
+          class="dropdown rounded-box bg-base-100 border-base-300 w-72 max-w-[calc(100vw-1rem)] border p-3 text-sm shadow-sm"
+          style="position-anchor:--lyrics-anchor-{track.id};">
+          <div class="flex flex-col gap-2">
+            <label class="input input-sm w-full">
+              <span class="label">Name</span>
+              <input type="text" bind:value={project.lyrics[index].name} />
+            </label>
+            <p class="text-xs opacity-70">
+              Drag a phrase to move it, or its ends to change how long it is. Drag the lines
+              between words to fit them to the singing. Click a word to see how it's sung.
+            </p>
+            <button
+              class="btn btn-sm btn-error btn-soft"
+              onclick={() => {
+                if (confirm(`Remove ${track.name}, and all its words?`)) removeLyrics(track.id);
+              }}>
+              <PhTrashDuotone /> Remove
+            </button>
+          </div>
+        </div>
+      {/each}
 
-    {#each project.layers as layer, index (layer.id)}
-      <div
-        class="border-base-300 flex items-center gap-1 border-b px-2 text-xs"
-        class:bg-base-100={layer.id !== activeLayerId}
-        class:bg-base-200={layer.id === activeLayerId}
-        style="height: {ROW_HEIGHT_PX}px;">
-        <span class="grow truncate" title={layerSummary(layer)}>
-          {layerSummary(layer)}
-        </span>
-        <button
-          popovertarget="layer-popover-{layer.id}"
-          style="anchor-name:--layer-anchor-{layer.id}"
-          class="btn btn-ghost btn-xs"
-          aria-label="Edit layer">
-          <PhGearDuotone />
-        </button>
-        <button
-          class="btn btn-ghost btn-xs"
-          aria-label="Add clip ({layer.clips.length} so far)"
-          onclick={() => onRequestAddClip(layer.id)}>
-          <PhPlusDuotone />
-        </button>
-        <button
-          class="btn btn-ghost btn-xs max-sm:hidden"
-          aria-label="Move layer up"
-          disabled={index === 0}
-          onclick={() => moveLayer(index, -1)}>
-          <PhArrowUp />
-        </button>
-        <button
-          class="btn btn-ghost btn-xs max-sm:hidden"
-          aria-label="Move layer down"
-          disabled={index === project.layers.length - 1}
-          onclick={() => moveLayer(index, 1)}>
-          <PhArrowDown />
-        </button>
-        <button
-          class="btn btn-ghost btn-xs max-sm:hidden"
-          aria-label="Remove layer"
-          onclick={() => removeLayer(layer.id)}>
-          <PhTrashDuotone />
-        </button>
-      </div>
+      {#each project.layers as layer, index (layer.id)}
+        <div
+          class="border-base-300 flex items-center gap-1 border-b px-2 text-xs"
+          class:bg-base-100={layer.id !== activeLayerId}
+          class:bg-base-200={layer.id === activeLayerId}
+          style="height: {ROW_HEIGHT_PX}px;">
+          <span class="grow truncate" title={layerSummary(layer)}>
+            {layerSummary(layer)}
+          </span>
+          <button
+            popovertarget="layer-popover-{layer.id}"
+            style="anchor-name:--layer-anchor-{layer.id}"
+            class="btn btn-ghost btn-xs"
+            aria-label="Edit layer">
+            <PhGearDuotone />
+          </button>
+          <button
+            class="btn btn-ghost btn-xs"
+            aria-label="Add clip ({layer.clips.length} so far)"
+            onclick={() => onRequestAddClip(layer.id)}>
+            <PhPlusDuotone />
+          </button>
+          <button
+            class="btn btn-ghost btn-xs max-sm:hidden"
+            aria-label="Move layer up"
+            disabled={index === 0}
+            onclick={() => moveLayer(index, -1)}>
+            <PhArrowUp />
+          </button>
+          <button
+            class="btn btn-ghost btn-xs max-sm:hidden"
+            aria-label="Move layer down"
+            disabled={index === project.layers.length - 1}
+            onclick={() => moveLayer(index, 1)}>
+            <PhArrowDown />
+          </button>
+          <button
+            class="btn btn-ghost btn-xs max-sm:hidden"
+            aria-label="Remove layer"
+            onclick={() => removeLayer(layer.id)}>
+            <PhTrashDuotone />
+          </button>
+        </div>
 
-      <!-- Anchored to the gear button above via CSS anchor positioning (the
+        <!-- Anchored to the gear button above via CSS anchor positioning (the
            same native-popover pattern PatternPicker.svelte already uses) -
            this is where all the "heavy" editing controls live, so the row
            itself never has to grow to fit them.
@@ -744,286 +870,291 @@
            e.g. the Add Layer button) even though it's invisible. All
            layout classes live on the inner wrapper instead, which is only
            ever rendered while its ancestor popover is actually open. -->
-      <div
-        popover
-        id="layer-popover-{layer.id}"
-        class="dropdown rounded-box bg-base-100 border-base-300 w-72 max-w-[calc(100vw-1rem)] border p-3 text-sm shadow-sm"
-        style="position-anchor:--layer-anchor-{layer.id};">
-        <div class="flex flex-col gap-2">
-          <span class="font-semibold">Target</span>
-          <select
-            class="select select-sm"
-            value={layer.target.type}
-            onchange={(e) =>
-              setTargetType(layer, e.currentTarget.value as LayerTarget["type"])}>
-            <option value="all">Everything</option>
-            <option value="model">Model</option>
-            <option value="group">Group</option>
-            <option value="submodel">Submodel</option>
-          </select>
+        <div
+          popover
+          id="layer-popover-{layer.id}"
+          class="dropdown rounded-box bg-base-100 border-base-300 w-72 max-w-[calc(100vw-1rem)] border p-3 text-sm shadow-sm"
+          style="position-anchor:--layer-anchor-{layer.id};">
+          <div class="flex flex-col gap-2">
+            <span class="font-semibold">Target</span>
+            <select
+              class="select select-sm"
+              value={layer.target.type}
+              onchange={(e) =>
+                setTargetType(layer, e.currentTarget.value as LayerTarget["type"])}>
+              <option value="all">Everything</option>
+              <option value="model">Model</option>
+              <option value="group">Group</option>
+              <option value="submodel">Submodel</option>
+            </select>
 
-          {#if layer.target.type === "model"}
-            <select class="select select-sm" bind:value={layer.target.model_id}>
-              {#each layout.models as m (m.id)}
-                <option value={m.id}>{m.name}</option>
-              {/each}
-            </select>
-          {:else if layer.target.type === "group"}
-            <select class="select select-sm" bind:value={layer.target.group_id}>
-              {#each layout.groups as g (g.id)}
-                <option value={g.id}>{g.name}</option>
-              {/each}
-            </select>
-          {:else if layer.target.type === "submodel"}
-            <label class="flex flex-col gap-1">
-              <span class="text-xs opacity-70">Model</span>
-              <select
-                class="select select-sm"
-                value={layer.target.model_id}
-                onchange={(e) => setSubmodelModel(layer, e.currentTarget.value)}>
-                {#each modelsWithSubmodels as m (m.id)}
+            {#if layer.target.type === "model"}
+              <select class="select select-sm" bind:value={layer.target.model_id}>
+                {#each layout.models as m (m.id)}
                   <option value={m.id}>{m.name}</option>
                 {/each}
               </select>
-            </label>
-            <label class="flex flex-col gap-1">
-              <span class="text-xs opacity-70">Submodel</span>
-              <select class="select select-sm" bind:value={layer.target.submodel_id}>
-                {#each submodelsOf(layer.target.model_id) as s (s.id)}
-                  <option value={s.id}>{s.name}</option>
+            {:else if layer.target.type === "group"}
+              <select class="select select-sm" bind:value={layer.target.group_id}>
+                {#each layout.groups as g (g.id)}
+                  <option value={g.id}>{g.name}</option>
                 {/each}
               </select>
+            {:else if layer.target.type === "submodel"}
+              <label class="flex flex-col gap-1">
+                <span class="text-xs opacity-70">Model</span>
+                <select
+                  class="select select-sm"
+                  value={layer.target.model_id}
+                  onchange={(e) => setSubmodelModel(layer, e.currentTarget.value)}>
+                  {#each modelsWithSubmodels as m (m.id)}
+                    <option value={m.id}>{m.name}</option>
+                  {/each}
+                </select>
+              </label>
+              <label class="flex flex-col gap-1">
+                <span class="text-xs opacity-70">Submodel</span>
+                <select class="select select-sm" bind:value={layer.target.submodel_id}>
+                  {#each submodelsOf(layer.target.model_id) as s (s.id)}
+                    <option value={s.id}>{s.name}</option>
+                  {/each}
+                </select>
+              </label>
+            {/if}
+
+            <div class="divider my-0"></div>
+
+            <span class="font-semibold">Blend</span>
+            <select class="select select-sm" bind:value={layer.blend_mode}>
+              {#each BLEND_MODES as mode (mode)}
+                <option value={mode}>{mode}</option>
+              {/each}
+            </select>
+            <label class="flex items-center gap-2">
+              <span class="text-xs opacity-70">Opacity</span>
+              <input
+                type="range"
+                min="0"
+                max="100"
+                bind:value={layer.opacity}
+                class="range range-sm grow" />
+              <span class="w-10 text-right text-xs">{layer.opacity}%</span>
             </label>
-          {/if}
 
-          <div class="divider my-0"></div>
-
-          <span class="font-semibold">Blend</span>
-          <select class="select select-sm" bind:value={layer.blend_mode}>
-            {#each BLEND_MODES as mode (mode)}
-              <option value={mode}>{mode}</option>
-            {/each}
-          </select>
-          <label class="flex items-center gap-2">
-            <span class="text-xs opacity-70">Opacity</span>
-            <input
-              type="range"
-              min="0"
-              max="100"
-              bind:value={layer.opacity}
-              class="range range-sm grow" />
-            <span class="w-10 text-right text-xs">{layer.opacity}%</span>
-          </label>
-
-          <!-- On phones, the row only has room for the gear and adding a clip -->
-          <div class="flex gap-1 sm:hidden">
-            <button
-              class="btn btn-sm grow"
-              disabled={index === 0}
-              onclick={() => moveLayer(index, -1)}>
-              <PhArrowUp /> Up
-            </button>
-            <button
-              class="btn btn-sm grow"
-              disabled={index === project.layers.length - 1}
-              onclick={() => moveLayer(index, 1)}>
-              <PhArrowDown /> Down
-            </button>
-            <button
-              class="btn btn-sm btn-error btn-soft grow"
-              onclick={() => removeLayer(layer.id)}>
-              <PhTrashDuotone /> Remove
-            </button>
+            <!-- On phones, the row only has room for the gear and adding a clip -->
+            <div class="flex gap-1 sm:hidden">
+              <button
+                class="btn btn-sm grow"
+                disabled={index === 0}
+                onclick={() => moveLayer(index, -1)}>
+                <PhArrowUp /> Up
+              </button>
+              <button
+                class="btn btn-sm grow"
+                disabled={index === project.layers.length - 1}
+                onclick={() => moveLayer(index, 1)}>
+                <PhArrowDown /> Down
+              </button>
+              <button
+                class="btn btn-sm btn-error btn-soft grow"
+                onclick={() => removeLayer(layer.id)}>
+                <PhTrashDuotone /> Remove
+              </button>
+            </div>
           </div>
         </div>
-      </div>
-    {/each}
-    <button class="btn btn-sm mt-1 w-full" onclick={addLayer}>
-      <PhPlusDuotone />
-      Add Layer
-    </button>
-    <div class="mt-1 grid gap-1 sm:grid-cols-2">
-      <button class="btn btn-sm" onclick={addLyrics}>
-        <PhMicrophoneStageDuotone />
-        Add Lyrics
+      {/each}
+      <button class="btn btn-sm mt-1 w-full" onclick={addLayer}>
+        <PhPlusDuotone />
+        Add Layer
       </button>
-      <label
-        class="btn btn-sm"
-        title="From an xLights sequence (.xsq) or timing file (.xtiming)">
-        <PhUploadSimpleDuotone />
-        Import Lyrics
-        <input
-          type="file"
-          accept=".xsq,.xtiming"
-          class="hidden"
-          aria-label="Import lyrics"
-          onchange={(e) => importLyricsFrom(e.currentTarget)} />
-      </label>
-    </div>
-  </div>
-  <div class="min-w-0 grow overflow-x-auto">
-    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div
-      style="width: {timelineWidth}px;"
-      class="relative cursor-pointer"
-      onclick={handleSeek}
-      onpointermove={trackHover}
-      onpointerleave={() => (hoverFrame = undefined)}>
-      <div class="border-base-300 relative flex h-6 border-b text-xs">
-        {#each marks as mark (mark.frame)}
-          <div
-            class="border-base-300 absolute top-0 h-full border-l pl-1 whitespace-nowrap"
-            style="left: {mark.frame * pxPerFrame}px;">
-            {mark.label}
-          </div>
-        {/each}
+      <div class="mt-1 grid gap-1 sm:grid-cols-2">
+        <button class="btn btn-sm" onclick={addLyrics}>
+          <PhMicrophoneStageDuotone />
+          Add Lyrics
+        </button>
+        <label
+          class="btn btn-sm"
+          title="From an xLights sequence (.xsq) or timing file (.xtiming)">
+          <PhUploadSimpleDuotone />
+          Import Lyrics
+          <input
+            type="file"
+            accept=".xsq,.xtiming"
+            class="hidden"
+            aria-label="Import lyrics"
+            onchange={(e) => importLyricsFrom(e.currentTarget)} />
+        </label>
       </div>
-
-      {#if hoverFrame !== undefined}
-        <!-- Where the pointer is, in frames and time -->
-        <div
-          class="border-base-content/40 pointer-events-none absolute inset-y-0 z-20 border-l border-dashed"
-          style="left: {hoverFrame * pxPerFrame}px;">
-          <span
-            class="bg-base-content text-base-100 absolute top-0 left-1 rounded-sm px-1 text-xs whitespace-nowrap">
-            {hoverFrame} · {formatTime(hoverFrame, project.step_time_ms)}
-          </span>
-        </div>
-      {/if}
-
+    </div>
+    <div class="grow">
+      <!-- Nothing on the lanes is text to select: Shift-clicking clips would select their
+           names, and dragging them would drag that text instead of the clips -->
+      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
       <div
-        class="bg-base-200 border-base-300 relative border-b"
-        style="height: {ROW_HEIGHT_PX}px;">
-        {#each project.audio_clips as clip (clip.id)}
+        bind:this={lanesEl}
+        style="width: {timelineWidth}px;"
+        class="relative cursor-pointer select-none"
+        onclick={handleSeek}
+        onpointermove={trackHover}
+        onpointerleave={() => (hoverFrame = undefined)}>
+        <!-- Held at the top as the lanes scroll -->
+        <div class="bg-base-100 border-base-300 sticky top-0 z-30 flex h-6 border-b text-xs">
+          {#each marks as mark (mark.frame)}
+            <div
+              class="border-base-300 absolute top-0 h-full border-l pl-1 whitespace-nowrap"
+              style="left: {mark.frame * pxPerFrame}px;">
+              {mark.label}
+            </div>
+          {/each}
+        </div>
+
+        {#if hoverFrame !== undefined}
+          <!-- Where the pointer is, in frames and time -->
+          <div
+            class="border-base-content/40 pointer-events-none absolute inset-y-0 z-35 border-l border-dashed"
+            style="left: {hoverFrame * pxPerFrame}px;">
+            <span
+              class="bg-base-content text-base-100 absolute top-0 left-1 rounded-sm px-1 text-xs whitespace-nowrap">
+              {hoverFrame} · {formatTime(hoverFrame, project.step_time_ms)}
+            </span>
+          </div>
+        {/if}
+
+        <div
+          class="bg-base-200 border-base-300 relative border-b"
+          style="height: {ROW_HEIGHT_PX}px;">
+          {#each project.audio_clips as clip (clip.id)}
+            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+            <div
+              class="bg-secondary/70 text-secondary-content absolute top-0 h-full cursor-grab touch-none overflow-hidden rounded-sm px-1 text-xs whitespace-nowrap active:cursor-grabbing"
+              style="left: {clip.start_frame * pxPerFrame}px; width: {clip.length_frames *
+                pxPerFrame}px; "
+              onclick={(e) => e.stopPropagation()}
+              onpointerdown={(e) => startAudioDrag(e, clip)}
+              onpointermove={onAudioDragMove}
+              onpointerup={endAudioDrag}>
+              <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+              <div
+                class="absolute top-0 left-0 z-10 h-full w-1.5 cursor-ew-resize touch-none pointer-coarse:w-4"
+                onclick={(e) => e.stopPropagation()}
+                onpointerdown={(e) => startAudioResize(e, clip, "left")}
+                onpointermove={onAudioResizeMove}
+                onpointerup={endAudioResize}>
+              </div>
+              <AudioWaveform
+                file={clip.file}
+                sourceOffsetSeconds={clip.source_offset_seconds}
+                lengthFrames={clip.length_frames}
+                stepTimeMs={project.step_time_ms}
+                widthPx={clip.length_frames * pxPerFrame}
+                heightPx={ROW_HEIGHT_PX} />
+              <span class="relative z-10">{clip.file}</span>
+              <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+              <div
+                class="absolute top-0 right-0 z-10 h-full w-1.5 cursor-ew-resize touch-none pointer-coarse:w-4"
+                onclick={(e) => e.stopPropagation()}
+                onpointerdown={(e) => startAudioResize(e, clip, "right")}
+                onpointermove={onAudioResizeMove}
+                onpointerup={endAudioResize}>
+              </div>
+            </div>
+          {/each}
+        </div>
+
+        {#each project.lyrics as track, index (track.id)}
+          <LyricsLane
+            bind:track={project.lyrics[index]}
+            {pxPerFrame}
+            {snapFrame}
+            {dictionary}
+            onEditPhrase={(phrase) => (phraseModal = { track: project.lyrics[index], phrase })}
+            onEditWord={async (phrase, i) => {
+              if (await useDictionary()) {
+                wordModal = { track: project.lyrics[index], word: phrase.words[i].text };
+              }
+            }} />
+        {/each}
+
+        {#each project.layers as layer (layer.id)}
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
           <div
-            class="bg-secondary/70 text-secondary-content absolute top-0 h-full cursor-grab touch-none overflow-hidden rounded-sm px-1 text-xs whitespace-nowrap active:cursor-grabbing"
-            style="left: {clip.start_frame * pxPerFrame}px; width: {clip.length_frames *
-              pxPerFrame}px; "
-            onclick={(e) => e.stopPropagation()}
-            onpointerdown={(e) => startAudioDrag(e, clip)}
-            onpointermove={onAudioDragMove}
-            onpointerup={endAudioDrag}>
-            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-            <div
-              class="absolute top-0 left-0 z-10 h-full w-1.5 cursor-ew-resize touch-none pointer-coarse:w-4"
-              onclick={(e) => e.stopPropagation()}
-              onpointerdown={(e) => startAudioResize(e, clip, "left")}
-              onpointermove={onAudioResizeMove}
-              onpointerup={endAudioResize}>
-            </div>
-            <AudioWaveform
-              file={clip.file}
-              sourceOffsetSeconds={clip.source_offset_seconds}
-              lengthFrames={clip.length_frames}
-              stepTimeMs={project.step_time_ms}
-              widthPx={clip.length_frames * pxPerFrame}
-              heightPx={ROW_HEIGHT_PX} />
-            <span class="relative z-10">{clip.file}</span>
-            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-            <div
-              class="absolute top-0 right-0 z-10 h-full w-1.5 cursor-ew-resize touch-none pointer-coarse:w-4"
-              onclick={(e) => e.stopPropagation()}
-              onpointerdown={(e) => startAudioResize(e, clip, "right")}
-              onpointermove={onAudioResizeMove}
-              onpointerup={endAudioResize}>
-            </div>
+            class="border-base-300 relative border-b"
+            class:bg-base-100={layer.id !== activeLayerId}
+            class:bg-base-200={layer.id === activeLayerId}
+            style="height: {ROW_HEIGHT_PX}px;"
+            onclick={() => onPickLayer(layer.id)}>
+            {#each ghosts.filter((g) => g.layerId === layer.id) as ghost, i (i)}
+              <div
+                class="pointer-events-none absolute top-0 z-10 h-full rounded-sm border-2 border-dashed {ghostsFit
+                  ? 'border-success bg-success/20'
+                  : 'border-error bg-error/20'}"
+                style="left: {ghost.start_frame * pxPerFrame}px; width: {ghost.length_frames *
+                  pxPerFrame}px;">
+              </div>
+            {/each}
+            {#each layer.clips as clip (clip.id)}
+              {@const selected = selectedIds.includes(clip.id)}
+              {@const leaving =
+                dragging?.shifted && !dragging.shifted.copy && dragging.ids.includes(clip.id)}
+              <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+              <div
+                class="text-primary-content absolute top-0 h-full cursor-grab touch-none overflow-hidden rounded-sm px-1 text-xs whitespace-nowrap active:cursor-grabbing {selected
+                  ? 'bg-primary ring-accent ring-2 ring-inset'
+                  : 'bg-primary/70'} {leaving ? 'opacity-40' : ''}"
+                style="left: {clip.start_frame * pxPerFrame}px; width: {clip.length_frames *
+                  pxPerFrame}px;"
+                data-clip={clip.id}
+                aria-selected={selected}
+                onclick={(e) => e.stopPropagation()}
+                ondblclick={(e) => {
+                  e.stopPropagation();
+                  onOpenClip(layer.id, clip);
+                }}
+                onpointerdown={(e) => startDrag(e, clip, layer)}
+                onpointermove={onDragMove}
+                onpointerup={(e) => endDrag(e, layer.id)}>
+                <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+                <div
+                  class="absolute top-0 left-0 h-full w-1.5 cursor-ew-resize touch-none pointer-coarse:w-4"
+                  onclick={(e) => e.stopPropagation()}
+                  onpointerdown={(e) => startResize(e, clip, layer, "left")}
+                  onpointermove={onResizeMove}
+                  onpointerup={endResize}>
+                </div>
+                <!-- Shading over the frames of its transitions -->
+                {#if clip.transition_in}
+                  <div
+                    class="from-base-content/50 pointer-events-none absolute inset-y-0 left-0 bg-linear-to-r to-transparent"
+                    style="width: {Math.min(clip.transition_in.frames, clip.length_frames) *
+                      pxPerFrame}px;">
+                  </div>
+                {/if}
+                {#if clip.transition_out}
+                  <div
+                    class="from-base-content/50 pointer-events-none absolute inset-y-0 right-0 bg-linear-to-l to-transparent"
+                    style="width: {Math.min(clip.transition_out.frames, clip.length_frames) *
+                      pxPerFrame}px;">
+                  </div>
+                {/if}
+                {effectName(clip.effect)}
+                <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+                <div
+                  class="absolute top-0 right-0 h-full w-1.5 cursor-ew-resize touch-none pointer-coarse:w-4"
+                  onclick={(e) => e.stopPropagation()}
+                  onpointerdown={(e) => startResize(e, clip, layer, "right")}
+                  onpointermove={onResizeMove}
+                  onpointerup={endResize}>
+                </div>
+              </div>
+            {/each}
           </div>
         {/each}
-      </div>
 
-      {#each project.lyrics as track, index (track.id)}
-        <LyricsLane
-          bind:track={project.lyrics[index]}
-          {pxPerFrame}
-          {snapFrame}
-          {dictionary}
-          onEditPhrase={(phrase) => (phraseModal = { track: project.lyrics[index], phrase })}
-          onEditWord={async (phrase, i) => {
-            if (await useDictionary()) {
-              wordModal = { track: project.lyrics[index], word: phrase.words[i].text };
-            }
-          }} />
-      {/each}
-
-      {#each project.layers as layer (layer.id)}
-        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
         <div
-          class="border-base-300 relative border-b"
-          class:bg-base-100={layer.id !== activeLayerId}
-          class:bg-base-200={layer.id === activeLayerId}
-          style="height: {ROW_HEIGHT_PX}px;"
-          onclick={() => onPickLayer(layer.id)}>
-          {#each ghosts.filter((g) => g.layerId === layer.id) as ghost, i (i)}
-            <div
-              class="pointer-events-none absolute top-0 z-10 h-full rounded-sm border-2 border-dashed {ghostsFit
-                ? 'border-success bg-success/20'
-                : 'border-error bg-error/20'}"
-              style="left: {ghost.start_frame * pxPerFrame}px; width: {ghost.length_frames *
-                pxPerFrame}px;">
-            </div>
-          {/each}
-          {#each layer.clips as clip (clip.id)}
-            {@const selected = selectedIds.includes(clip.id)}
-            {@const leaving =
-              dragging?.shifted && !dragging.shifted.copy && dragging.ids.includes(clip.id)}
-            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-            <div
-              class="text-primary-content absolute top-0 h-full cursor-grab touch-none overflow-hidden rounded-sm px-1 text-xs whitespace-nowrap active:cursor-grabbing {selected
-                ? 'bg-primary ring-accent ring-2 ring-inset'
-                : 'bg-primary/70'} {leaving ? 'opacity-40' : ''}"
-              style="left: {clip.start_frame * pxPerFrame}px; width: {clip.length_frames *
-                pxPerFrame}px;"
-              data-clip={clip.id}
-              aria-selected={selected}
-              onclick={(e) => e.stopPropagation()}
-              ondblclick={(e) => {
-                e.stopPropagation();
-                onOpenClip(layer.id, clip);
-              }}
-              onpointerdown={(e) => startDrag(e, clip, layer)}
-              onpointermove={onDragMove}
-              onpointerup={(e) => endDrag(e, layer.id)}>
-              <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-              <div
-                class="absolute top-0 left-0 h-full w-1.5 cursor-ew-resize touch-none pointer-coarse:w-4"
-                onclick={(e) => e.stopPropagation()}
-                onpointerdown={(e) => startResize(e, clip, layer, "left")}
-                onpointermove={onResizeMove}
-                onpointerup={endResize}>
-              </div>
-              <!-- Shading over the frames of its transitions -->
-              {#if clip.transition_in}
-                <div
-                  class="from-base-content/50 pointer-events-none absolute inset-y-0 left-0 bg-linear-to-r to-transparent"
-                  style="width: {Math.min(clip.transition_in.frames, clip.length_frames) *
-                    pxPerFrame}px;">
-                </div>
-              {/if}
-              {#if clip.transition_out}
-                <div
-                  class="from-base-content/50 pointer-events-none absolute inset-y-0 right-0 bg-linear-to-l to-transparent"
-                  style="width: {Math.min(clip.transition_out.frames, clip.length_frames) *
-                    pxPerFrame}px;">
-                </div>
-              {/if}
-              {effectName(clip.effect)}
-              <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-              <div
-                class="absolute top-0 right-0 h-full w-1.5 cursor-ew-resize touch-none pointer-coarse:w-4"
-                onclick={(e) => e.stopPropagation()}
-                onpointerdown={(e) => startResize(e, clip, layer, "right")}
-                onpointermove={onResizeMove}
-                onpointerup={endResize}>
-              </div>
-            </div>
-          {/each}
+          class="bg-error pointer-events-none absolute top-0 z-35 h-full w-0.5"
+          style="left: {currentFrame * pxPerFrame}px;">
         </div>
-      {/each}
-
-      <div
-        class="bg-error pointer-events-none absolute top-0 z-20 h-full w-0.5"
-        style="left: {currentFrame * pxPerFrame}px;">
       </div>
     </div>
   </div>

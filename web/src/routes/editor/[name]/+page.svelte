@@ -63,7 +63,7 @@
     normalizeProject,
     totalFrames,
   } from "#lib/sequenceProject.js";
-  import { historyKey, isTyping } from "#lib/shortcuts.js";
+  import { historyKey, isPlayKey, isTyping } from "#lib/shortcuts.js";
   import { createPreviewChannel, patterns } from "#lib/stores.js";
   import { formatTime } from "#lib/timecode.js";
   import { newId, notify, updateStatus } from "#lib/utils.js";
@@ -101,7 +101,14 @@
 
   function onkeydown(e: KeyboardEvent) {
     // A dialog's changes aren't in the project until it's saved
-    if (!history || isTyping(e) || document.querySelector("dialog[open]")) return;
+    if (!history || document.querySelector("dialog[open]")) return;
+    if (isPlayKey(e)) {
+      // Not clicking a button that has the focus, or scrolling the page
+      e.preventDefault();
+      togglePlaying();
+      return;
+    }
+    if (isTyping(e)) return;
     const action = historyKey(e);
     if (action) {
       if (action === "undo") undo();
@@ -158,6 +165,50 @@
   let playing = $state(false);
   let selectedSceneName = $state("");
   let sceneRef: ReturnType<typeof VirtualDisplay> | undefined = $state();
+
+  // --- how much of the window the preview has, when the editor fills it ---
+  const PREVIEW_HEIGHT_KEY = "editor-preview-height";
+  const MIN_PREVIEW_PX = 120;
+  /** Room kept for the timeline below the preview */
+  const MIN_TIMELINE_PX = 240;
+  let innerHeight = $state(typeof window === "undefined" ? 900 : window.innerHeight);
+  let innerWidth = $state(typeof window === "undefined" ? 1280 : window.innerWidth);
+  // Tailwind's lg, where the editor fills the window
+  const isLarge = $derived(innerWidth >= 1024);
+  let wantedPreviewHeight = $state(
+    Number(globalThis.localStorage?.getItem(PREVIEW_HEIGHT_KEY)) || 360,
+  );
+  const previewHeight = $derived(
+    Math.round(
+      Math.max(
+        MIN_PREVIEW_PX,
+        Math.min(wantedPreviewHeight, innerHeight - MIN_TIMELINE_PX - 200),
+      ),
+    ),
+  );
+  let resizingPreview: { y: number; from: number } | undefined;
+
+  function startResizePreview(e: PointerEvent) {
+    resizingPreview = { y: e.clientY, from: previewHeight };
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+  }
+  function resizePreview(e: PointerEvent) {
+    if (resizingPreview)
+      wantedPreviewHeight = resizingPreview.from + e.clientY - resizingPreview.y;
+  }
+  function endResizePreview() {
+    if (!resizingPreview) return;
+    resizingPreview = undefined;
+    wantedPreviewHeight = previewHeight;
+    localStorage.setItem(PREVIEW_HEIGHT_KEY, String(previewHeight));
+  }
+  function nudgePreview(e: KeyboardEvent) {
+    const by = { ArrowUp: -20, ArrowDown: 20 }[e.key];
+    if (!by) return;
+    e.preventDefault();
+    wantedPreviewHeight = previewHeight + by;
+    localStorage.setItem(PREVIEW_HEIGHT_KEY, String(previewHeight + by));
+  }
 
   // Timeline view preferences - not persisted to the project document.
   let pxPerFrame = $state(4);
@@ -731,7 +782,11 @@
 </script>
 
 <!-- Clips copied in another tab can be pasted here -->
-<svelte:window {onkeydown} onstorage={() => (clipBoard = loadClipBoard())} />
+<svelte:window
+  {onkeydown}
+  bind:innerHeight
+  bind:innerWidth
+  onstorage={() => (clipBoard = loadClipBoard())} />
 
 <svelte:document onvisibilitychange={reloadLayout} />
 
@@ -739,63 +794,87 @@
   <title>LEDPlayr: Sequence Editor - {projectName}</title>
 </svelte:head>
 
-<div class="flex grow flex-col gap-4 p-5">
-  <div class="flex flex-col gap-1">
-    <div class="text-base-content/60 flex items-center gap-1 text-sm">
-      <a href={resolve("/editor")} class="hover:text-primary flex items-center gap-1">
+<!-- On a big enough screen the editor fills the window, and only the timeline scrolls -->
+<div class="flex grow flex-col gap-3 p-5 lg:h-dvh lg:overflow-hidden">
+  <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+    <div class="flex min-w-0 items-center gap-2">
+      <a
+        href={resolve("/editor")}
+        class="text-base-content/60 hover:text-primary flex shrink-0 items-center gap-1 text-sm">
         <PhArrowLeft />
         Sequence Editor
       </a>
       <span class="opacity-50">/</span>
-      <span class="text-base-content font-semibold">{projectName}</span>
-    </div>
-
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <h1 class="text-2xl">{projectName}</h1>
-
-      {#if project && index}
-        <div class="flex flex-wrap items-center gap-2">
-          {#if history?.dirty}
-            <span class="badge badge-warning">Not saved</span>
-          {/if}
-          {#if history}
-            <UndoRedo
-              canUndo={history.canUndo}
-              canRedo={history.canRedo}
-              onUndo={undo}
-              onRedo={redo} />
-          {/if}
-          <button class="btn btn-primary btn-sm" disabled={saving} onclick={save}>
-            <PhFloppyDiskDuotone />
-            Save
-          </button>
-          <button class="btn btn-secondary btn-sm" disabled={baking} onclick={() => bake()}>
-            <PhFireDuotone />
-            {baking ? `Baking ${Math.round(bakeProgress * 100)}%` : "Bake"}
-          </button>
-          <button
-            class="btn btn-sm"
-            disabled={baking}
-            onclick={() => bake(true)}
-            title="Bake, then play it once on the real lights">
-            <PhLightbulbFilamentDuotone />
-            Bake and play
-          </button>
-          <button class="btn btn-sm" onclick={popOut}>
-            <PhArrowSquareOutDuotone />
-            Pop out
-          </button>
-          <a
-            class="btn btn-sm"
-            href={resolve("/layout")}
-            target="_blank"
-            title="Opens the layout in another tab. Changes appear here when you come back.">
-            <PhUsersThreeDuotone />
-            Edit Groups
-          </a>
-        </div>
+      <h1 class="truncate text-xl font-semibold">{projectName}</h1>
+      {#if history?.dirty}
+        <span class="badge badge-warning badge-sm shrink-0">Not saved</span>
       {/if}
     </div>
+
+    {#if project && index}
+      <!-- The project bar: playing it, and what's done with the whole project -->
+      <div class="flex flex-wrap items-center gap-2" role="toolbar" aria-label="Project">
+        <button
+          class="btn btn-sm"
+          onclick={togglePlaying}
+          aria-label={playing ? "Pause" : "Play"}
+          title="Space">
+          {#if playing}
+            <PhPauseDuotone />
+            Pause
+          {:else}
+            <PhPlayDuotone />
+            Play
+          {/if}
+        </button>
+        <span class="text-base-content/60 text-sm tabular-nums">
+          Frame {currentFrame} · {formatTime(currentFrame, project.step_time_ms)}
+        </span>
+        <label class="select select-sm w-auto shrink-0">
+          <span class="label">Frame rate</span>
+          <select
+            value={project.step_time_ms}
+            onchange={(e) => setFrameRate(Number(e.currentTarget.value))}>
+            {#each FRAME_RATES as rate (rate.stepTimeMs)}
+              <option value={rate.stepTimeMs}>{rate.label}</option>
+            {/each}
+            {#if !usualRate}
+              <option value={project.step_time_ms}>
+                {Math.round(100000 / project.step_time_ms) / 100} fps
+              </option>
+            {/if}
+          </select>
+        </label>
+        <button class="btn btn-primary btn-sm" disabled={saving} onclick={save} title="Ctrl+S">
+          <PhFloppyDiskDuotone />
+          Save
+        </button>
+        <button class="btn btn-secondary btn-sm" disabled={baking} onclick={() => bake()}>
+          <PhFireDuotone />
+          {baking ? `Baking ${Math.round(bakeProgress * 100)}%` : "Bake"}
+        </button>
+        <button
+          class="btn btn-sm"
+          disabled={baking}
+          onclick={() => bake(true)}
+          title="Bake, then play it once on the real lights">
+          <PhLightbulbFilamentDuotone />
+          Bake and play
+        </button>
+        <button class="btn btn-sm" onclick={popOut}>
+          <PhArrowSquareOutDuotone />
+          Pop out
+        </button>
+        <a
+          class="btn btn-sm"
+          href={resolve("/layout")}
+          target="_blank"
+          title="Opens the layout in another tab. Changes appear here when you come back.">
+          <PhUsersThreeDuotone />
+          Edit Groups
+        </a>
+      </div>
+    {/if}
   </div>
 
   {#if project && index}
@@ -819,7 +898,7 @@
          so this element deliberately has no reactive `src` attribute. -->
     <audio bind:this={audioEl}></audio>
 
-    <Panel title="Preview">
+    <Panel title="Preview" class="shrink-0">
       {#snippet headerRight()}
         {#if !poppedOut}
           <label class="select select-sm">
@@ -848,7 +927,10 @@
           </div>
         </div>
       {:else}
-        <div class="h-[45vh] min-h-60 w-full overflow-hidden rounded-lg bg-neutral-900">
+        <div
+          class="w-full overflow-hidden rounded-lg bg-neutral-900 max-lg:h-[45vh] max-lg:min-h-60"
+          style:height={isLarge ? `${previewHeight}px` : undefined}
+          data-testid="preview">
           <Canvas>
             <VirtualDisplay {index} {colors} {meshes} bind:this={sceneRef} />
           </Canvas>
@@ -856,76 +938,35 @@
       {/if}
     </Panel>
 
-    <Panel title="Playback">
-      <div class="flex flex-wrap items-center gap-4">
-        <button
-          class="btn btn-sm"
-          onclick={togglePlaying}
-          aria-label={playing ? "Pause" : "Play"}>
-          {#if playing}
-            <PhPauseDuotone />
-            Pause
-          {:else}
-            <PhPlayDuotone />
-            Play
-          {/if}
-        </button>
-        <span class="text-sm text-gray-500 tabular-nums">
-          Frame {currentFrame} · {formatTime(currentFrame, project.step_time_ms)}
-        </span>
-
-        <label class="select select-sm w-auto shrink-0">
-          <span class="label">Frame rate</span>
-          <select
-            value={project.step_time_ms}
-            onchange={(e) => setFrameRate(Number(e.currentTarget.value))}>
-            {#each FRAME_RATES as rate (rate.stepTimeMs)}
-              <option value={rate.stepTimeMs}>{rate.label}</option>
-            {/each}
-            {#if !usualRate}
-              <option value={project.step_time_ms}>
-                {Math.round(100000 / project.step_time_ms) / 100} fps
-              </option>
-            {/if}
-          </select>
-        </label>
-
-        <label class="flex items-center gap-2 text-sm">
-          Zoom
-          <input
-            type="range"
-            min="1"
-            max="20"
-            bind:value={pxPerFrame}
-            class="range range-sm w-32" />
-        </label>
-
-        <label class="flex items-center gap-2 text-sm">
-          Snap
-          <input type="checkbox" bind:checked={snapEnabled} class="toggle toggle-sm" />
-        </label>
-
-        <label
-          class="flex items-center gap-2 text-sm"
-          title="Count the ruler, and snap clips, in seconds">
-          Seconds
-          <input
-            type="checkbox"
-            checked={rulerUnits === "seconds"}
-            onchange={(e) => (rulerUnits = e.currentTarget.checked ? "seconds" : "frames")}
-            class="toggle toggle-sm" />
-        </label>
-
-        <span class="text-base-content/60 ml-auto text-sm">
-          {project.audio_clips.length > 0
-            ? `${project.audio_clips.length} audio clip${project.audio_clips.length === 1 ? "" : "s"}`
-            : "No audio clips"}
-        </span>
+    {#if !poppedOut}
+      <!-- Dragged to share the window between the preview and the timeline -->
+      <!-- A focusable separator can be moved, though Svelte counts it as static -->
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+      <div
+        class="group -my-2 flex h-3 shrink-0 cursor-row-resize touch-none items-center justify-center max-lg:hidden"
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label="Preview size"
+        aria-valuenow={previewHeight}
+        aria-valuemin={MIN_PREVIEW_PX}
+        tabindex="0"
+        onpointerdown={startResizePreview}
+        onpointermove={resizePreview}
+        onpointerup={endResizePreview}
+        onpointercancel={endResizePreview}
+        onkeydown={nudgePreview}>
+        <div
+          class="bg-base-content/20 group-hover:bg-primary group-focus-visible:bg-primary h-1 w-16 rounded-full">
+        </div>
       </div>
-    </Panel>
+    {/if}
 
     {#snippet timelineTools()}
-      <div class="flex flex-wrap items-center justify-end gap-1">
+      <!-- The timeline bar: changing what's on it, and how it's shown -->
+      <div
+        class="flex flex-wrap items-center justify-end gap-1"
+        role="toolbar"
+        aria-label="Timeline">
         {#if selection.length > 0}
           <span class="text-base-content/60 mr-1 text-xs">
             {clipCount(selection.length)} selected
@@ -957,9 +998,46 @@
           <PhClipboardTextDuotone />
           Paste
         </button>
+        <div class="divider divider-horizontal mx-0.5"></div>
+        {#if history}
+          <UndoRedo
+            size="btn-xs"
+            canUndo={history.canUndo}
+            canRedo={history.canRedo}
+            onUndo={undo}
+            onRedo={redo} />
+        {/if}
+        <div class="divider divider-horizontal mx-0.5"></div>
+        <label class="flex items-center gap-2 text-xs">
+          Zoom
+          <input
+            type="range"
+            min="1"
+            max="20"
+            bind:value={pxPerFrame}
+            class="range range-xs w-24" />
+        </label>
+        <label class="ml-2 flex items-center gap-1 text-xs">
+          Snap
+          <input type="checkbox" bind:checked={snapEnabled} class="toggle toggle-xs" />
+        </label>
+        <label
+          class="ml-2 flex items-center gap-1 text-xs"
+          title="Count the ruler, and snap clips, in seconds">
+          Seconds
+          <input
+            type="checkbox"
+            checked={rulerUnits === "seconds"}
+            onchange={(e) => (rulerUnits = e.currentTarget.checked ? "seconds" : "frames")}
+            class="toggle toggle-xs" />
+        </label>
       </div>
     {/snippet}
-    <Panel title="Timeline" headerRight={timelineTools}>
+    <Panel
+      title="Timeline"
+      headerRight={timelineTools}
+      class="flex flex-col max-lg:h-[75dvh] lg:min-h-0 lg:grow"
+      bodyClass="min-h-0 grow">
       <Timeline
         bind:project
         bind:busy={timelineBusy}

@@ -8,6 +8,10 @@
     collapsible?: boolean;
     open?: boolean;
     headerRight?: Snippet;
+    /** For the panel itself, such as to fill the space it's in */
+    class?: string;
+    /** For what's in it */
+    bodyClass?: string;
     children: Snippet;
   }
 
@@ -16,6 +20,8 @@
     collapsible = false,
     open = $bindable(false),
     headerRight,
+    class: cls = "",
+    bodyClass = "p-4",
     children,
   }: Props = $props();
 </script>
@@ -33,14 +39,14 @@
   {/if}
 {/snippet}
 
-<div class="border-base-300 bg-base-100 rounded-xl border">
+<div class="border-base-300 bg-base-100 rounded-xl border {cls}">
   {#if collapsible}
     <details class="group" bind:open>
       <summary
         class="border-base-300 flex cursor-pointer list-none items-center justify-between gap-2 border-b px-4 py-3 marker:content-none">
         {@render head()}
       </summary>
-      <div class="p-4">
+      <div class={bodyClass}>
         {@render children()}
       </div>
     </details>
@@ -48,7 +54,7 @@
     <div class="border-base-300 flex items-center justify-between gap-2 border-b px-4 py-3">
       {@render head()}
     </div>
-    <div class="p-4">
+    <div class={bodyClass}>
       {@render children()}
     </div>
   {/if}

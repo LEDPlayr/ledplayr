@@ -25,11 +25,18 @@ Layers are drawn in the order they're listed, so each covers the ones above it. 
 Add. Its **opacity** lets the layers below show through. Clips on the same layer can't
 overlap.
 
+The bar at the top plays the project, changes its frame rate, and saves, bakes or pops
+out the preview. **Save** keeps the project. It isn't played anywhere until it's baked.
+
 The preview shows the sequence on the layout, with the mesh if there is one. Look from
 any camera chosen in **Camera**. **Pop out** opens it in its own window, such as on
-another screen. The ruler counts in frames, or in seconds.
+another screen. On a big enough screen the editor fills the window: drag the bar under
+the preview to give it more or less of it, and it stays that size.
 
-**Save** keeps the project. It isn't played anywhere until it's baked.
+The timeline scrolls by itself, keeping the ruler and the layers' names in view. The
+wheel scrolls up and down, Shift and the wheel from side to side, and dragging with the
+middle button moves it about. Its toolbar edits clips, and sets the zoom, **Snap**, and
+whether the ruler counts in frames or seconds.
 
 ### Editing clips
 
@@ -40,7 +47,8 @@ it. Drag a clip to move it, or drag either end to make it longer or shorter.
 Drag a clip up or down to move it to another layer. Selected clips are dragged
 together. Hold Ctrl as you let go, or Option on a Mac, to drop a copy and leave the
 clips where they were. An outline shows where they'll go, in red if they won't fit, and
-then nothing moves.
+then nothing moves. Dragging anything near an edge of the timeline scrolls it, to take
+it further than can be seen.
 
 When clips are selected, the timeline's toolbar can **Edit**, **Copy**, **Duplicate**
 or **Delete** them. **Paste** puts copied clips at the playhead, with the top one on the
@@ -75,6 +83,7 @@ clip with transitions are shaded on the timeline.
 
 | Key | Does |
 | --- | --- |
+| Space | Play or pause |
 | Ctrl+Z | Undo |
 | Ctrl+Shift+Z or Ctrl+Y | Redo |
 | Ctrl+S | Save |
