@@ -940,6 +940,10 @@ export type SyncRef = {
  * The device LEDPlayr is running on
  */
 export type System = {
+  /**
+   * When this LEDPlayr was built, in RFC 3339, if it's known
+   */
+  built?: string | null;
   hostname: string;
   kernel: string;
   /**

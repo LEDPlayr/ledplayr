@@ -180,6 +180,8 @@
         {$sysInfo?.version ?? "Unknown"} ·
         <a class="link" href={resolve("/release-notes")}>Release notes</a>
       </dd>
+      <dt class="font-semibold">Built</dt>
+      <dd>{$sysInfo?.built ? new Date($sysInfo.built).toLocaleString() : "Unknown"}</dd>
       <dt class="font-semibold">Computer</dt>
       <dd>{$sysInfo?.hostname ?? "Unknown"}</dd>
       <dt class="font-semibold">Operating system</dt>

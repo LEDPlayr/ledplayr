@@ -15,6 +15,9 @@ pub struct System {
     /// LEDPlayr's version
     #[schema(example = "v0.5.0")]
     pub version: String,
+    /// When this LEDPlayr was built, in RFC 3339, if it's known
+    #[schema(example = "2026-12-14T10:31:26+00:00")]
+    pub built: Option<String>,
     #[schema(example = "Debian GNU/Linux 12 (bookworm)")]
     pub os: Option<String>,
     #[schema(example = "6.4.4")]

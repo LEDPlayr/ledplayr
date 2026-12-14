@@ -31,6 +31,9 @@ pub async fn get_system() -> Response {
         version: built_info::GIT_VERSION
             .unwrap_or(built_info::PKG_VERSION)
             .into(),
+        built: chrono::DateTime::parse_from_rfc2822(built_info::BUILT_TIME_UTC)
+            .ok()
+            .map(|t| t.to_rfc3339()),
         os,
         kernel: uname.release().to_string_lossy().into(),
         load: sys.load_average().ok().map(|l| l.one),

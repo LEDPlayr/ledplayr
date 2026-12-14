@@ -6195,6 +6195,14 @@
           "kernel"
         ],
         "properties": {
+          "built": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When this LEDPlayr was built, in RFC 3339, if it's known",
+            "example": "2026-12-14T10:31:26+00:00"
+          },
           "hostname": {
             "type": "string",
             "example": "raspberrypi"
