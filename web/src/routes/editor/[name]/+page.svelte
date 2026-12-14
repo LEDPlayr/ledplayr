@@ -4,23 +4,31 @@
   import type { ClipBoard, Placement } from "#lib/clipEdit.js";
   import type { ClipModalTarget } from "#lib/components/sequence/ClipModal.svelte";
   import type { Tool } from "#lib/components/sequence/Timeline.svelte";
+  import type { Edge } from "#lib/groupEdit.js";
   import type { Clip, SequenceProject } from "#lib/sequenceProject.js";
   import type { RulerUnits } from "#lib/timecode.js";
 
+  import PhAlignLeftSimpleDuotone from "~icons/ph/align-left-simple-duotone";
+  import PhAlignRightSimpleDuotone from "~icons/ph/align-right-simple-duotone";
+  import PhArrowArcLeftDuotone from "~icons/ph/arrow-arc-left-duotone";
+  import PhArrowArcRightDuotone from "~icons/ph/arrow-arc-right-duotone";
   import PhArrowLeft from "~icons/ph/arrow-left";
   import PhArrowSquareInDuotone from "~icons/ph/arrow-square-in-duotone";
   import PhArrowSquareOutDuotone from "~icons/ph/arrow-square-out-duotone";
   import PhClipboardTextDuotone from "~icons/ph/clipboard-text-duotone";
   import PhCopyDuotone from "~icons/ph/copy-duotone";
-  import PhCopySimpleDuotone from "~icons/ph/copy-simple-duotone";
   import PhCursorDuotone from "~icons/ph/cursor-duotone";
   import PhFireDuotone from "~icons/ph/fire-duotone";
   import PhFloppyDiskDuotone from "~icons/ph/floppy-disk-duotone";
   import PhHandDuotone from "~icons/ph/hand-duotone";
   import PhLightbulbFilamentDuotone from "~icons/ph/lightbulb-filament-duotone";
+  import PhMagnetDuotone from "~icons/ph/magnet-duotone";
+  import PhMagnifyingGlassDuotone from "~icons/ph/magnifying-glass-duotone";
   import PhNotePencilDuotone from "~icons/ph/note-pencil-duotone";
   import PhPauseDuotone from "~icons/ph/pause-duotone";
   import PhPlayDuotone from "~icons/ph/play-duotone";
+  import PhStackPlusDuotone from "~icons/ph/stack-plus-duotone";
+  import PhTimerDuotone from "~icons/ph/timer-duotone";
   import PhTrashDuotone from "~icons/ph/trash-duotone";
   import PhUsersThreeDuotone from "~icons/ph/users-three-duotone";
 
@@ -50,8 +58,9 @@
   import Panel from "#lib/components/Panel.svelte";
   import ClipModal from "#lib/components/sequence/ClipModal.svelte";
   import Timeline from "#lib/components/sequence/Timeline.svelte";
-  import UndoRedo from "#lib/components/UndoRedo.svelte";
+  import ToolButton from "#lib/components/ToolButton.svelte";
   import VirtualDisplay from "#lib/components/VirtualDisplay.svelte";
+  import { alignToFrame, describeAligned } from "#lib/groupEdit.js";
   import { SnapshotHistory } from "#lib/history.svelte.js";
   import { importedFrames, loadImportedFrames } from "#lib/importedFrames.js";
   import { indexLayout, loadLayout } from "#lib/layout.js";
@@ -133,6 +142,8 @@
     else if (!ctrl && (key === "delete" || key === "backspace") && any) deleteSelection();
     else if (!ctrl && key === "enter" && selection.length === 1 && !onControl) openSelection();
     else if (key === "escape" && any) selectedIds = [];
+    else if (!ctrl && !e.altKey && key === "[" && any) alignSelection("start");
+    else if (!ctrl && !e.altKey && key === "]" && any) alignSelection("end");
     else if (!ctrl && !e.altKey && key === "v") tool = "select";
     else if (!ctrl && !e.altKey && key === "h") tool = "pan";
     else return;
@@ -704,6 +715,20 @@
     if (project) place(duplicateClips(plainProject(), selection));
   }
 
+  /** Starts or ends each selected clip at the playhead, and says about any that can't */
+  function alignSelection(edge: Edge) {
+    if (!project || selection.length === 0) return;
+    const result = alignToFrame(
+      project.layers,
+      selection,
+      currentFrame,
+      edge,
+      project.step_time_ms,
+    );
+    if (result.moved > 0) commit();
+    if (result.tooShort || result.blocked) notify(describeAligned(result, edge), "warning");
+  }
+
   function deleteSelection() {
     if (!project) return;
     removeClips(project, selection);
@@ -968,96 +993,123 @@
     {/if}
 
     {#snippet timelineTools()}
-      <!-- The timeline bar: changing what's on it, and how it's shown -->
+      <!-- The timeline bar: changing what's on it, and how it's shown. Icons, each named
+           when pointed at, so it fits on one line and the lanes don't jump as the selection
+           changes. Above the lanes, so its tooltips are. -->
       <div
-        class="flex flex-wrap items-center justify-end gap-1"
+        class="relative z-50 flex min-w-0 grow items-center justify-end gap-1 max-lg:flex-wrap"
         role="toolbar"
         aria-label="Timeline">
         {#if selection.length > 0}
-          <span class="text-base-content/60 mr-1 text-xs">
+          <span class="text-base-content/60 mr-1 truncate text-xs">
             {clipCount(selection.length)} selected
           </span>
           {#if selection.length === 1}
-            <button class="btn btn-xs" onclick={openSelection} title="Enter, or double-click">
-              <PhNotePencilDuotone />
-              Edit
-            </button>
+            <div class="join">
+              <ToolButton
+                icon={PhNotePencilDuotone}
+                label="Edit"
+                keys="Enter, or double-click"
+                onclick={openSelection} />
+            </div>
           {/if}
-          <button class="btn btn-xs" onclick={copySelection} title="Ctrl+C">
-            <PhCopyDuotone />
-            Copy
-          </button>
-          <button class="btn btn-xs" onclick={duplicateSelection} title="Ctrl+D">
-            <PhCopySimpleDuotone />
-            Duplicate
-          </button>
-          <button class="btn btn-xs" onclick={deleteSelection} title="Delete">
-            <PhTrashDuotone />
-            Delete
-          </button>
+          <div class="join">
+            <ToolButton
+              icon={PhAlignLeftSimpleDuotone}
+              label="Start here"
+              keys="["
+              hint="Starts the selected clips at the playhead"
+              onclick={() => alignSelection("start")} />
+            <ToolButton
+              icon={PhAlignRightSimpleDuotone}
+              label="End here"
+              keys="]"
+              hint="Ends the selected clips at the playhead"
+              onclick={() => alignSelection("end")} />
+          </div>
+          <div class="join">
+            <ToolButton
+              icon={PhStackPlusDuotone}
+              label="Duplicate"
+              keys="Ctrl+D"
+              onclick={duplicateSelection} />
+            <ToolButton
+              icon={PhTrashDuotone}
+              label="Delete"
+              keys="Delete"
+              onclick={deleteSelection} />
+          </div>
         {/if}
-        <button
-          class="btn btn-xs"
-          disabled={!clipBoard || project?.layers.length === 0}
-          onclick={paste}
-          title="Ctrl+V. At the playhead, on the layer picked.">
-          <PhClipboardTextDuotone />
-          Paste
-        </button>
-        <div class="divider divider-horizontal mx-0.5"></div>
-        {#if history}
-          <UndoRedo
-            size="btn-xs"
-            canUndo={history.canUndo}
-            canRedo={history.canRedo}
-            onUndo={undo}
-            onRedo={redo} />
-        {/if}
-        <div class="divider divider-horizontal mx-0.5"></div>
-        <div class="join" role="group" aria-label="Tool">
-          <button
-            class="btn btn-xs join-item"
-            class:btn-active={tool === "select"}
-            aria-pressed={tool === "select"}
-            onclick={() => (tool = "select")}
-            title="Select (V): drag on an empty part of the lanes to select the clips in a box">
-            <PhCursorDuotone />
-            Select
-          </button>
-          <button
-            class="btn btn-xs join-item"
-            class:btn-active={tool === "pan"}
-            aria-pressed={tool === "pan"}
-            onclick={() => (tool = "pan")}
-            title="Pan (H): drag to move about the timeline. The middle button does too, with either.">
-            <PhHandDuotone />
-            Pan
-          </button>
+        <div class="join">
+          {#if selection.length > 0}
+            <ToolButton
+              icon={PhCopyDuotone}
+              label="Copy"
+              keys="Ctrl+C"
+              onclick={copySelection} />
+          {/if}
+          <ToolButton
+            icon={PhClipboardTextDuotone}
+            label="Paste"
+            keys="Ctrl+V"
+            hint="At the playhead, on the layer picked"
+            disabled={!clipBoard || project?.layers.length === 0}
+            onclick={paste} />
         </div>
-        <div class="divider divider-horizontal mx-0.5"></div>
-        <label class="flex items-center gap-2 text-xs">
-          Zoom
+        <div class="join ml-2">
+          <ToolButton
+            icon={PhArrowArcLeftDuotone}
+            label="Undo"
+            keys="Ctrl+Z"
+            disabled={!history?.canUndo}
+            onclick={undo} />
+          <ToolButton
+            icon={PhArrowArcRightDuotone}
+            label="Redo"
+            keys="Ctrl+Shift+Z"
+            disabled={!history?.canRedo}
+            onclick={redo} />
+        </div>
+        <div class="join ml-2" role="group" aria-label="Tool">
+          <ToolButton
+            icon={PhCursorDuotone}
+            label="Select"
+            keys="V"
+            hint="Drag on an empty part of the lanes to select the clips in a box"
+            pressed={tool === "select"}
+            onclick={() => (tool = "select")} />
+          <ToolButton
+            icon={PhHandDuotone}
+            label="Pan"
+            keys="H"
+            hint="Drag to move about the timeline. The middle button does too, with either."
+            pressed={tool === "pan"}
+            onclick={() => (tool = "pan")} />
+        </div>
+        <div class="join ml-2">
+          <ToolButton
+            icon={PhMagnetDuotone}
+            label="Snap"
+            hint="Clips snap to the ruler's marks"
+            pressed={snapEnabled}
+            onclick={() => (snapEnabled = !snapEnabled)} />
+          <ToolButton
+            icon={PhTimerDuotone}
+            label="Seconds"
+            hint="Count the ruler, and snap clips, in seconds rather than frames"
+            pressed={rulerUnits === "seconds"}
+            onclick={() => (rulerUnits = rulerUnits === "seconds" ? "frames" : "seconds")} />
+        </div>
+        <div class="tooltip tooltip-bottom ml-2 flex items-center gap-1" data-tip="Zoom">
+          <PhMagnifyingGlassDuotone class="size-[18px] opacity-70" aria-hidden="true" />
           <input
             type="range"
             min="1"
             max="20"
             bind:value={pxPerFrame}
+            aria-label="Zoom"
             class="range range-xs w-24" />
-        </label>
-        <label class="ml-2 flex items-center gap-1 text-xs">
-          Snap
-          <input type="checkbox" bind:checked={snapEnabled} class="toggle toggle-xs" />
-        </label>
-        <label
-          class="ml-2 flex items-center gap-1 text-xs"
-          title="Count the ruler, and snap clips, in seconds">
-          Seconds
-          <input
-            type="checkbox"
-            checked={rulerUnits === "seconds"}
-            onchange={(e) => (rulerUnits = e.currentTarget.checked ? "seconds" : "frames")}
-            class="toggle toggle-xs" />
-        </label>
+        </div>
       </div>
     {/snippet}
     <Panel

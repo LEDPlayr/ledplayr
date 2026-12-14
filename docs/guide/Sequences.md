@@ -45,13 +45,20 @@ whether the ruler counts in frames or seconds.
 Add a clip with the **+** on its layer. Click a clip to select it, and Shift-click or
 Ctrl-click to select more, on any layers. Or drag a box over them from an empty part of
 the timeline: it selects every clip it touches. Hold Shift to add them to what's already
-selected, or Ctrl to select the ones that weren't and not the ones that were. Double-click a clip, or press Enter, to change
-it. Drag a clip to move it, or drag either end to make it longer or shorter.
+selected, or Ctrl to select the ones that weren't and not the ones that were.
+Double-click a clip, or press Enter, to change it.
 
-Drag a clip up or down to move it to another layer. Selected clips are dragged
-together. Hold Ctrl as you let go, or Option on a Mac, to drop a copy and leave the
-clips where they were. An outline shows where they'll go, in red if they won't fit, and
-then nothing moves. Dragging anything near an edge of the timeline scrolls it, to take
+Drag a clip to move it, or drag either end to make it longer or shorter. Selected clips
+move together, and dragging the end of one moves the same end of them all. They go as
+far as they all can, and stop when one meets another clip or the start.
+
+**Start here** starts each selected clip at the playhead, and **End here** ends each one
+there, changing how long it is. A clip is left as it was if the playhead is past its
+other end, or if it would overlap another clip, and the editor says how many were.
+
+Drag a clip up or down to move it to another layer. Hold Ctrl as you let go, or Option
+on a Mac, to drop a copy and leave the clips where they were. An outline shows where
+they'll go, in red if they won't fit, and then nothing moves. Dragging anything near an edge of the timeline scrolls it, to take
 it further than can be seen.
 
 When clips are selected, the timeline's toolbar can **Edit**, **Copy**, **Duplicate**
@@ -60,6 +67,9 @@ layer you last clicked. Click an empty part of a layer to move the playhead ther
 pick that layer. Clips stay where they were relative to each other, on the layers below
 if they came from more than one. Nothing is pasted if a clip would overlap another, or if
 there aren't enough layers. Duplicate puts the copies straight after the clips.
+
+**Duplicate layer**, in a layer's ⚙ menu, puts a copy of it and its clips straight below
+it.
 
 Copied clips can be pasted into another project, even in another tab, and keep their
 timing if its frame rate is different.
@@ -96,6 +106,8 @@ clip with transitions are shaded on the timeline.
 | Ctrl+C | Copy the selected clips |
 | Ctrl+V | Paste |
 | Ctrl+D | Duplicate the selected clips |
+| [ | Start the selected clips at the playhead |
+| ] | End the selected clips at the playhead |
 | Delete or Backspace | Delete the selected clips |
 | Enter | Change the selected clip |
 | Escape | Select nothing |

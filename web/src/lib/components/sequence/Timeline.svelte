@@ -5,6 +5,7 @@
 <script lang="ts">
   import type { BoxMode } from "#lib/boxSelect.js";
   import type { Layout } from "#lib/client/index.js";
+  import type { Before, Edge, Range } from "#lib/groupEdit.js";
   import type { Dictionary, LyricsTrack, Phrase, Timed } from "#lib/lipSync.js";
   import type {
     AudioClip,
@@ -21,19 +22,24 @@
   import PhGearDuotone from "~icons/ph/gear-duotone";
   import PhMicrophoneStageDuotone from "~icons/ph/microphone-stage-duotone";
   import PhPlusDuotone from "~icons/ph/plus-duotone";
+  import PhStackPlusDuotone from "~icons/ph/stack-plus-duotone";
   import PhTrashDuotone from "~icons/ph/trash-duotone";
   import PhUploadSimpleDuotone from "~icons/ph/upload-simple-duotone";
 
   import { edgeStep, forFrame } from "#lib/autoScroll.js";
   import { boxSelection, clipsInBox } from "#lib/boxSelect.js";
   import { addClips, removeClips, shiftClips } from "#lib/clipEdit.js";
+  import {
+    before,
+    clamp,
+    duplicateLayer,
+    edgeRange,
+    moveEdge,
+    moveRange,
+  } from "#lib/groupEdit.js";
   import { loadDictionary, phraseAt, respell } from "#lib/lipSync.js";
   import { importLyrics } from "#lib/lyricsImport.js";
-  import {
-    totalFrames as computeTotalFrames,
-    effectName,
-    isImported,
-  } from "#lib/sequenceProject.js";
+  import { totalFrames as computeTotalFrames, effectName } from "#lib/sequenceProject.js";
   import { formatTime, rulerMarks, snapTo } from "#lib/timecode.js";
   import { newId, notify } from "#lib/utils.js";
   import AudioClipModal from "./AudioClipModal.svelte";
@@ -133,6 +139,12 @@
       ...project.layers,
       { id: newId(), target, blend_mode: "normal", opacity: 100, clips: [] },
     ];
+  }
+
+  function copyLayer(layerId: string) {
+    const id = duplicateLayer(project, layerId);
+    document.getElementById(`layer-popover-${layerId}`)?.hidePopover();
+    if (id) onPickLayer(id);
   }
 
   function removeLayer(layerId: string) {
@@ -374,11 +386,9 @@
   const CLICK_THRESHOLD_PX = 3;
 
   /**
-   * The allowed frame range for a clip being dragged/resized, derived from
-   * its same-layer neighbors only - two clips in the same layer must never
-   * overlap (a layer can only show one clip at a time; overlap there is
-   * order-dependent/undefined, not just visually messy). Clips in different
-   * layers are completely unrestricted - that's the whole point of layers.
+   * Where an audio clip can go without overlapping the clips either side of it on the
+   * audio lane. (Clips on a layer can't overlap either: see `groupEdit.ts`, which moves
+   * the selected ones together.)
    */
   interface Bounds {
     lower: number;
@@ -389,11 +399,7 @@
     start_frame: number;
     length_frames: number;
   }
-  /** The allowed frame range for a placed item (visual clip or audio clip)
-   * being dragged/resized, derived from its neighbors within the same
-   * ordered list - shared by both the per-layer visual-clip logic and the
-   * project-wide audio-clip lane below, since neither may overlap its own
-   * neighbors. */
+  /** Where an audio clip can go, between its neighbours on the lane */
   function boundsAmong(items: Placed[], id: string): Bounds {
     const sorted = [...items].sort((a, b) => a.start_frame - b.start_frame);
     const idx = sorted.findIndex((c) => c.id === id);
@@ -403,9 +409,6 @@
       lower: prev ? prev.start_frame + prev.length_frames : 0,
       upper: next ? next.start_frame : Infinity,
     };
-  }
-  function neighborBounds(layer: Layer, clipId: string): Bounds {
-    return boundsAmong(layer.clips, clipId);
   }
 
   // Ctrl drops a copy, or Option on a Mac, where Ctrl-click is a right click
@@ -419,7 +422,10 @@
     startX: number;
     startY: number;
     originalStartFrame: number;
-    bounds: Bounds;
+    /** The clips moving with it along their own layers, and where they started */
+    members: { clip: Clip; start: number }[];
+    /** How far they can go together */
+    range: Range;
     /**
      * Where the clips would go, while they're dragged off their layer, copied, or
      * several at once. They stay where they are until they're let go.
@@ -433,15 +439,21 @@
   }
   let dragging: DragState | null = $state(null);
 
-  function startDrag(event: PointerEvent, clip: Clip, layer: Layer) {
+  /** The clips in `ids`, as they are in the project, so they can be changed */
+  const clipsWithIds = (ids: string[]) =>
+    project.layers.flatMap((l) => l.clips.filter((c) => ids.includes(c.id)));
+
+  function startDrag(event: PointerEvent, clip: Clip) {
     event.stopPropagation();
+    const ids = selectedIds.includes(clip.id) ? [...selectedIds] : [clip.id];
     dragging = {
       clip,
-      ids: selectedIds.includes(clip.id) ? [...selectedIds] : [clip.id],
+      ids,
       startX: at(event).x,
       startY: at(event).y,
       originalStartFrame: clip.start_frame,
-      bounds: neighborBounds(layer, clip.id),
+      members: clipsWithIds(ids).map((c) => ({ clip: c, start: c.start_frame })),
+      range: moveRange(project.layers, ids),
     };
     (event.currentTarget as Element).setPointerCapture(event.pointerId);
   }
@@ -453,15 +465,17 @@
     const layers = Math.round((at(event).y - dragging.startY) / ROW_HEIGHT_PX);
     const copy = copying(event);
 
-    // Along its own layer, one clip slides up to its neighbours
-    if (!copy && layers === 0 && dragging.ids.length === 1) {
+    // Along their own layers, the clips slide together until one meets a clip that isn't
+    // moving, or the start
+    if (!copy && layers === 0) {
       dragging.shifted = undefined;
-      const maxStart = dragging.bounds.upper - dragging.clip.length_frames;
-      dragging.clip.start_frame = Math.max(dragging.bounds.lower, Math.min(wanted, maxStart));
+      const frames = clamp(dragging.range, wanted - dragging.originalStartFrame);
+      for (const { clip, start } of dragging.members) clip.start_frame = start + frames;
       return;
     }
 
-    dragging.clip.start_frame = dragging.originalStartFrame;
+    // Onto other layers, or copied, they stay put and an outline shows where they'd go
+    for (const { clip, start } of dragging.members) clip.start_frame = start;
     const frames = wanted - dragging.originalStartFrame;
     const result = shiftClips(
       $state.snapshot(project) as SequenceProject,
@@ -519,26 +533,27 @@
 
   interface ResizeState {
     clip: Clip;
-    edge: "left" | "right";
+    edge: Edge;
     startX: number;
-    originalStartFrame: number;
-    originalLengthFrames: number;
-    /** Where an imported clip started in its sequence */
-    originalOffsetMs: number;
-    bounds: Bounds;
+    /** The clip being dragged by its end, as it was */
+    was: Before;
+    /** The clips whose same end moves with it: the selection, if it's in it */
+    members: { clip: Clip; was: Before }[];
+    /** How far that end of all of them can go */
+    range: Range;
   }
   let resizing: ResizeState | null = $state(null);
 
-  function startResize(event: PointerEvent, clip: Clip, layer: Layer, edge: "left" | "right") {
+  function startResize(event: PointerEvent, clip: Clip, edge: Edge) {
     event.stopPropagation();
+    const ids = selectedIds.includes(clip.id) ? [...selectedIds] : [clip.id];
     resizing = {
       clip,
       edge,
       startX: at(event).x,
-      originalStartFrame: clip.start_frame,
-      originalLengthFrames: clip.length_frames,
-      originalOffsetMs: isImported(clip.effect) ? clip.effect.offset_ms : 0,
-      bounds: neighborBounds(layer, clip.id),
+      was: before(clip),
+      members: clipsWithIds(ids).map((c) => ({ clip: c, was: before(c) })),
+      range: edgeRange(project.layers, ids, edge),
     };
     (event.currentTarget as Element).setPointerCapture(event.pointerId);
   }
@@ -546,34 +561,12 @@
   function onResizeMove(event: PointerEvent) {
     if (!resizing) return;
     const deltaFrames = Math.round((at(event).x - resizing.startX) / pxPerFrame);
-
-    if (resizing.edge === "right") {
-      const snappedLength = snapFrame(resizing.originalLengthFrames + deltaFrames);
-      resizing.clip.length_frames = Math.max(
-        MIN_CLIP_LENGTH_FRAMES,
-        Math.min(snappedLength, resizing.bounds.upper - resizing.originalStartFrame),
-      );
-    } else {
-      // Moving the left edge right shortens the clip and pushes start_frame
-      // forward (and vice versa); clamp so start_frame never goes below the
-      // previous neighbor's end (or 0) and length never goes below the
-      // minimum. Snapping is applied to the resulting start_frame *before*
-      // this clamp, so a snapped position that would overlap a neighbor is
-      // still pulled back to the exact boundary - the clamp always wins.
-      const snappedStart = snapFrame(resizing.originalStartFrame + deltaFrames);
-      const maxDelta = resizing.originalLengthFrames - MIN_CLIP_LENGTH_FRAMES;
-      const minDelta = resizing.bounds.lower - resizing.originalStartFrame;
-      const clampedDelta = Math.min(
-        maxDelta,
-        Math.max(minDelta, snappedStart - resizing.originalStartFrame),
-      );
-      resizing.clip.start_frame = resizing.originalStartFrame + clampedDelta;
-      resizing.clip.length_frames = resizing.originalLengthFrames - clampedDelta;
-      // An imported clip keeps showing the same frames where it still covers them
-      if (isImported(resizing.clip.effect)) {
-        resizing.clip.effect.offset_ms =
-          resizing.originalOffsetMs + clampedDelta * project.step_time_ms * resizing.clip.speed;
-      }
+    // The dragged end snaps, and the others move as far as it does
+    const { start, length } = resizing.was;
+    const from = resizing.edge === "start" ? start : start + length;
+    const frames = clamp(resizing.range, snapFrame(from + deltaFrames) - from);
+    for (const { clip, was } of resizing.members) {
+      moveEdge(clip, was, resizing.edge, frames, project.step_time_ms);
     }
   }
 
@@ -1020,6 +1013,13 @@
               <span class="w-10 text-right text-xs">{layer.opacity}%</span>
             </label>
 
+            <button
+              class="btn btn-sm"
+              onclick={() => copyLayer(layer.id)}
+              title="A copy of the layer and its clips, straight below it">
+              <PhStackPlusDuotone /> Duplicate layer
+            </button>
+
             <!-- On phones, the row only has room for the gear and adding a clip -->
             <div class="flex gap-1 sm:hidden">
               <button
@@ -1198,14 +1198,14 @@
                   e.stopPropagation();
                   onOpenClip(layer.id, clip);
                 }}
-                onpointerdown={(e) => startDrag(e, clip, layer)}
+                onpointerdown={(e) => startDrag(e, clip)}
                 onpointermove={onDragMove}
                 onpointerup={(e) => endDrag(e, layer.id)}>
                 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
                 <div
                   class="absolute top-0 left-0 h-full w-1.5 cursor-ew-resize touch-none pointer-coarse:w-4"
                   onclick={(e) => e.stopPropagation()}
-                  onpointerdown={(e) => startResize(e, clip, layer, "left")}
+                  onpointerdown={(e) => startResize(e, clip, "start")}
                   onpointermove={onResizeMove}
                   onpointerup={endResize}>
                 </div>
@@ -1229,7 +1229,7 @@
                 <div
                   class="absolute top-0 right-0 h-full w-1.5 cursor-ew-resize touch-none pointer-coarse:w-4"
                   onclick={(e) => e.stopPropagation()}
-                  onpointerdown={(e) => startResize(e, clip, layer, "right")}
+                  onpointerdown={(e) => startResize(e, clip, "end")}
                   onpointermove={onResizeMove}
                   onpointerup={endResize}>
                 </div>

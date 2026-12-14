@@ -28,7 +28,7 @@
 
 {#snippet head()}
   <h2
-    class="text-base-content/60 flex items-center gap-2 text-xs font-bold tracking-wide uppercase">
+    class="text-base-content/60 flex shrink-0 items-center gap-2 text-xs font-bold tracking-wide uppercase">
     {#if collapsible}
       <PhCaretDown class="group-open:rotate-180" />
     {/if}
