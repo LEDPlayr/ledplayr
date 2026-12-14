@@ -2909,40 +2909,6 @@ export type NewSceneResponses = {
 
 export type NewSceneResponse = NewSceneResponses[keyof NewSceneResponses];
 
-export type DelSceneData = {
-  body?: never;
-  path: {
-    /**
-     * The name of the scene
-     */
-    scene: string;
-  };
-  query?: never;
-  url: "/api/scene/{scene}";
-};
-
-export type DelSceneErrors = {
-  /**
-   * The scene wasn't found
-   */
-  404: Status;
-  /**
-   * Something went wrong
-   */
-  500: Status;
-};
-
-export type DelSceneError = DelSceneErrors[keyof DelSceneErrors];
-
-export type DelSceneResponses = {
-  /**
-   * The requested scene was deleted
-   */
-  200: Status;
-};
-
-export type DelSceneResponse = DelSceneResponses[keyof DelSceneResponses];
-
 export type ListScenesData = {
   body?: never;
   path?: never;
@@ -2967,6 +2933,40 @@ export type ListScenesResponses = {
 };
 
 export type ListScenesResponse = ListScenesResponses[keyof ListScenesResponses];
+
+export type DelSceneData = {
+  body?: never;
+  path: {
+    /**
+     * The name of the scene
+     */
+    scene: string;
+  };
+  query?: never;
+  url: "/api/scenes/{scene}";
+};
+
+export type DelSceneErrors = {
+  /**
+   * The scene wasn't found
+   */
+  404: Status;
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type DelSceneError = DelSceneErrors[keyof DelSceneErrors];
+
+export type DelSceneResponses = {
+  /**
+   * The requested scene was deleted
+   */
+  200: Status;
+};
+
+export type DelSceneResponse = DelSceneResponses[keyof DelSceneResponses];
 
 export type GetSceneData = {
   body?: never;

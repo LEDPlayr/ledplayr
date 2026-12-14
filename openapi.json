@@ -2886,59 +2886,6 @@
         }
       }
     },
-    "/api/scene/{scene}": {
-      "delete": {
-        "tags": [
-          "Scenes"
-        ],
-        "summary": "Delete a scene",
-        "description": "Delete the given scene",
-        "operationId": "del_scene",
-        "parameters": [
-          {
-            "name": "scene",
-            "in": "path",
-            "description": "The name of the scene",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The requested scene was deleted",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Status"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "The scene wasn't found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Status"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Something went wrong",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Status"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/scenes": {
       "get": {
         "tags": [
@@ -3067,6 +3014,57 @@
           },
           "422": {
             "description": "Incomplete scene supplied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Scenes"
+        ],
+        "summary": "Delete a scene",
+        "description": "Delete the given scene",
+        "operationId": "del_scene",
+        "parameters": [
+          {
+            "name": "scene",
+            "in": "path",
+            "description": "The name of the scene",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The requested scene was deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The scene wasn't found",
             "content": {
               "application/json": {
                 "schema": {

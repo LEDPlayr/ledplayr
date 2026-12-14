@@ -23,6 +23,7 @@
   import { onDestroy, onMount } from "svelte";
 
   import {
+    delScene,
     listMeshes,
     listScenes,
     runTest,
@@ -30,6 +31,7 @@
     stop,
     updateScene,
   } from "#lib/client/index.js";
+  import Delete from "#lib/components/Delete.svelte";
   import Panel from "#lib/components/Panel.svelte";
   import PlayChooser from "#lib/components/PlayChooser.svelte";
   import TestForm from "#lib/components/test/TestForm.svelte";
@@ -247,6 +249,17 @@
     notify("Camera saved", "success");
   }
 
+  async function deleteCamera() {
+    const name = selectedScene;
+    const { error, response } = await delScene({ path: { scene: name } });
+    // One that's already gone is as good as deleted
+    if (error && response?.status !== 404) notify(`${error.error}`, "error");
+    else notify(`Deleted the view from ${name}`, "success");
+    selectedScene = "";
+    restoreCamera();
+    await loadScenes();
+  }
+
   function restoreCamera() {
     const scene = scenes.find((s) => s.name === selectedScene);
     if (scene) view?.restoreCamera(scene);
@@ -446,15 +459,26 @@
 
         <Panel title="Cameras">
           <div class="flex flex-col gap-2">
-            <label class="select select-sm w-full">
-              <span class="label">View from</span>
-              <select bind:value={selectedScene} onchange={restoreCamera}>
-                <option value="">Default</option>
-                {#each scenes as s (s.name)}
-                  <option value={s.name}>{s.name}</option>
-                {/each}
-              </select>
-            </label>
+            <div class="flex gap-2">
+              <label class="select select-sm grow">
+                <span class="label">View from</span>
+                <select bind:value={selectedScene} onchange={restoreCamera}>
+                  <option value="">Default</option>
+                  {#each scenes as s (s.name)}
+                    <option value={s.name}>{s.name}</option>
+                  {/each}
+                </select>
+              </label>
+              {#if selectedScene}
+                {#key selectedScene}
+                  <Delete
+                    showText={false}
+                    class="btn-sm btn-square"
+                    callback={deleteCamera}
+                    aria-label="Delete the view from {selectedScene}" />
+                {/key}
+              {/if}
+            </div>
             <div class="join">
               <label class="input input-sm join-item grow">
                 <span class="label">Save as</span>

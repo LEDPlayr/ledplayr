@@ -1177,19 +1177,6 @@ export const newScene = <ThrowOnError extends boolean = false>(
   });
 
 /**
- * Delete a scene
- *
- * Delete the given scene
- */
-export const delScene = <ThrowOnError extends boolean = false>(
-  options: Options<DelSceneData, ThrowOnError>,
-): RequestResult<DelSceneResponses, DelSceneErrors, ThrowOnError> =>
-  (options.client ?? client).delete<DelSceneResponses, DelSceneErrors, ThrowOnError>({
-    url: "/api/scene/{scene}",
-    ...options,
-  });
-
-/**
  * List scenes
  *
  * List all scenes
@@ -1199,6 +1186,19 @@ export const listScenes = <ThrowOnError extends boolean = false>(
 ): RequestResult<ListScenesResponses, ListScenesErrors, ThrowOnError> =>
   (options?.client ?? client).get<ListScenesResponses, ListScenesErrors, ThrowOnError>({
     url: "/api/scenes",
+    ...options,
+  });
+
+/**
+ * Delete a scene
+ *
+ * Delete the given scene
+ */
+export const delScene = <ThrowOnError extends boolean = false>(
+  options: Options<DelSceneData, ThrowOnError>,
+): RequestResult<DelSceneResponses, DelSceneErrors, ThrowOnError> =>
+  (options.client ?? client).delete<DelSceneResponses, DelSceneErrors, ThrowOnError>({
+    url: "/api/scenes/{scene}",
     ...options,
   });
 

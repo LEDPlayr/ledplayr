@@ -10,6 +10,8 @@ Draft
 - The Settings page sets the output's system volume, and mutes and unmutes it.
 - The phone layout's title bar shows LEDPlayr's icon.
 - If a show's audio can't play, the log says why.
+- Saved camera views can be deleted on the Test Display page, with the button beside
+  the chosen view.
 
 - Setting the time on the Settings page sets the right time. It was out by the time
   zone's difference from UTC, such as an hour in British Summer Time.

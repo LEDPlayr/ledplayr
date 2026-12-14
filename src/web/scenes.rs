@@ -119,7 +119,7 @@ pub async fn update_scene(
 /// Delete the given scene
 #[utoipa::path(
     delete,
-    path = "/api/scene/{scene}",
+    path = "/api/scenes/{scene}",
     params(
         ("scene" = String, Path, description = "The name of the scene")
     ),
