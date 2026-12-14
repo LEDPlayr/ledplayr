@@ -5,7 +5,8 @@
   import Navbar from "#lib/components/Navbar.svelte";
   import Notifications from "#lib/components/Notifications.svelte";
   import Sidebar from "#lib/components/Sidebar.svelte";
-  import { darkMode, sysInfo } from "#lib/stores.js";
+  import { darkMode } from "#lib/prefs.svelte.js";
+  import { sysInfo } from "#lib/stores.js";
   import { afterNavigate } from "$app/navigation";
   import { page } from "$app/state";
 
@@ -35,18 +36,6 @@
         prefersDarkMode = v.matches;
       };
     }
-
-    // Watch for other tabs changing the local storage
-    const updateDarkMode = (ev: StorageEvent) => {
-      if (ev.key == "darkMode") {
-        $darkMode = JSON.parse(ev.newValue || "null");
-      }
-    };
-    window.addEventListener("storage", updateDarkMode);
-
-    return () => {
-      window.removeEventListener("storage", updateDarkMode);
-    };
   });
 
   onMount(() => {
@@ -70,14 +59,13 @@
   $effect(() => {
     let theme: string;
 
-    if ($darkMode === null) {
+    if (darkMode.value === null) {
       theme = prefersDarkMode ? "dark" : "light";
     } else {
-      theme = $darkMode ? "dark" : "light";
+      theme = darkMode.value ? "dark" : "light";
     }
 
     document.documentElement.setAttribute("data-theme", theme);
-    localStorage.setItem("darkMode", JSON.stringify($darkMode));
   });
 </script>
 

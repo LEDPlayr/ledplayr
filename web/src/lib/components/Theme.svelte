@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { darkMode } from "#lib/stores.js";
+  import { darkMode } from "#lib/prefs.svelte.js";
 </script>
 
 <div class="border-base-content border-b">
@@ -13,7 +13,7 @@
         <input
           type="radio"
           name="theme-dropdown"
-          bind:group={$darkMode}
+          bind:group={darkMode.value}
           class="btn btn-ghost btn-sm btn-block justify-start"
           aria-label="System"
           value={null} />
@@ -22,7 +22,7 @@
         <input
           type="radio"
           name="theme-dropdown"
-          bind:group={$darkMode}
+          bind:group={darkMode.value}
           class="btn btn-ghost btn-sm btn-block justify-start"
           aria-label="Light"
           value={false} />
@@ -31,7 +31,7 @@
         <input
           type="radio"
           name="theme-dropdown"
-          bind:group={$darkMode}
+          bind:group={darkMode.value}
           class="btn btn-ghost btn-sm btn-block justify-start"
           aria-label="Dark"
           value={true} />

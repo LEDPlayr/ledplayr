@@ -7,10 +7,6 @@ export const sysInfo = writable<System | undefined>(undefined);
 export const playerStatus = writable<PlayerStatus>("unknown");
 export const notifications = writable<Notification>(undefined);
 
-export const darkMode = writable<boolean | null>(
-  JSON.parse(localStorage.getItem("darkMode") || "null"),
-);
-
 export const patterns = writable<Record<string, Color[]>>({});
 
 /** Goes up when a house is replaced, so a file with the same name is loaded again */

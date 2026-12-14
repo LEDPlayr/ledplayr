@@ -13,6 +13,7 @@
   import { compare, copy } from "#lib/client/index.js";
   import FormDialog from "#lib/components/FormDialog.svelte";
   import Panel from "#lib/components/Panel.svelte";
+  import { syncAddresses } from "#lib/prefs.svelte.js";
   import {
     canCopy,
     canGo,
@@ -33,10 +34,7 @@
   } from "#lib/sync.js";
   import { notify } from "#lib/utils.js";
 
-  const STORAGE_KEY = "ledplayr.sync.addresses";
-
   let address = $state("");
-  let remembered: string[] = $state([]);
   let comparing = $state(false);
   let error = $state("");
   let comparison: Comparison | undefined = $state.raw();
@@ -54,13 +52,7 @@
   let failures: CopyFailure[] = $state.raw([]);
 
   onMount(() => {
-    try {
-      const saved: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]");
-      if (Array.isArray(saved)) remembered = saved.filter((a) => typeof a === "string");
-    } catch {
-      // Nothing worth remembering
-    }
-    address = remembered[0] ?? "";
+    address = syncAddresses.value[0] ?? "";
   });
 
   const groups = $derived(comparison ? groupByKind(comparison.items) : []);
@@ -90,8 +82,7 @@
       if (data) {
         comparison = data;
         comparedWith = address;
-        remembered = remember(remembered, address);
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(remembered));
+        syncAddresses.value = remember(syncAddresses.value, address);
       } else {
         error = (e as { error?: string } | undefined)?.error ?? "Couldn't compare";
       }
@@ -197,7 +188,7 @@
           bind:value={address} />
       </label>
       <datalist id="sync-addresses">
-        {#each remembered as a (a)}
+        {#each syncAddresses.value as a (a)}
           <option value={a}></option>
         {/each}
       </datalist>
@@ -209,10 +200,10 @@
         {/if}
       </button>
     </form>
-    {#if remembered.length > 0}
+    {#if syncAddresses.value.length > 0}
       <div class="mt-3 flex flex-wrap items-center gap-2 text-sm">
         <span class="text-base-content/60">Used before:</span>
-        {#each remembered as a (a)}
+        {#each syncAddresses.value as a (a)}
           <button
             class="btn btn-ghost btn-xs"
             type="button"

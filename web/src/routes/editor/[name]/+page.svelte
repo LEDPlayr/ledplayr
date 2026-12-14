@@ -6,7 +6,6 @@
   import type { Tool } from "#lib/components/sequence/Timeline.svelte";
   import type { Edge } from "#lib/groupEdit.js";
   import type { Clip, SequenceProject } from "#lib/sequenceProject.js";
-  import type { RulerUnits } from "#lib/timecode.js";
 
   import PhAlignLeftSimpleDuotone from "~icons/ph/align-left-simple-duotone";
   import PhAlignRightSimpleDuotone from "~icons/ph/align-right-simple-duotone";
@@ -69,6 +68,7 @@
   import { addPhrases, removePhrases } from "#lib/phraseEdit.js";
   import { loadProjectPictures, picturesLoaded } from "#lib/pictureEffect.js";
   import { HEARTBEAT_MS, isOpen, popoutChannel, popoutWindowName } from "#lib/popout.js";
+  import * as prefs from "#lib/prefs.svelte.js";
   import { composite } from "#lib/sequenceCompositor.js";
   import {
     activeAudioClip,
@@ -170,12 +170,6 @@
   let mediaFiles: string[] = $state([]);
 
   let currentFrame = $state(0);
-  // Snap and the ruler's units are remembered in the browser, as they were last left
-  const SNAP_KEY = "editor-snap";
-  const UNITS_KEY = "editor-ruler-units";
-  let rulerUnits: RulerUnits = $state(
-    globalThis.localStorage?.getItem(UNITS_KEY) === "seconds" ? "seconds" : "frames",
-  );
 
   const usualRate = $derived(FRAME_RATES.some((r) => r.stepTimeMs === project?.step_time_ms));
 
@@ -191,7 +185,6 @@
   let sceneRef: ReturnType<typeof VirtualDisplay> | undefined = $state();
 
   // --- how much of the window the preview has, when the editor fills it ---
-  const PREVIEW_HEIGHT_KEY = "editor-preview-height";
   const MIN_PREVIEW_PX = 120;
   /** Room kept for the timeline below the preview */
   const MIN_TIMELINE_PX = 240;
@@ -199,9 +192,7 @@
   let innerWidth = $state(typeof window === "undefined" ? 1280 : window.innerWidth);
   // Tailwind's lg, where the editor fills the window
   const isLarge = $derived(innerWidth >= 1024);
-  let wantedPreviewHeight = $state(
-    Number(globalThis.localStorage?.getItem(PREVIEW_HEIGHT_KEY)) || 360,
-  );
+  let wantedPreviewHeight = $state(prefs.previewHeight.value);
   const previewHeight = $derived(
     Math.round(
       Math.max(
@@ -224,24 +215,19 @@
     if (!resizingPreview) return;
     resizingPreview = undefined;
     wantedPreviewHeight = previewHeight;
-    localStorage.setItem(PREVIEW_HEIGHT_KEY, String(previewHeight));
+    prefs.previewHeight.value = previewHeight;
   }
   function nudgePreview(e: KeyboardEvent) {
     const by = { ArrowUp: -20, ArrowDown: 20 }[e.key];
     if (!by) return;
     e.preventDefault();
     wantedPreviewHeight = previewHeight + by;
-    localStorage.setItem(PREVIEW_HEIGHT_KEY, String(previewHeight + by));
+    prefs.previewHeight.value = previewHeight + by;
   }
 
   // Timeline view preferences - not persisted to the project document.
   let tool: Tool = $state("select");
   let pxPerFrame = $state(4);
-  let snapEnabled = $state(globalThis.localStorage?.getItem(SNAP_KEY) === "on");
-  $effect(() => {
-    localStorage.setItem(SNAP_KEY, snapEnabled ? "on" : "off");
-    localStorage.setItem(UNITS_KEY, rulerUnits);
-  });
 
   const fps = $derived(project ? 1000 / project.step_time_ms : 40);
 
@@ -1171,14 +1157,16 @@
             icon={PhMagnetDuotone}
             label="Snap"
             hint="Clips snap to the ruler's marks"
-            pressed={snapEnabled}
-            onclick={() => (snapEnabled = !snapEnabled)} />
+            pressed={prefs.snap.value}
+            onclick={() => (prefs.snap.value = !prefs.snap.value)} />
           <ToolButton
             icon={PhTimerDuotone}
             label="Seconds"
             hint="Count the ruler, and snap clips, in seconds rather than frames"
-            pressed={rulerUnits === "seconds"}
-            onclick={() => (rulerUnits = rulerUnits === "seconds" ? "frames" : "seconds")} />
+            pressed={prefs.rulerUnits.value === "seconds"}
+            onclick={() =>
+              (prefs.rulerUnits.value =
+                prefs.rulerUnits.value === "seconds" ? "frames" : "seconds")} />
         </div>
         <div class="tooltip tooltip-bottom ml-2 flex items-center gap-1" data-tip="Zoom">
           <PhMagnifyingGlassDuotone class="size-[18px] opacity-70" aria-hidden="true" />
@@ -1205,8 +1193,8 @@
         {mediaFiles}
         {currentFrame}
         {pxPerFrame}
-        snap={snapEnabled}
-        units={rulerUnits}
+        snap={prefs.snap.value}
+        units={prefs.rulerUnits.value}
         onSeek={seek}
         onRequestAddClip={requestAddClip}
         onSelectClip={selectClip}

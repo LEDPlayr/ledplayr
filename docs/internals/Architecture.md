@@ -102,6 +102,12 @@ rendering.
 | `web/src/lib/components/` | Svelte components, including the 3D views |
 | `web/static/` | Files served as they are, such as the pronouncing dictionary |
 
+What the browser remembers for the person, such as the theme, Snap and the ruler's units, is
+declared once in `web/src/lib/prefs.svelte.ts`, each a `Pref` kept in `localStorage` under a
+`ledplayr.<area>.<name>` key. A value that's damaged or from an older version reads as the
+default, and a renamed key carries its old value over. Copied clips aren't preferences:
+`clipEdit.ts` keeps them.
+
 Anything that can be a pure function is one, in a `.ts` file with tests, and the Svelte
 components stay thin around them. Effects especially: each is a function of the time and
 the lights, so any frame can be drawn without drawing the ones before it.

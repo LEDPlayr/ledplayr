@@ -14,7 +14,10 @@
     <script type="text/javascript">
       const darkMode =
         window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-      const local = JSON.parse(localStorage.getItem("darkMode"));
+      // As kept by darkMode in src/lib/prefs.svelte.ts, or before it was renamed
+      const local = JSON.parse(
+        localStorage.getItem("ledplayr.theme.dark") ?? localStorage.getItem("darkMode"),
+      );
       if (local || (local === null && darkMode)) {
         document.documentElement.setAttribute("data-theme", "dark");
       } else {
