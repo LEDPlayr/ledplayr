@@ -178,15 +178,16 @@ export async function bakeProject(
       })),
     },
   });
-  if (playlistError) {
+  // An older server, without playlists for projects, answers with something else
+  if (playlistError || !Array.isArray(data?.removed)) {
     return {
-      error: `Baked, but the playlist couldn't be updated: ${playlistError.error}`,
+      error: `Baked, but the playlist couldn't be updated: ${playlistError?.error || "the server doesn't know how. Is it up to date?"}`,
       chapters: found.length,
       sequences: [filename, ...chapterNames],
     };
   }
   return {
-    playlist: data?.playlist ?? undefined,
+    playlist: data.playlist ?? undefined,
     chapters: found.length,
     sequences: [filename, ...chapterNames],
   };
