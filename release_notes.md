@@ -11,6 +11,14 @@ Draft
 - The phone layout's title bar shows LEDPlayr's icon.
 - If a show's audio can't play, the log says why.
 
+### Security
+
+- Uploaded files can't run script in the browser. A picture's original is always
+  downloaded rather than shown, and one that's a web page or script is refused.
+- Other websites can't make changes through a browser on the same network, such as
+  starting shows or uploading files. Behind a reverse proxy, pass the original `Host`
+  header on.
+
 ## v1.1.0
 
 14 December 2026
