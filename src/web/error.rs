@@ -35,6 +35,8 @@ pub enum APIError {
     BadGateway(String),
     /// More was sent than the server takes
     TooLarge(String),
+    /// Sent to a name this server doesn't answer to
+    Misdirected(String),
     UnexpectedError(anyhow::Error),
 }
 
@@ -89,6 +91,7 @@ impl APIError {
             APIError::Conflict(_) => StatusCode::CONFLICT,
             APIError::BadGateway(_) => StatusCode::BAD_GATEWAY,
             APIError::TooLarge(_) => StatusCode::PAYLOAD_TOO_LARGE,
+            APIError::Misdirected(_) => StatusCode::MISDIRECTED_REQUEST,
             APIError::UnexpectedError(e) if e.is::<InvalidFilename>() => StatusCode::BAD_REQUEST,
             APIError::UnexpectedError(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
@@ -104,7 +107,8 @@ impl IntoResponse for APIError {
             | APIError::Forbidden(e)
             | APIError::Conflict(e)
             | APIError::BadGateway(e)
-            | APIError::TooLarge(e) => e,
+            | APIError::TooLarge(e)
+            | APIError::Misdirected(e) => e,
             APIError::UnexpectedError(e) => {
                 if status == StatusCode::INTERNAL_SERVER_ERROR {
                     tracing::error!("An unexpected error occured: {e}");

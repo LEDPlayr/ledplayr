@@ -46,6 +46,9 @@ Draft
 - Other websites can't make changes through a browser on the same network, such as
   starting shows or uploading files. Behind a reverse proxy, pass the original `Host`
   header on.
+- LEDPlayr only answers to its IP address, its hostname, `localhost`, `.local` names, and
+  names added to `hosts` in the config's `[web]` section. A website could otherwise give
+  its own name LEDPlayr's address, and then read and change anything.
 - Only real time zones can be set. Any file's path was accepted, and could become the
   system's time zone.
 - The Settings page's list of time zones leaves out files that aren't time zones, such

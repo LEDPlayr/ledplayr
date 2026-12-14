@@ -43,6 +43,9 @@ auto_start = true
 bind = "0.0.0.0"
 # Defaults to 3000.
 port = 80
+# Names LEDPlayr is reached by, other than its IP address, its hostname, localhost and
+# .local names, such as a DNS name or a reverse proxy's. It refuses any other name.
+# hosts = ["lights.example.com"]
 
 [log]
 # Also write the log to files here, which the Logs page shows. Without this section the

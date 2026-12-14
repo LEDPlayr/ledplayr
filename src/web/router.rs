@@ -1,4 +1,4 @@
-use std::net::Ipv4Addr;
+use std::{net::Ipv4Addr, sync::Arc};
 
 use anyhow::Context;
 use axum::{
@@ -232,6 +232,10 @@ pub async fn run_server(state: Shared, cancel: CancellationToken) {
         .fallback(files::static_handler)
         .layer(DefaultBodyLimit::max(MAX_DOCUMENT))
         .layer(axum::middleware::from_fn(same_site::refuse_other_sites))
+        .layer(axum::middleware::from_fn_with_state(
+            Arc::new(same_site::KnownHosts::new(&state.cfg)),
+            same_site::refuse_unknown_hosts,
+        ))
         .layer(
             TraceLayer::new_for_http()
                 .make_span_with(trace::DefaultMakeSpan::new().level(Level::DEBUG))

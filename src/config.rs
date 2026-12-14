@@ -52,6 +52,9 @@ pub struct Config {
 pub struct WebConfig {
     pub bind: Option<Ipv4Addr>,
     pub port: Option<u16>,
+    /// Names LEDPlayr is reached by, other than its address, its hostname, `localhost` and
+    /// `.local` names, such as a DNS name or a reverse proxy's
+    pub hosts: Option<Vec<String>>,
 }
 
 #[derive(Debug, Deserialize)]

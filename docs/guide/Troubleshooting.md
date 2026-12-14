@@ -102,6 +102,15 @@ page's address has to match the one LEDPlayr was reached at. Behind a reverse pr
 pass the original `Host` header on, such as nginx's `proxy_set_header Host $host;`.
 Programs that aren't browsers, such as another LEDPlayr or `curl`, aren't affected.
 
+## "LEDPlayr doesn't answer to ..."
+
+LEDPlayr only answers to the names it's reached by: its IP address, its hostname,
+`localhost` and names ending in `.local`, such as `ledplayr.local`. That stops a website
+from giving its own name LEDPlayr's address to get round the check above. To reach it by
+another name, such as a DNS name on your network or a reverse proxy's, add that name to
+`hosts` in the `[web]` section of the config, then restart LEDPlayr. The log says which
+name was refused.
+
 ## The time is wrong
 
 Schedules follow the clock of the machine LEDPlayr runs on. Check its time and time zone
