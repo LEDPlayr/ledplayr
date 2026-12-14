@@ -1769,6 +1769,16 @@
               }
             }
           },
+          "404": {
+            "description": "There's no picture of that name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Something went wrong",
             "content": {
@@ -3584,7 +3594,7 @@
           {
             "name": "filename",
             "in": "path",
-            "description": "The sequence to download",
+            "description": "The sequence to remove",
             "required": true,
             "schema": {
               "type": "string"
@@ -3594,6 +3604,16 @@
         "responses": {
           "200": {
             "description": "The sequence was removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There's no sequence of that name",
             "content": {
               "application/json": {
                 "schema": {

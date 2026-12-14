@@ -238,11 +238,13 @@ pub fn save(cfg: &Config, name: &str, files: HashMap<String, Vec<u8>>) -> Result
     Ok(picture)
 }
 
-pub fn delete(cfg: &Config, name: &str) -> Result<()> {
+/// Delete a picture, saying whether it was there
+pub fn delete(cfg: &Config, name: &str) -> Result<bool> {
     check_name(name)?;
     match std::fs::remove_dir_all(folder(cfg).join(name)) {
-        Err(e) if e.kind() != ErrorKind::NotFound => Err(e.into()),
-        _ => Ok(()),
+        Ok(()) => Ok(true),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e.into()),
     }
 }
 
@@ -415,9 +417,9 @@ mod tests {
         assert!(save(&cfg, "santa", files(5, 1)).is_err());
         assert!(read(&cfg, "santa").unwrap().is_some());
 
-        delete(&cfg, "santa").unwrap();
+        assert!(delete(&cfg, "santa").unwrap());
         assert!(read(&cfg, "santa").unwrap().is_none());
-        delete(&cfg, "santa").unwrap();
+        assert!(!delete(&cfg, "santa").unwrap());
         assert!(file_path(&cfg, "bluey", "../layout.json").is_err());
     }
 }

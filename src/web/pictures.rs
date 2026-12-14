@@ -142,6 +142,7 @@ pub async fn save_picture(
     params(("name" = String, Path, description = "The picture")),
     responses(
         (status = 200, description = "The picture was deleted", body = Status),
+        (status = 404, description = "There's no picture of that name", body = Status),
         (status = 500, description = "Something went wrong", body = Status)
     ),
     tag = "Pictures"
@@ -150,7 +151,8 @@ pub async fn del_picture(
     extract::State(state): AppState,
     extract::Path(name): extract::Path<String>,
 ) -> Reply<Status> {
-    pictures::delete(&state.cfg, &name).map_err(error)?;
+    let deleted = pictures::delete(&state.cfg, &name).map_err(error)?;
+    deleted.then_some(()).found(&format!("Picture '{name}'"))?;
     ok()
 }
 

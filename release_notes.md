@@ -34,8 +34,8 @@ Draft
 
 - Setting the time on the Settings page sets the right time. It was out by the time
   zone's difference from UTC, such as an hour in British Summer Time.
-- Deleting a schedule, camera view, 3D model, audio file or project that isn't there
-  says it wasn't found, rather than that it was deleted.
+- Deleting a schedule, camera view, 3D model, audio file, picture or project that isn't
+  there says it wasn't found, rather than that it was deleted.
 - Renaming a schedule renames it in one step. If that went wrong, both the old and the
   new one were kept, and both played.
 - Saving a playlist that names a sequence that isn't there changes nothing, and says

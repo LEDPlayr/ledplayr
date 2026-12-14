@@ -2087,6 +2087,10 @@ export type DelPictureData = {
 
 export type DelPictureErrors = {
   /**
+   * There's no picture of that name
+   */
+  404: Status;
+  /**
    * Something went wrong
    */
   500: Status;
@@ -3236,7 +3240,7 @@ export type DelSequenceData = {
   body?: never;
   path: {
     /**
-     * The sequence to download
+     * The sequence to remove
      */
     filename: string;
   };
@@ -3245,6 +3249,10 @@ export type DelSequenceData = {
 };
 
 export type DelSequenceErrors = {
+  /**
+   * There's no sequence of that name
+   */
+  404: Status;
   /**
    * The sequence is in a playlist
    */

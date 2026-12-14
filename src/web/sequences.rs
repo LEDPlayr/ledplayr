@@ -103,10 +103,11 @@ pub async fn get_sequence(
     delete,
     path = "/api/sequence/{filename}",
     params(
-        ("filename" = String, Path, description = "The sequence to download")
+        ("filename" = String, Path, description = "The sequence to remove")
     ),
     responses(
         (status = 200, description = "The sequence was removed", body = Status),
+        (status = 404, description = "There's no sequence of that name", body = Status),
         (status = 409, description = "The sequence is in a playlist", body = Status),
         (status = 500, description = "Something went wrong", body = Status)
     ),
