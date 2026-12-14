@@ -810,6 +810,7 @@ mod tests {
             source_project: None,
             channel_map_id: None,
             layout_fingerprint: None,
+            project_fingerprint: None,
         };
         let vars = [fseq::parser::Variable {
             code: "sp".into(),

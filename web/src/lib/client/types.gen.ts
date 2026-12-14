@@ -385,6 +385,20 @@ export type Model = {
   submodels: Array<Submodel>;
 };
 
+/**
+ * Why a project's sequence isn't what it'd be if it were baked now
+ */
+export const NeedsBaking = {
+  NEVER_BAKED: "never_baked",
+  CHANGED: "changed",
+  LAYOUT_CHANGED: "layout_changed",
+} as const;
+
+/**
+ * Why a project's sequence isn't what it'd be if it were baked now
+ */
+export type NeedsBaking = (typeof NeedsBaking)[keyof typeof NeedsBaking];
+
 export type NewMesh = {
   /**
    * Left out by older LEDPlayrs, which show the house's colours as they are
@@ -707,6 +721,7 @@ export type ProjectSummary = {
   duration_frames: number;
   layer_count: number;
   name: string;
+  needs_baking?: NeedsBaking | null;
   /**
    * Milliseconds a frame, 25 if the project doesn't say
    */
@@ -839,6 +854,7 @@ export type SequenceSync = {
   audio_track?: string | null;
   channel_map?: ChannelMap | null;
   layout_fingerprint?: string | null;
+  project_fingerprint?: string | null;
   source_project?: string | null;
 };
 
@@ -3207,6 +3223,11 @@ export type BakeSequenceData = {
      * The project this was baked from
      */
     source_project?: string;
+    /**
+     * The project's fingerprint, as it was baked, so the list of projects can tell
+     * whether it's changed since
+     */
+    project_fingerprint?: string;
   };
   url: "/api/sequence/{filename}/bake";
 };

@@ -49,7 +49,8 @@ The hash is FNV-1a 64, as the layout's fingerprint uses, of what a thing *is*, n
 it's kept. Database IDs are left out, as they're different on each side: a schedule
 names its playlist rather than its ID, and a button is its ID, name, key, receiver and
 actions, but not its battery or when it was heard. The layout leaves out its revision. A
-sequence includes its file, audio, project, channel map and layout fingerprint.
+sequence includes its file, audio, project, channel map and both fingerprints, the
+layout's and the project's.
 
 Hashing every file each time would be slow on a Pi, so file hashes are kept in memory by
 path, length and modified time, and a file is only read again once it's changed.
@@ -74,7 +75,7 @@ stop the rest, and the reply says which did.
 | Audio | Its file uploaded |
 | Picture | Its description, sheets and original, saved whole |
 | Project | Saved as it is |
-| Sequence | Its file uploaded with its channel map, audio, project and fingerprint, so it plays the same even if the layouts differ |
+| Sequence | Its file uploaded with its channel map, audio, project and fingerprints, so it plays the same even if the layouts differ |
 | Playlist | Saved, naming its sequences, which must be there first |
 | Schedule | Matched to its playlist by name, as IDs differ |
 | Button | What it's called, its key, receiver and actions, saved to the same ID |

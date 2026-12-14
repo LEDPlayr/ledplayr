@@ -10,6 +10,10 @@ The Sequence Editor page lists your projects. A project is a sequence that's sti
 made. Give a new one a name and a frame rate, such as 20 or 40 frames a second, and
 open it.
 
+A project that needs baking has a 🔥 sign on its card, beside Duplicate and Delete: it's
+never been baked, it's changed since it was, or the layout has. Hover over the sign to
+see which. Bake it from the editor, and the sign goes.
+
 **Duplicate** copies a project under a new name, to start another from it. The copy
 bakes to a sequence of its own name, so it doesn't replace the original's.
 

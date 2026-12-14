@@ -3448,6 +3448,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "project_fingerprint",
+            "in": "query",
+            "description": "The project's fingerprint, as it was baked, so the list of projects can tell\nwhether it's changed since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -4921,6 +4930,15 @@
           }
         }
       },
+      "NeedsBaking": {
+        "type": "string",
+        "description": "Why a project's sequence isn't what it'd be if it were baked now",
+        "enum": [
+          "never_baked",
+          "changed",
+          "layout_changed"
+        ]
+      },
       "NewMesh": {
         "type": "object",
         "required": [
@@ -5584,6 +5602,17 @@
             "type": "string",
             "example": "Reindeer Display"
           },
+          "needs_baking": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NeedsBaking",
+                "description": "Why its sequence isn't what it'd be if it were baked now, if it isn't"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "step_time_ms": {
             "type": "integer",
             "format": "int32",
@@ -5998,6 +6027,12 @@
             ]
           },
           "layout_fingerprint": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project_fingerprint": {
             "type": [
               "string",
               "null"

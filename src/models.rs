@@ -58,6 +58,8 @@ pub struct SequenceSync {
     pub audio_track: Option<String>,
     pub source_project: Option<String>,
     pub layout_fingerprint: Option<String>,
+    #[serde(default)]
+    pub project_fingerprint: Option<String>,
     /// Which channels are which model's. Without one, an upload uses the imported
     /// layout's.
     pub channel_map: Option<ledplayr_layout::ChannelMap>,
@@ -92,6 +94,9 @@ pub struct BakeOptions {
     pub audio_track: Option<String>,
     /// The project this was baked from
     pub source_project: Option<String>,
+    /// The project's fingerprint, as it was baked, so the list of projects can tell
+    /// whether it's changed since
+    pub project_fingerprint: Option<String>,
 }
 
 #[derive(Debug, Default, Serialize, ToSchema)]
@@ -146,6 +151,20 @@ pub struct ProjectSummary {
     /// Milliseconds a frame, 25 if the project doesn't say
     #[schema(example = 25)]
     pub step_time_ms: u32,
+    /// Why its sequence isn't what it'd be if it were baked now, if it isn't
+    pub needs_baking: Option<NeedsBaking>,
+}
+
+/// Why a project's sequence isn't what it'd be if it were baked now
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum NeedsBaking {
+    /// There's no sequence baked from it
+    NeverBaked,
+    /// It's been changed since it was baked
+    Changed,
+    /// The layout's changed since it was baked
+    LayoutChanged,
 }
 
 #[derive(Debug, Serialize, Deserialize, ToSchema)]

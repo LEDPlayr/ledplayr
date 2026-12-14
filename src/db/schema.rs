@@ -117,6 +117,7 @@ diesel::table! {
         source_project -> Nullable<Text>,
         channel_map_id -> Nullable<Text>,
         layout_fingerprint -> Nullable<Text>,
+        project_fingerprint -> Nullable<Text>,
     }
 }
 

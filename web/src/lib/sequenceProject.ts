@@ -242,6 +242,8 @@ export interface SequenceProject {
   layers: Layer[];
   /** Where chapters start: see `chapters.ts`. Projects from before them have none. */
   markers?: Marker[];
+  /** What it was as it was last saved: see `projectFingerprint.ts` */
+  fingerprint?: string;
 }
 
 /** The active clip in a layer at the given frame, if any. */

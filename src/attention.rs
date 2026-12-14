@@ -504,6 +504,7 @@ mod tests {
             source_project: Some("Project".into()),
             channel_map_id: None,
             layout_fingerprint: Some(layout.fingerprint()),
+            project_fingerprint: None,
         }
     }
 

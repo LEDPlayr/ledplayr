@@ -218,6 +218,8 @@ pub struct Sequence {
     pub channel_map_id: Option<String>,
     /// Identifies the layout the sequence was baked from
     pub layout_fingerprint: Option<String>,
+    /// Identifies the project as it was when it was baked, as the editor works it out
+    pub project_fingerprint: Option<String>,
 }
 
 #[derive(Queryable, Selectable, Identifiable, Associations, PartialEq, Debug)]
@@ -283,6 +285,7 @@ pub struct NewSequence {
     pub source_project: Option<String>,
     pub channel_map_id: Option<String>,
     pub layout_fingerprint: Option<String>,
+    pub project_fingerprint: Option<String>,
 }
 
 impl NewSequence {
@@ -298,6 +301,7 @@ impl NewSequence {
             source_project: None,
             channel_map_id: None,
             layout_fingerprint: None,
+            project_fingerprint: None,
         }
     }
 }

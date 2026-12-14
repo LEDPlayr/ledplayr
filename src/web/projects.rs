@@ -9,8 +9,11 @@ use parking_lot::Mutex;
 
 use crate::{
     config::Config,
+    db::models::Sequence,
     db::{self, models::NewSequencePlus},
-    models::{BakedPlaylist, ProjectDocument, ProjectPlaylist, ProjectSummary, Status},
+    models::{
+        BakedPlaylist, NeedsBaking, ProjectDocument, ProjectPlaylist, ProjectSummary, Status,
+    },
     state::State,
     storage::{self, StorageType},
     web::error::APIError,
@@ -35,7 +38,32 @@ pub fn read_projects(cfg: &Config) -> anyhow::Result<Vec<(String, serde_json::Va
     Ok(projects)
 }
 
-fn summarize_project(cfg: &Config, name: &str) -> ProjectSummary {
+/**
+ * Whether a project needs baking, from its sequence, `<name>.fseq`, if there is one. The
+ * fingerprints are the editor's: it saves the project's in it, and bakes with it. A project
+ * or sequence from before they were kept doesn't have one, so it can't be said to have
+ * changed.
+ */
+pub fn needs_baking(
+    name: &str,
+    fingerprint: Option<&str>,
+    baked: Option<&Sequence>,
+    layout_fingerprint: &str,
+) -> Option<NeedsBaking> {
+    let Some(baked) = baked.filter(|s| s.source_project.as_deref() == Some(name)) else {
+        return Some(NeedsBaking::NeverBaked);
+    };
+    if let (Some(now), Some(then)) = (fingerprint, baked.project_fingerprint.as_deref()) {
+        if now != then {
+            return Some(NeedsBaking::Changed);
+        }
+    }
+    (baked.layout_fingerprint.as_deref() != Some(layout_fingerprint))
+        .then_some(NeedsBaking::LayoutChanged)
+}
+
+fn summarize_project(state: &mut State, layout_fingerprint: &str, name: &str) -> ProjectSummary {
+    let cfg = &state.cfg;
     let value = storage::read_file(cfg, name, StorageType::Projects)
         .ok()
         .flatten()
@@ -79,12 +107,23 @@ fn summarize_project(cfg: &Config, name: &str) -> ProjectSummary {
         .and_then(|v| v.as_u64())
         .unwrap_or(25) as u32;
 
+    let fingerprint = value
+        .as_ref()
+        .and_then(|v| v.get("fingerprint"))
+        .and_then(|v| v.as_str());
+    // One that can't be read is as if it weren't there
+    let baked = db::get_sequence(&mut state.db_conn, format!("{name}.fseq"))
+        .ok()
+        .flatten()
+        .map(|(s, _)| s);
+
     ProjectSummary {
         name: name.to_string(),
         audio_clip_count,
         layer_count,
         duration_frames,
         step_time_ms,
+        needs_baking: needs_baking(name, fingerprint, baked.as_ref(), layout_fingerprint),
     }
 }
 
@@ -103,13 +142,18 @@ fn summarize_project(cfg: &Config, name: &str) -> ProjectSummary {
     tag = "Projects"
 )]
 pub async fn list_projects(extract::State(state): extract::State<Arc<Mutex<State>>>) -> Response {
-    let state = state.lock();
+    let mut state = state.lock();
+    // As the bake does: without a layout, it bakes for an empty one
+    let layout_fingerprint = match storage::read_layout(&state.cfg) {
+        Ok(layout) => layout.unwrap_or_default().fingerprint(),
+        Err(e) => return APIError::UnexpectedError(e).into_response(),
+    };
 
     match storage::list_files(&state.cfg, StorageType::Projects) {
         Ok(files) => {
             let summaries: Vec<ProjectSummary> = files
                 .iter()
-                .map(|name| summarize_project(&state.cfg, name))
+                .map(|name| summarize_project(&mut state, &layout_fingerprint, name))
                 .collect();
             Json(summaries).into_response()
         }
@@ -288,4 +332,72 @@ fn update_playlist(
         playlist: linked.name,
         removed,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn baked(project: &str, fingerprint: Option<&str>, layout: &str) -> Sequence {
+        Sequence {
+            id: 1,
+            name: format!("{project}.fseq"),
+            timestamp: String::new(),
+            step_time: 25,
+            frames: 100,
+            channels: 3,
+            audio_track: None,
+            source_project: Some(project.into()),
+            channel_map_id: None,
+            layout_fingerprint: Some(layout.into()),
+            project_fingerprint: fingerprint.map(Into::into),
+        }
+    }
+
+    #[test]
+    fn a_project_with_no_sequence_has_never_been_baked() {
+        assert_eq!(
+            needs_baking("Show", Some("a"), None, "L"),
+            Some(NeedsBaking::NeverBaked)
+        );
+        // A sequence that happens to have its name, but wasn't baked from it
+        let mut uploaded = baked("Show", None, "L");
+        uploaded.source_project = None;
+        assert_eq!(
+            needs_baking("Show", Some("a"), Some(&uploaded), "L"),
+            Some(NeedsBaking::NeverBaked)
+        );
+    }
+
+    #[test]
+    fn one_baked_as_it_is_now_does_not_need_baking() {
+        let seq = baked("Show", Some("a"), "L");
+        assert_eq!(needs_baking("Show", Some("a"), Some(&seq), "L"), None);
+    }
+
+    #[test]
+    fn one_changed_since_it_was_baked_does() {
+        let seq = baked("Show", Some("a"), "L");
+        assert_eq!(
+            needs_baking("Show", Some("b"), Some(&seq), "L"),
+            Some(NeedsBaking::Changed)
+        );
+    }
+
+    #[test]
+    fn so_does_one_baked_before_the_layout_changed() {
+        let seq = baked("Show", Some("a"), "L");
+        assert_eq!(
+            needs_baking("Show", Some("a"), Some(&seq), "L2"),
+            Some(NeedsBaking::LayoutChanged)
+        );
+    }
+
+    #[test]
+    fn without_a_fingerprint_it_cant_be_said_to_have_changed() {
+        let old = baked("Show", None, "L");
+        assert_eq!(needs_baking("Show", Some("a"), Some(&old), "L"), None);
+        let seq = baked("Show", Some("a"), "L");
+        assert_eq!(needs_baking("Show", None, Some(&seq), "L"), None);
+    }
 }

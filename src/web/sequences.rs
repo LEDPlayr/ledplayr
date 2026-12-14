@@ -208,6 +208,7 @@ pub async fn get_sequence_sync(
         audio_track: seq.audio_track,
         source_project: seq.source_project,
         layout_fingerprint: seq.layout_fingerprint,
+        project_fingerprint: seq.project_fingerprint,
         channel_map,
     })
     .into_response()
@@ -421,6 +422,7 @@ fn bake(
             source_project: options.source_project,
             channel_map_id: Some(channel_map_id),
             layout_fingerprint: Some(layout.fingerprint()),
+            project_fingerprint: options.project_fingerprint,
             ..NewSequence::new(filename, &fseq)
         },
         &fseq.variables,

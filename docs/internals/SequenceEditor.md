@@ -203,8 +203,25 @@ sequence and the layout revision they were fetched for (`importedFrames.ts`).
 
 The server refuses with 409 if the layout's revision has changed since, as the frames
 are laid out for the old one. Otherwise it writes the FSEQ, compressed with zstd, saves
-the packed channel map, and records the project and the layout's fingerprint. See [The
-layout model](Layout.md).
+the packed channel map, and records the project, the project's fingerprint and the
+layout's. See [The layout model](Layout.md).
+
+### Which projects need baking
+
+The project's fingerprint, from `projectFingerprint.ts`, is a hash of everything in it
+that's baked: not its name, the format's version, or the duration the list of projects
+shows. The editor saves it in the project, and bakes with it, which may be before the
+project is saved. `GET /api/projects` compares the project's with its sequence's,
+`<name>.fseq`, and the layout's with the sequence's, to say whether it needs baking:
+
+| `needs_baking` | When |
+|---|---|
+| `never_baked` | There's no sequence baked from it |
+| `changed` | Its fingerprint isn't the sequence's |
+| `layout_changed` | The layout's fingerprint isn't the sequence's |
+
+A project or a sequence from before fingerprints were kept hasn't got one, so it isn't
+said to have changed until it's been saved and baked again.
 
 Baking in the browser means the server never needs to understand an effect, and the
 bake is exactly what the preview showed. It also means a long show bakes at the speed

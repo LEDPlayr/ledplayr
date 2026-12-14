@@ -324,6 +324,7 @@ fn read_rows(state: &Arc<Mutex<State>>) -> Result<Rows> {
                 "source_project": s.source_project,
                 "channel_map_id": s.channel_map_id.or_else(|| imported_map.clone()),
                 "layout_fingerprint": s.layout_fingerprint,
+                "project_fingerprint": s.project_fingerprint,
             });
             // The layout has the controllers it plays on
             let needs = std::iter::once(SyncRef::new(SyncKind::Layout, "Layout"))

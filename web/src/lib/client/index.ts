@@ -390,6 +390,7 @@ export {
   type MediaDetails,
   type Mesh,
   type Model,
+  NeedsBaking,
   type NewButtonData,
   type NewButtonError,
   type NewButtonErrors,

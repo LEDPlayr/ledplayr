@@ -142,11 +142,17 @@ fn save_sequence(
 
     // Uploading a sequence again shouldn't lose its audio, unless another LEDPlayr
     // says what it should be
-    let (audio_track, source_project, layout_fingerprint) = match sync {
-        Some(s) => (s.audio_track, s.source_project, s.layout_fingerprint),
+    let (audio_track, source_project, layout_fingerprint, project_fingerprint) = match sync {
+        Some(s) => (
+            s.audio_track,
+            s.source_project,
+            s.layout_fingerprint,
+            s.project_fingerprint,
+        ),
         None => (
             db::get_sequence(&mut state.db_conn, filename.into())?
                 .and_then(|(sequence, _)| sequence.audio_track),
+            None,
             None,
             None,
         ),
@@ -160,6 +166,7 @@ fn save_sequence(
             audio_track,
             source_project,
             layout_fingerprint,
+            project_fingerprint,
             channel_map_id: Some(channel_map_id),
             ..NewSequence::new(filename, &fseq)
         },

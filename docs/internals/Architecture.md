@@ -52,7 +52,7 @@ Everything is in the SQLite database and the storage folder.
 
 | Table | What |
 |---|---|
-| `sequences` | A sequence's details: its audio, the channel map it was baked with, the project it was baked from, and the layout's fingerprint then |
+| `sequences` | A sequence's details: its audio, the channel map it was baked with, the project it was baked from, and the project's and layout's fingerprints then |
 | `channel_maps` | Channel maps, by a hash of what's in them, so sequences baked for the same layout share one |
 | `variables` | Variables read from FSEQ headers |
 | `playlists`, `playlists_sequences` | Playlists, and the sequences in each, in order |

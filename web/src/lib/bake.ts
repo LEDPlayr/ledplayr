@@ -16,6 +16,7 @@ import {
 import { loadImportedFrames } from "#lib/importedFrames.js";
 import { loadProjectPatterns } from "#lib/patterns.js";
 import { loadProjectPictures } from "#lib/pictureEffect.js";
+import { projectFingerprint } from "#lib/projectFingerprint.js";
 import { composite } from "#lib/sequenceCompositor.js";
 import { isImported, totalFrames } from "#lib/sequenceProject.js";
 import { patterns as patternStore } from "#lib/stores.js";
@@ -65,6 +66,8 @@ export async function bakeProject(
   const patterns = get(patternStore);
 
   const frameCount = totalFrames(project);
+  // As it's baked, which may not be as it was saved
+  const fingerprint = projectFingerprint(project);
   const found = chapters(project);
   const chapterNames = chapterFilenames(project.name, found);
   // Channels for each light, in the order the compositor returns them
@@ -148,6 +151,7 @@ export async function bakeProject(
         layout_revision: index.layout.revision,
         audio_track: audio,
         source_project: project.name,
+        project_fingerprint: fingerprint,
       },
       body: new Blob([frames as Uint8Array<ArrayBuffer>]),
     });

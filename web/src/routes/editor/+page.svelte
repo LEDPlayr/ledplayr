@@ -1,9 +1,10 @@
 <script lang="ts">
-  import type { ProjectSummary } from "#lib/client/index.js";
+  import type { NeedsBaking, ProjectSummary } from "#lib/client/index.js";
 
   import PhArrowsClockwise from "~icons/ph/arrows-clockwise";
   import PhCopyDuotone from "~icons/ph/copy-duotone";
   import PhFilmSlateDuotone from "~icons/ph/film-slate-duotone";
+  import PhFireDuotone from "~icons/ph/fire-duotone";
   import PhMusicNotesDuotone from "~icons/ph/music-notes-duotone";
   import PhPlusDuotone from "~icons/ph/plus-duotone";
   import PhStackDuotone from "~icons/ph/stack-duotone";
@@ -19,6 +20,13 @@
   import { resolve } from "$app/paths";
 
   let projects: ProjectSummary[] = $state([]);
+
+  /** Why a project's sequence isn't up to date, on its card */
+  const BAKE_REASONS: Record<NeedsBaking, string> = {
+    never_baked: "Not baked yet",
+    changed: "Changed since it was baked",
+    layout_changed: "The layout's changed since it was baked",
+  };
   let newProjectName = $state("");
   let newStepTimeMs = $state(DEFAULT_STEP_TIME_MS);
 
@@ -183,6 +191,17 @@
               <span class="truncate font-semibold" title={p.name}>{p.name}</span>
             </div>
             <div class="flex flex-none items-center gap-1">
+              {#if p.needs_baking}
+                <!-- Baking's done in the editor, where it can be tried first -->
+                <span
+                  class="tooltip tooltip-left text-warning flex size-8 items-center justify-center"
+                  data-tip="Needs baking: {BAKE_REASONS[p.needs_baking]}"
+                  role="img"
+                  aria-label="{p.name} needs baking: {BAKE_REASONS[p.needs_baking]}"
+                  data-testid="needs-baking">
+                  <PhFireDuotone />
+                </span>
+              {/if}
               <button
                 class="btn btn-ghost btn-sm btn-square"
                 onclick={() => startDuplicate(p.name)}

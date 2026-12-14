@@ -69,6 +69,7 @@
   import { loadProjectPictures, picturesLoaded } from "#lib/pictureEffect.js";
   import { HEARTBEAT_MS, isOpen, popoutChannel, popoutWindowName } from "#lib/popout.js";
   import * as prefs from "#lib/prefs.svelte.js";
+  import { projectFingerprint } from "#lib/projectFingerprint.js";
   import { composite } from "#lib/sequenceCompositor.js";
   import {
     activeAudioClip,
@@ -600,6 +601,8 @@
     // The duration saved covers every clip, as it's what the list of projects shows. It's
     // only a floor for `totalFrames()` while editing, so it isn't changed here.
     body.duration_frames = totalFrames(body);
+    // So the list of projects can tell whether it's been baked as it is
+    body.fingerprint = projectFingerprint(body);
 
     saving = true;
     const { error } = await saveProject({
