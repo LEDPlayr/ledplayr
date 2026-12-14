@@ -94,6 +94,14 @@ See [When it doesn't work](Sync.md#when-it-doesnt-work).
   running. Connect speakers on the Settings page, and **Refresh Devices** if one isn't
   listed.
 
+## "Changes can't be made from another website"
+
+LEDPlayr refuses changes that a browser says came from a page on another website, so
+a site open in a browser on the same network can't start shows or upload files. The
+page's address has to match the one LEDPlayr was reached at. Behind a reverse proxy,
+pass the original `Host` header on, such as nginx's `proxy_set_header Host $host;`.
+Programs that aren't browsers, such as another LEDPlayr or `curl`, aren't affected.
+
 ## The time is wrong
 
 Schedules follow the clock of the machine LEDPlayr runs on. Check its time and time zone

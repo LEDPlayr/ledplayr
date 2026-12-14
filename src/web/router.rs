@@ -18,7 +18,7 @@ use crate::{
     state::State,
     web::{
         buttons, config, files, layout, logs, media, meshes, pictures, player, playlists, projects,
-        scenes, schedules, sequences, sync, system, testing, upload,
+        same_site, scenes, schedules, sequences, sync, system, testing, upload,
     },
 };
 
@@ -226,6 +226,7 @@ pub async fn run_server(state: Arc<Mutex<State>>, cancel: CancellationToken) {
         )
         .fallback(files::static_handler)
         .layer(DefaultBodyLimit::max(MAX_DOCUMENT))
+        .layer(axum::middleware::from_fn(same_site::refuse_other_sites))
         .layer(
             TraceLayer::new_for_http()
                 .make_span_with(trace::DefaultMakeSpan::new().level(Level::DEBUG))

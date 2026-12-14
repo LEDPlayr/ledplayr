@@ -12,6 +12,7 @@ mod pictures;
 mod player;
 mod playlists;
 mod projects;
+mod same_site;
 mod scenes;
 mod schedules;
 mod sequences;
