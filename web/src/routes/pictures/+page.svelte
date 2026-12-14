@@ -277,7 +277,7 @@
                 </div>
                 {#if projectsOf(picture).length > 0}
                   <button
-                    class="btn btn-ghost btn-xs btn-square"
+                    class="btn btn-error btn-xs btn-square"
                     title="Delete"
                     aria-label="Delete {picture.name}"
                     onclick={() => (confirming = picture.name)}>
@@ -286,7 +286,7 @@
                 {:else}
                   <Delete
                     showText={false}
-                    class="btn-xs btn-ghost"
+                    class="btn-xs btn-square"
                     callback={() => remove(picture)}
                     aria-label="Delete {picture.name}" />
                 {/if}

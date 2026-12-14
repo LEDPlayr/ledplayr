@@ -178,7 +178,7 @@
               </button>
               {#if inUse(file)}
                 <button
-                  class="btn btn-ghost btn-xs btn-square"
+                  class="btn btn-error btn-xs btn-square"
                   title="Delete"
                   aria-label="Delete {file.name}"
                   onclick={() => (confirming = file.name)}>
@@ -187,7 +187,7 @@
               {:else}
                 <Delete
                   showText={false}
-                  class="btn-xs btn-ghost"
+                  class="btn-xs btn-square"
                   callback={() => remove(file.name)}
                   aria-label="Delete {file.name}" />
               {/if}
