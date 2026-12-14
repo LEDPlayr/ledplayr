@@ -100,6 +100,7 @@ pub async fn get_playlist(
                     duration: Some((s.sequence.step_time * s.sequence.frames) as f32 / 1000.0),
                     sequence: s.sequence.name,
                     play_once: s.play_once,
+                    times: s.times,
                     enabled: s.enabled,
                 })
                 .collect();
@@ -248,6 +249,7 @@ async fn create_or_update_playlist(state: Arc<Mutex<State>>, playlist: Playlist)
             .map(|s| NewSequencePlus {
                 enabled: s.enabled,
                 play_once: s.play_once,
+                times: s.times,
                 sequence: s.sequence.name,
             })
             .collect(),
@@ -257,6 +259,7 @@ async fn create_or_update_playlist(state: Arc<Mutex<State>>, playlist: Playlist)
             .map(|s| NewSequencePlus {
                 enabled: s.enabled,
                 play_once: s.play_once,
+                times: s.times,
                 sequence: s.sequence,
             })
             .collect(),

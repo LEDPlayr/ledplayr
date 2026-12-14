@@ -256,6 +256,7 @@ fn update_playlist(
             .map(|c| NewSequencePlus {
                 enabled: true,
                 play_once: c.play_once,
+                times: c.times,
                 sequence: c.sequence,
             })
             .collect()
@@ -263,6 +264,7 @@ fn update_playlist(
         vec![NewSequencePlus {
             enabled: true,
             play_once: true,
+            times: 1,
             sequence: baked.sequence.clone(),
         }]
     };

@@ -9,11 +9,18 @@ import { changeFrameRate } from "#lib/sequenceProject.js";
 vi.mock("#lib/client/index.js", () => ({}));
 vi.mock("#lib/stores.js", () => ({}));
 
-const marker = (id: string, frame: number, repeat = false, name = id): Marker => ({
+const marker = (
+  id: string,
+  frame: number,
+  repeat = false,
+  name = id,
+  times?: number,
+): Marker => ({
   id,
   name,
   frame,
   repeat,
+  ...(times ? { times } : {}),
 });
 
 const project = (markers?: Marker[]): SequenceProject => ({
@@ -40,6 +47,16 @@ test("each marker starts a chapter that runs until the next, or the end", () => 
   const p = project([marker("Loop", 40, true), marker("Intro", 0)]);
   expect(spans(p)).toEqual(["Intro:0-40", "Loop:40-100 repeats"]);
   expect(chapters(p)[1].markerId).toBe("Loop");
+});
+
+test("a chapter can play several times in a row, unless it repeats anyway", () => {
+  const p = project([
+    marker("Chorus", 0, false, "Chorus", 3),
+    marker("Loop", 40, true, "Loop", 3),
+  ]);
+  expect(chapters(p).map((c) => c.times)).toEqual([3, 1]);
+  // Once, if it doesn't say
+  expect(chapters(project([marker("A", 0)]))[0].times).toBe(1);
 });
 
 test("anything before the first marker plays once, as the intro", () => {
@@ -71,9 +88,9 @@ test("chapters are baked as Project - Chapter, with a number after a name used t
 test("a chapter's frames are cut from the whole project's", () => {
   // Three frames of two channels
   const frames = Uint8Array.from([1, 1, 2, 2, 3, 3]);
-  expect([...chapterFrames(frames, 2, { name: "", start: 1, end: 3, repeat: false })]).toEqual([
-    2, 2, 3, 3,
-  ]);
+  expect([
+    ...chapterFrames(frames, 2, { name: "", start: 1, end: 3, repeat: false, times: 1 }),
+  ]).toEqual([2, 2, 3, 3]);
 });
 
 test("frames are compared by how different their lights are", () => {

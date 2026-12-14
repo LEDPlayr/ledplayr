@@ -90,7 +90,9 @@
   /** How long it plays for, once round, or until it gets to the sequence that repeats */
   function describeLength(p: Playlist): string {
     const { oneShots, repeating } = playedOf(p);
-    const length = formatDuration(oneShots.reduce((sum, e) => sum + secondsOf(e), 0) * 1000);
+    const length = formatDuration(
+      oneShots.reduce((sum, e) => sum + secondsOf(e) * (e.times ?? 1), 0) * 1000,
+    );
     if (!repeating) return length;
     const name = sequenceName(repeating.sequence);
     return oneShots.length > 0 ? `${length}, then ${name} on repeat` : `${name} on repeat`;
@@ -109,6 +111,15 @@
       : p.loop_count === 1
         ? "Once"
         : `${p.loop_count} times`;
+
+  type Plays = "once" | "times" | "repeat";
+  /** How an entry plays: once, several times in a row, or until the playlist's stopped */
+  const playsOf = (e: Playlist["entries"][number]): Plays =>
+    !e.play_once ? "repeat" : (e.times ?? 1) > 1 ? "times" : "once";
+  function setPlays(e: Playlist["entries"][number], plays: Plays) {
+    e.play_once = plays !== "repeat";
+    e.times = plays === "times" ? Math.max(2, e.times ?? 1) : 1;
+  }
 
   const addPlaylist = () => {
     editing = emptyPlaylist();
@@ -370,13 +381,26 @@
                 Never plays, as one before it is repeating.
               </span>
             {/if}
-            <select
-              class="select select-sm w-auto"
-              bind:value={entry.play_once}
-              aria-label="When {sequenceName(entry.sequence)} plays">
-              <option value={false}>Repeating</option>
-              <option value={true}>One shot</option>
-            </select>
+            <div class="join">
+              <select
+                class="select select-sm join-item w-auto"
+                bind:value={() => playsOf(entry), (v) => setPlays(entry, v)}
+                aria-label="When {sequenceName(entry.sequence)} plays">
+                <option value="once">One shot</option>
+                <option value="times">Several times</option>
+                <option value="repeat">Repeating</option>
+              </select>
+              {#if playsOf(entry) === "times"}
+                <label class="input input-sm join-item w-24">
+                  <input
+                    type="number"
+                    min="2"
+                    bind:value={entry.times}
+                    aria-label="Times {sequenceName(entry.sequence)} plays" />
+                  <span class="label">times</span>
+                </label>
+              {/if}
+            </div>
             <div class="flex">
               <button
                 type="button"

@@ -25,12 +25,19 @@
   let name = $state(marker.name);
   // svelte-ignore state_referenced_locally
   let frame = $state(marker.frame);
+  /** Once, several times in a row, or over and over until it's stopped */
   // svelte-ignore state_referenced_locally
-  let repeat = $state(marker.repeat);
+  let plays: "once" | "times" | "repeat" = $state(
+    marker.repeat ? "repeat" : (marker.times ?? 1) > 1 ? "times" : "once",
+  );
+  // svelte-ignore state_referenced_locally
+  let times = $state(Math.max(2, marker.times ?? 2));
   let dialog: HTMLDialogElement | undefined = $state();
 
   const taken = $derived(others.some((m) => m.frame === frame));
-  const valid = $derived(name.trim() !== "" && frame >= 0 && !taken);
+  const valid = $derived(
+    name.trim() !== "" && frame >= 0 && !taken && (plays !== "times" || times >= 2),
+  );
 
   onMount(() => dialog?.showModal());
 </script>
@@ -49,29 +56,34 @@
       <input type="number" min="0" bind:value={frame} />
       <span class="label">{((frame * stepTimeMs) / 1000).toFixed(2)}s</span>
     </label>
-    <div class="join" role="radiogroup" aria-label="How it plays">
-      <input
-        class="join-item btn btn-sm"
-        type="radio"
-        name="plays"
-        aria-label="Plays once"
-        checked={!repeat}
-        onchange={() => (repeat = false)} />
-      <input
-        class="join-item btn btn-sm"
-        type="radio"
-        name="plays"
-        aria-label="Repeats"
-        checked={repeat}
-        onchange={() => (repeat = true)} />
+    <div class="flex flex-wrap items-center gap-2">
+      <div class="join" role="radiogroup" aria-label="How it plays">
+        {#each [["once", "Plays once"], ["times", "Several times"], ["repeat", "Repeats"]] as [value, label] (value)}
+          <input
+            class="join-item btn btn-sm"
+            type="radio"
+            name="plays"
+            aria-label={label}
+            checked={plays === value}
+            onchange={() => (plays = value as typeof plays)} />
+        {/each}
+      </div>
+      {#if plays === "times"}
+        <label class="input input-sm w-28">
+          <input type="number" min="2" bind:value={times} aria-label="Times it plays" />
+          <span class="label">times</span>
+        </label>
+      {/if}
     </div>
     <p class="text-sm opacity-70">
       The chapter runs until the next marker. Baked, it's a sequence of its own, in the
-      project's playlist, where it {repeat
+      project's playlist, where it {plays === "repeat"
         ? "plays over and over until the schedule ends"
-        : "plays once, then the next one starts"}.
+        : plays === "times"
+          ? `plays ${times} times in a row, then the next one starts`
+          : "plays once, then the next one starts"}.
     </p>
-    {#if repeat && jumps}
+    {#if plays !== "once" && jumps}
       <p class="text-warning text-sm" data-testid="loop-warning">
         Its last frame doesn't look like its first, so it may jump each time it goes round.
       </p>
@@ -89,7 +101,13 @@
       <button
         class="btn btn-sm btn-primary"
         disabled={!valid}
-        onclick={() => onSave({ name: name.trim(), frame, repeat })}>
+        onclick={() =>
+          onSave({
+            name: name.trim(),
+            frame,
+            repeat: plays === "repeat",
+            times: plays === "times" ? times : 1,
+          })}>
         <PhFloppyDiskDuotone />
         Save
       </button>

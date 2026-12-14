@@ -367,7 +367,7 @@ fn read_rows(state: &Arc<Mutex<State>>) -> Result<Rows> {
             .collect();
         let entries: Vec<_> = entries
             .iter()
-            .map(|e| json!([e.sequence.name, e.enabled, e.play_once]))
+            .map(|e| json!([e.sequence.name, e.enabled, e.play_once, e.times]))
             .collect();
         let row = json!({
             "description": p.description,

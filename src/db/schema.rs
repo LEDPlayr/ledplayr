@@ -64,6 +64,7 @@ diesel::table! {
         sort_by -> Integer,
         enabled -> Bool,
         play_once -> Bool,
+        times -> Integer,
     }
 }
 

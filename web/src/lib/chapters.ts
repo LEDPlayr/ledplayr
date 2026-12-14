@@ -13,8 +13,10 @@ export interface Marker {
   id: string;
   name: string;
   frame: number;
-  /** Whether its chapter plays over and over, rather than once */
+  /** Whether its chapter plays over and over, until it's stopped */
   repeat: boolean;
+  /** Otherwise, how many times it plays in a row: once if it isn't said */
+  times?: number;
 }
 
 /** The frames from one marker up to the next, or to the end */
@@ -25,6 +27,8 @@ export interface Chapter {
   /** The frame after its last */
   end: number;
   repeat: boolean;
+  /** How many times it plays in a row, if it doesn't repeat */
+  times: number;
   /** The marker it starts at, if it isn't the part before the first */
   markerId?: string;
 }
@@ -46,7 +50,7 @@ export function chapters(project: SequenceProject): Chapter[] {
   const end = totalFrames(project);
   const found: Chapter[] = [];
   if (markers[0].frame > 0) {
-    found.push({ name: INTRO, start: 0, end: markers[0].frame, repeat: false });
+    found.push({ name: INTRO, start: 0, end: markers[0].frame, repeat: false, times: 1 });
   }
   markers.forEach((marker, i) => {
     const next = markers[i + 1]?.frame ?? end;
@@ -55,6 +59,7 @@ export function chapters(project: SequenceProject): Chapter[] {
       start: marker.frame,
       end: next,
       repeat: marker.repeat,
+      times: marker.repeat ? 1 : Math.max(1, Math.round(marker.times ?? 1)),
       markerId: marker.id,
     });
   });

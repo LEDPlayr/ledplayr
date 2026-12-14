@@ -41,10 +41,11 @@ what's next on the Dashboard.
 ## Playing a show
 
 A playlist, a scheduled one or a single sequence are all a `Show`: a list of sequences,
-each marked to play once or to repeat, and whether to go round the list forever or a
+each marked to play once, a number of times in a row, or to repeat, and whether to go round the list forever or a
 number of times.
 
-- A sequence that plays once moves on to the next when it ends.
+- A sequence that plays once, or a number of times, moves on to the next when it has.
+  Each time round it plays from the start, with its audio from the start.
 - A sequence that repeats plays again until the show is stopped or its schedule ends, so
   nothing after it plays.
 - After the last sequence, the show goes round again if it repeats or has more times to

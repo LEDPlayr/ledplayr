@@ -169,10 +169,11 @@ export type ChannelMapEntry = {
 
 export type Chapter = {
   /**
-   * Move on after playing once, rather than repeating
+   * Move on after playing `times` times, rather than repeating
    */
   play_once: boolean;
   sequence: string;
+  times?: number;
 };
 
 export type Chase = {
@@ -602,10 +603,15 @@ export type PlaylistEntry = {
   duration?: number | null;
   enabled: boolean;
   /**
-   * Move on after playing once, rather than repeating this sequence
+   * Move on after playing `times` times, rather than repeating this sequence until
+   * the playlist's stopped
    */
   play_once: boolean;
   sequence: string;
+  /**
+   * How many times it plays in a row, when it moves on. 1 if it isn't given.
+   */
+  times?: number;
 };
 
 /**

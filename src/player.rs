@@ -17,7 +17,10 @@ use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 use crate::{
     audio,
-    db::{self, models::Sequence},
+    db::{
+        self,
+        models::{Plays, Sequence},
+    },
     fseq::parser::FSeq,
     models::{PlayerState, PlayerStatus},
     patterns,
@@ -205,7 +208,7 @@ async fn run_playlist(
         sequences: sequences
             .into_iter()
             .filter(|s| s.enabled)
-            .map(|s| (s.play_once, s.sequence))
+            .map(|s| (db::models::plays(s.play_once, s.times), s.sequence))
             .collect(),
         repeat: playlist.repeat,
         loop_count: playlist.loop_count,
@@ -227,7 +230,7 @@ async fn run_sequence(
 
     let show = Show {
         playlist: None,
-        sequences: vec![(true, sequence)],
+        sequences: vec![(Some(1), sequence)],
         repeat: false,
         loop_count: 1,
         end: None,
@@ -239,8 +242,8 @@ async fn run_sequence(
 struct Show {
     /// The playlist it's from, if any
     playlist: Option<String>,
-    /// Whether to move on after playing each sequence once, and the sequence
-    sequences: Vec<(bool, Sequence)>,
+    /// How many times each sequence plays before the next, and the sequence
+    sequences: Vec<(Plays, Sequence)>,
     repeat: bool,
     loop_count: i32,
     end: Option<Instant>,
@@ -267,11 +270,19 @@ impl Show {
         state: &Arc<Mutex<State>>,
         sequence: &LoadedSequence,
         index: usize,
+        played: u32,
         loops: i32,
     ) {
         let (_, playing) = &self.sequences[index];
-        let next = next_index(&self.sequences, index, loops, self.repeat, self.loop_count)
-            .map(|n| &self.sequences[n].1);
+        let next = next_index(
+            &self.sequences,
+            index,
+            played,
+            loops,
+            self.repeat,
+            self.loop_count,
+        )
+        .map(|n| &self.sequences[n].1);
         state.lock().playing = Some(Playing {
             playlist: self.playlist.clone(),
             sequence: playing.name.clone(),
@@ -298,23 +309,29 @@ impl Show {
 
         let mut loops = 0;
         while self.repeat || loops < self.loop_count {
-            for (index, (play_once, sequence)) in self.sequences.iter().enumerate() {
+            for (index, (plays, sequence)) in self.sequences.iter().enumerate() {
                 tracing::info!(
                     "Playlist loop: {loops}, sequence: {}{} - frames: {}@{}ms",
                     sequence.name,
-                    if *play_once { "[once]" } else { "[repeat]" },
+                    match plays {
+                        Some(1) => "[once]".to_string(),
+                        Some(n) => format!("[{n} times]"),
+                        None => "[repeat]".to_string(),
+                    },
                     sequence.frames,
                     sequence.step_time,
                 );
                 let mut loaded = LoadedSequence::load(state, sequence, outputs)?;
 
+                let mut played = 0;
                 loop {
-                    self.report(state, &loaded, index, loops);
+                    self.report(state, &loaded, index, played, loops);
                     let finished = self.play_once(&mut loaded, cancel, player_state, outputs);
                     if !finished.await? {
                         return Ok(());
                     }
-                    if *play_once {
+                    played += 1;
+                    if plays.is_some_and(|n| played >= n) {
                         break;
                     }
                 }
@@ -372,18 +389,20 @@ impl Show {
     }
 }
 
-/// Which of a show's sequences plays after the one at `index`, on its `loops`th time
-/// round, if any. Each says whether it moves on after playing once.
+/// Which of a show's sequences plays after the one at `index`, which has played `played`
+/// times before this, on the show's `loops`th time round, if any. Each says how many times
+/// it plays before moving on.
 fn next_index<T>(
-    sequences: &[(bool, T)],
+    sequences: &[(Plays, T)],
     index: usize,
+    played: u32,
     loops: i32,
     repeat: bool,
     loop_count: i32,
 ) -> Option<usize> {
-    let (play_once, _) = sequences.get(index)?;
-    if !play_once {
-        // It plays again, until the schedule ends or it's stopped
+    let (plays, _) = sequences.get(index)?;
+    if plays.is_none_or(|n| played + 1 < n) {
+        // It plays again, until the schedule ends or it's stopped, or it's played enough
         Some(index)
     } else if index + 1 < sequences.len() {
         Some(index + 1)
@@ -788,16 +807,25 @@ mod tests {
 
     #[test]
     fn what_plays_next() {
-        let show = [(true, "a"), (true, "b"), (false, "c")];
-        assert_eq!(next_index(&show, 0, 0, false, 1), Some(1));
+        let show = [(Some(1), "a"), (Some(1), "b"), (None, "c")];
+        assert_eq!(next_index(&show, 0, 0, 0, false, 1), Some(1));
         // One that doesn't move on plays again
-        assert_eq!(next_index(&show, 2, 0, false, 1), Some(2));
-        let once = [(true, "a"), (true, "b")];
-        assert_eq!(next_index(&once, 1, 0, false, 1), None);
+        assert_eq!(next_index(&show, 2, 0, 0, false, 1), Some(2));
+        assert_eq!(next_index(&show, 2, 9, 0, false, 1), Some(2));
+        let once = [(Some(1), "a"), (Some(1), "b")];
+        assert_eq!(next_index(&once, 1, 0, 0, false, 1), None);
         // Round again, if there are more times to go, or it repeats
-        assert_eq!(next_index(&once, 1, 0, false, 2), Some(0));
-        assert_eq!(next_index(&once, 1, 1, false, 2), None);
-        assert_eq!(next_index(&once, 1, 5, true, 1), Some(0));
+        assert_eq!(next_index(&once, 1, 0, 0, false, 2), Some(0));
+        assert_eq!(next_index(&once, 1, 0, 1, false, 2), None);
+        assert_eq!(next_index(&once, 1, 0, 5, true, 1), Some(0));
+    }
+
+    #[test]
+    fn one_that_plays_several_times_plays_again_until_it_has() {
+        let show = [(Some(3), "chorus"), (Some(1), "outro")];
+        assert_eq!(next_index(&show, 0, 0, 0, false, 1), Some(0));
+        assert_eq!(next_index(&show, 0, 1, 0, false, 1), Some(0));
+        assert_eq!(next_index(&show, 0, 2, 0, false, 1), Some(1));
     }
 
     #[test]

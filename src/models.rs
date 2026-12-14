@@ -182,9 +182,16 @@ pub struct ProjectPlaylist {
 pub struct Chapter {
     #[schema(example = "Start - Loop.fseq")]
     pub sequence: String,
-    /// Move on after playing once, rather than repeating
+    /// Move on after playing `times` times, rather than repeating
     #[schema(example = false)]
     pub play_once: bool,
+    #[serde(default = "once")]
+    #[schema(example = 1)]
+    pub times: i32,
+}
+
+fn once() -> i32 {
+    1
 }
 
 /// What baking a project did to its playlist
@@ -203,9 +210,14 @@ pub struct PlaylistEntry {
     pub sequence: String,
     #[schema(example = true)]
     pub enabled: bool,
-    /// Move on after playing once, rather than repeating this sequence
+    /// Move on after playing `times` times, rather than repeating this sequence until
+    /// the playlist's stopped
     #[schema(example = true)]
     pub play_once: bool,
+    /// How many times it plays in a row, when it moves on. 1 if it isn't given.
+    #[serde(default = "once")]
+    #[schema(example = 1)]
+    pub times: i32,
     /// Length in seconds. Ignored when saving.
     #[schema(example = 30)]
     pub duration: Option<f32>,

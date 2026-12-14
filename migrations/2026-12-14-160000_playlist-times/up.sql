@@ -1,0 +1,1 @@
+ALTER TABLE playlists_sequences ADD COLUMN times INTEGER NOT NULL DEFAULT 1;

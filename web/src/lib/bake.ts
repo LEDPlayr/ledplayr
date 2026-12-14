@@ -175,6 +175,7 @@ export async function bakeProject(
       chapters: found.map((chapter, i) => ({
         sequence: chapterNames[i],
         play_once: !chapter.repeat,
+        times: chapter.times,
       })),
     },
   });

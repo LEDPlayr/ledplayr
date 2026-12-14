@@ -4366,12 +4366,17 @@
         "properties": {
           "play_once": {
             "type": "boolean",
-            "description": "Move on after playing once, rather than repeating",
+            "description": "Move on after playing `times` times, rather than repeating",
             "example": false
           },
           "sequence": {
             "type": "string",
             "example": "Start - Loop.fseq"
+          },
+          "times": {
+            "type": "integer",
+            "format": "int32",
+            "example": 1
           }
         }
       },
@@ -5454,12 +5459,18 @@
           },
           "play_once": {
             "type": "boolean",
-            "description": "Move on after playing once, rather than repeating this sequence",
+            "description": "Move on after playing `times` times, rather than repeating this sequence until\nthe playlist's stopped",
             "example": true
           },
           "sequence": {
             "type": "string",
             "example": "sequence.fseq"
+          },
+          "times": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many times it plays in a row, when it moves on. 1 if it isn't given.",
+            "example": 1
           }
         }
       },

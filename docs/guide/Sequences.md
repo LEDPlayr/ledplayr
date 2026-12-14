@@ -244,14 +244,14 @@ part of it until the schedule ends. Add one at the playhead with the **+** next 
 next marker, or the end. Anything before the first marker is the intro, and plays once.
 
 Drag a marker to move it, click it to go to it, and double-click it to name it, choose
-whether its chapter plays once or repeats, or delete it. A chapter that repeats shows ↻.
-If its last frame doesn't look like its first, it may jump each time it goes round, and
-it shows a warning.
+whether its chapter plays once, several times in a row, or repeats until the schedule
+ends, or delete it. A chapter that repeats shows ↻, and one that plays several times
+shows how many, such as ×3. If its last frame doesn't look like its first, it may jump
+each time it goes round, and it shows a warning.
 
 A project with markers bakes each chapter as a sequence too, named after the project and
 the chapter, such as "Start - Loop", with its own part of the audio. The chapters go in a
-playlist named after the project, in order, each playing once or repeating as its marker
-says. If there's already a playlist with that name, it's left alone, and the new one has
+playlist named after the project, in order, each playing as its marker says. If there's already a playlist with that name, it's left alone, and the new one has
 a number after its name. The whole project is still baked as one sequence, for trying it
 out with **Bake and play**.
 
@@ -290,6 +290,7 @@ A sequence that's playing can't be replaced.
 A playlist is sequences played one after another. Each is either:
 
 - **One shot:** played once, then on to the next.
+- **Several times:** played a number of times in a row, then on to the next.
 - **Repeating:** played over and over until the playlist is stopped. Nothing after it in
   the playlist ever plays, and the page shows that.
 

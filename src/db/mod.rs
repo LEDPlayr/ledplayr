@@ -192,9 +192,10 @@ pub fn get_playlist(
         .select((
             playlists_sequences::enabled,
             playlists_sequences::play_once,
+            playlists_sequences::times,
             Sequence::as_select(),
         ))
-        .load::<(bool, bool, Sequence)>(conn)
+        .load::<(bool, bool, i32, Sequence)>(conn)
     {
         Ok(v) => v,
         Err(NotFound) => return Ok(None),
@@ -203,9 +204,10 @@ pub fn get_playlist(
 
     let sequences = sequences
         .into_iter()
-        .map(|(enabled, play_once, seq)| SequencePlus {
+        .map(|(enabled, play_once, times, seq)| SequencePlus {
             enabled,
             play_once,
+            times,
             sequence: seq,
         })
         .collect();
@@ -270,6 +272,7 @@ fn set_entries(
             sort_by: i as i32,
             enabled: s.enabled,
             play_once: s.play_once,
+            times: s.times.max(1),
         };
 
         if let Err(e) = diesel::insert_into(playlists_sequences::table)
@@ -492,9 +495,16 @@ pub fn get_current_schedule(conn: &mut SqliteConnection) -> Result<Option<NextSc
         .filter(playlists_sequences::playlist_id.eq(playlist.id))
         .filter(playlists_sequences::enabled.eq(true))
         .inner_join(sequences::table)
-        .select((playlists_sequences::play_once, Sequence::as_select()))
+        .select((
+            playlists_sequences::play_once,
+            playlists_sequences::times,
+            Sequence::as_select(),
+        ))
         .order_by(playlists_sequences::sort_by.asc())
-        .load::<(bool, Sequence)>(conn)?;
+        .load::<(bool, i32, Sequence)>(conn)?
+        .into_iter()
+        .map(|(play_once, times, sequence)| (plays(play_once, times), sequence))
+        .collect();
 
     Ok(Some((schedule, playlist, sequences)))
 }
@@ -820,6 +830,7 @@ mod tests {
             .map(|s| NewSequencePlus {
                 enabled: true,
                 play_once: false,
+                times: 1,
                 sequence: s.to_string(),
             })
             .collect();
@@ -934,6 +945,7 @@ mod tests {
             .map(|(name, play_once)| NewSequencePlus {
                 enabled: true,
                 play_once: *play_once,
+                times: 1,
                 sequence: (*name).into(),
             })
             .collect()
@@ -1055,5 +1067,34 @@ mod tests {
         // Once the project's deleted, nothing follows it
         detach_project_playlists(&mut conn, "Start").unwrap();
         assert_eq!(linked_playlist(&mut conn, "Start").unwrap(), None);
+    }
+
+    #[test]
+    fn a_sequence_can_play_several_times_in_a_row() {
+        let mut conn = conn();
+        sequence(&mut conn, "Chorus.fseq");
+        let new = NewPlaylist {
+            name: "Song".into(),
+            description: String::new(),
+            repeat: false,
+            loop_count: 1,
+        };
+        let chorus = NewSequencePlus {
+            enabled: true,
+            play_once: true,
+            times: 3,
+            sequence: "Chorus.fseq".into(),
+        };
+        new_playlist(&mut conn, (new, vec![chorus]))
+            .unwrap()
+            .unwrap();
+        let (_, entries) = get_playlist(&mut conn, "Song".into()).unwrap().unwrap();
+        assert_eq!(entries[0].times, 3);
+        // As the player sees it
+        assert_eq!(
+            models::plays(entries[0].play_once, entries[0].times),
+            Some(3)
+        );
+        assert_eq!(models::plays(false, 3), None);
     }
 }

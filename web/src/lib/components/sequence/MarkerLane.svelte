@@ -102,7 +102,8 @@
   {/if}
   {#each markers as marker, i (marker.id)}
     {@const next = markers[i + 1]?.frame ?? Math.max(end, marker.frame + 1)}
-    {@const jumps = marker.repeat && loopJumps.includes(marker.id)}
+    {@const times = marker.repeat ? 1 : (marker.times ?? 1)}
+    {@const jumps = (marker.repeat || times > 1) && loopJumps.includes(marker.id)}
     <!-- svelte-ignore a11y_click_events_have_key_events -->
     <div
       role="button"
@@ -113,8 +114,12 @@
         : 'bg-accent/20'}"
       style="left: {marker.frame * pxPerFrame}px; width: {Math.max(1, next - marker.frame) *
         pxPerFrame}px;"
-      title="{marker.name}: {marker.repeat ? 'repeats' : 'plays once'}{jumps
-        ? `. Its last frame doesn't look like its first, so it may jump as it repeats`
+      title="{marker.name}: {marker.repeat
+        ? 'repeats'
+        : times > 1
+          ? `plays ${times} times`
+          : 'plays once'}{jumps
+        ? `. Its last frame doesn't look like its first, so it may jump as it goes round`
         : ''}. Drag to move it, double-click to change it."
       data-marker={marker.id}
       onpointerdown={(e) => start(e, marker)}
@@ -129,6 +134,8 @@
       <span class="truncate font-semibold">{marker.name}</span>
       {#if marker.repeat}
         <PhRepeat class="shrink-0" aria-label="Repeats" />
+      {:else if times > 1}
+        <span class="shrink-0 font-semibold" aria-label="Plays {times} times">×{times}</span>
       {/if}
       {#if jumps}
         <PhWarningDuotone class="text-warning shrink-0" aria-label="May jump as it repeats" />

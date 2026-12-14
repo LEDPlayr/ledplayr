@@ -266,6 +266,7 @@ pub struct PlaylistSequence {
     pub sort_by: i32,
     pub enabled: bool,
     pub play_once: bool,
+    pub times: i32,
 }
 
 #[derive(Insertable, PartialEq, Debug, AsChangeset)]
@@ -335,15 +336,26 @@ pub struct NewVariable {
 pub struct SequencePlus {
     pub enabled: bool,
     pub play_once: bool,
+    /// How many times it plays, if it moves on
+    pub times: i32,
     pub sequence: Sequence,
 }
 
 pub struct NewSequencePlus {
     pub enabled: bool,
     pub play_once: bool,
+    pub times: i32,
     pub sequence: String,
+}
+
+/// How many times a playlist's sequence plays before the next one: `None` to repeat until
+/// it's stopped
+pub type Plays = Option<u32>;
+
+pub fn plays(play_once: bool, times: i32) -> Plays {
+    play_once.then_some(times.max(1) as u32)
 }
 
 pub type PlaylistAndSeq = (Playlist, Vec<SequencePlus>);
 pub type NewPlaylistAndSeq = (NewPlaylist, Vec<NewSequencePlus>);
-pub type NextSchedule = (Schedule, Playlist, Vec<(bool, Sequence)>);
+pub type NextSchedule = (Schedule, Playlist, Vec<(Plays, Sequence)>);

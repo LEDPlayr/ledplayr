@@ -522,6 +522,7 @@ mod tests {
                 .map(|sequence| SequencePlus {
                     enabled: true,
                     play_once: false,
+                    times: 1,
                     sequence,
                 })
                 .collect(),
