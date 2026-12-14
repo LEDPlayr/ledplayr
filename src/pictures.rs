@@ -60,8 +60,20 @@ fn allowed(file: &str) -> bool {
         return !n.is_empty() && n.chars().all(|c| c.is_ascii_digit());
     }
     file.strip_prefix("original.").is_some_and(|ext| {
-        !ext.is_empty() && ext.len() <= 8 && ext.chars().all(|c| c.is_ascii_alphanumeric())
+        !ext.is_empty()
+            && ext.len() <= 8
+            && ext.chars().all(|c| c.is_ascii_alphanumeric())
+            && !PAGE_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str())
     })
+}
+
+/// Extensions of pages and scripts, which no picture is made from. An original is
+/// always downloaded rather than shown, so this is only a second line of defence.
+const PAGE_EXTENSIONS: [&str; 7] = ["html", "htm", "xhtml", "xht", "xml", "js", "mjs"];
+
+/// Whether a picture's file is its original
+pub fn is_original(file: &str) -> bool {
+    file.starts_with("original.")
 }
 
 pub fn list(cfg: &Config) -> Result<Vec<Picture>> {
@@ -138,7 +150,7 @@ pub fn original(cfg: &Config, name: &str) -> Result<Option<String>> {
     };
     for entry in entries {
         if let Some(file) = entry?.file_name().to_str() {
-            if file.starts_with("original.") {
+            if is_original(file) {
                 return Ok(Some(file.into()));
             }
         }
@@ -192,7 +204,7 @@ pub fn check(name: &str, files: &HashMap<String, Vec<u8>>) -> Result<Picture, Ba
     }) {
         return invalid("it has more frames than it says");
     }
-    match files.keys().filter(|f| f.starts_with("original.")).count() {
+    match files.keys().filter(|f| is_original(f)).count() {
         1 => Ok(picture),
         0 => Err(BadPicture::NoOriginal),
         _ => Err(BadPicture::File("a second original".into())),
@@ -279,6 +291,25 @@ mod tests {
         let picture = check("santa", &files(5, 2)).unwrap();
         assert_eq!(picture.name, "santa");
         assert_eq!(picture.sheets(), 2);
+    }
+
+    #[test]
+    fn an_original_can_be_any_image_or_video_but_not_a_page() {
+        for ext in ["gif", "png", "svg", "webp", "mp4", "zip", "bin"] {
+            let mut picture = files(1, 1);
+            picture.remove("original.gif");
+            picture.insert(format!("original.{ext}"), vec![]);
+            assert!(check("santa", &picture).is_ok(), "{ext}");
+        }
+        for ext in ["html", "HTM", "xhtml", "xml", "js"] {
+            let mut page = files(1, 1);
+            page.remove("original.gif");
+            page.insert(format!("original.{ext}"), vec![]);
+            assert_eq!(
+                check("santa", &page).unwrap_err(),
+                BadPicture::File(format!("original.{ext}")),
+            );
+        }
     }
 
     #[test]

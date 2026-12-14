@@ -11,7 +11,10 @@ use crate::{
     models::*,
     pictures::{self, BadPicture},
     state::State,
-    web::{error::APIError, stored_file},
+    web::{
+        error::APIError,
+        stored_file::{self, Disposition},
+    },
 };
 
 /// List pictures
@@ -239,9 +242,14 @@ pub async fn get_picture_file(
         pictures::file_path(cfg, &name, &file).map(|path| (path, file))
     };
     match path {
+        // The original is only ever downloaded, and can be any kind of file
+        Ok((path, file)) if pictures::is_original(&file) => {
+            let mime = mime_guess::mime::APPLICATION_OCTET_STREAM;
+            stored_file::send(&path, &mime, Disposition::Download, request, "Picture").await
+        }
         Ok((path, file)) => {
             let mime = mime_guess::from_path(&file).first_or_octet_stream();
-            stored_file::send(&path, &mime, request, "Picture").await
+            stored_file::send(&path, &mime, Disposition::Inline, request, "Picture").await
         }
         Err(e) => error(e).into_response(),
     }

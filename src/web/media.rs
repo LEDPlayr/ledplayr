@@ -14,7 +14,10 @@ use crate::{
     models::*,
     state::State,
     storage::{self, StorageType},
-    web::{error::APIError, stored_file},
+    web::{
+        error::APIError,
+        stored_file::{self, Disposition},
+    },
 };
 
 /// List media files
@@ -66,7 +69,7 @@ pub async fn get_media(
     match path {
         Ok(path) => {
             let mime = mime_guess::from_path(&filename).first_or_octet_stream();
-            stored_file::send(&path, &mime, request, "Media").await
+            stored_file::send(&path, &mime, Disposition::Inline, request, "Media").await
         }
         Err(e) => APIError::UnexpectedError(e).into_response(),
     }

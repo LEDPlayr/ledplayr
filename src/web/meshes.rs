@@ -15,7 +15,10 @@ use crate::{
     models::{BinaryFile, Status},
     state::State,
     storage::{self, StorageType},
-    web::{error::APIError, stored_file},
+    web::{
+        error::APIError,
+        stored_file::{self, Disposition},
+    },
 };
 
 /// List all meshes
@@ -64,7 +67,7 @@ pub async fn download_mesh(
     match path {
         Ok(path) => {
             let mime = "model/gltf-binary".parse().expect("valid MIME type");
-            stored_file::send(&path, &mime, request, "Mesh").await
+            stored_file::send(&path, &mime, Disposition::Inline, request, "Mesh").await
         }
         Err(e) => APIError::UnexpectedError(e).into_response(),
     }
