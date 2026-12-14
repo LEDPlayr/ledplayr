@@ -69,6 +69,9 @@ clips are kept in `localStorage`, as a `ClipBoard`, with their starts relative t
 earliest and their layers relative to the top one. It's shared by every tab, so clips go
 between projects, and has the frame length so they keep their timing at another rate.
 The system clipboard would need HTTPS. A paste either fits every clip or changes nothing.
+Lyrics phrases go with them, through `web/src/lib/phraseEdit.ts`, on lyrics tracks
+counted from the top one copied, with the sounds-like spellings of their words. A
+track's own spellings win over pasted ones.
 
 Dragging a single clip along its layer moves it as it goes, stopping at its neighbours.
 Dragged to another layer, copied, or with other selected clips, it stays put until it's

@@ -109,7 +109,7 @@ clip with transitions are shaded on the timeline.
 | [ | Start the selected clips at the playhead |
 | ] | End the selected clips at the playhead |
 | Delete or Backspace | Delete the selected clips |
-| Enter | Change the selected clip |
+| Enter | Change the selected clip or phrase |
 | Escape | Select nothing |
 
 On a Mac, use Cmd instead of Ctrl.
@@ -190,6 +190,11 @@ A face sings the words of a song, as in xLights.
 its words. The words are spread evenly across the phrase, and each word's mouth shapes
 across the word. Then drag the boundaries between the words to fit the singing, with the
 song playing. Its shapes follow.
+
+Click a phrase to select it, and double-click it, or press Enter, to change its words.
+Phrases are selected along with clips, by Shift-clicking or with a box, and are copied,
+pasted, duplicated and deleted with them. Pasted phrases go on the lyrics track you last
+clicked, at the playhead, and their words are sung the same way as where they came from.
 
 The mouth shapes are the ten xLights uses: AI, E, O, U, WQ, MBP, FV, L, etc and rest.
 They're looked up in a pronouncing dictionary. A word that isn't in it is underlined:

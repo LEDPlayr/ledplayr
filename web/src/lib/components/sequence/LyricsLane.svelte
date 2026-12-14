@@ -12,7 +12,8 @@
    * One lyrics track on the timeline, as three strips: its phrases, their words, and the
    * words' mouth shapes. Phrases are dragged to move them, and their edges to change how
    * long they are, which spreads their words again. The boundary between two words is
-   * dragged to fit them to the singing. Clicking a phrase or word edits it.
+   * dragged to fit them to the singing. Clicking a phrase selects it, like a clip, and
+   * double-clicking it edits it. Clicking a word edits that.
    */
   interface Props {
     track: LyricsTrack;
@@ -23,6 +24,13 @@
     dictionary: Dictionary | undefined;
     onEditPhrase: (phrase: Phrase) => void;
     onEditWord: (phrase: Phrase, index: number) => void;
+    /** A click on a phrase. With `add`, it's added to or taken from the selection. */
+    onSelectPhrase: (phrase: Phrase, add: boolean) => void;
+    /** A click on an empty part of the lane, which picks it for pasting phrases into */
+    onPick: () => void;
+    selectedIds: string[];
+    /** Where phrases are pasted */
+    active: boolean;
   }
   let {
     track = $bindable(),
@@ -31,6 +39,10 @@
     dictionary,
     onEditPhrase,
     onEditWord,
+    onSelectPhrase,
+    onPick,
+    selectedIds,
+    active,
   }: Props = $props();
 
   const PHRASE_PX = 18;
@@ -133,23 +145,36 @@
   const x = (frame: number) => frame * pxPerFrame;
 </script>
 
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div
   bind:this={laneEl}
-  class="bg-base-200/50 border-base-300 relative border-b"
-  style="height: {LYRICS_ROW_HEIGHT_PX}px;">
+  class="border-base-300 relative border-b {active ? 'bg-base-300/60' : 'bg-base-200/50'}"
+  style="height: {LYRICS_ROW_HEIGHT_PX}px;"
+  onclick={onPick}>
   {#each track.phrases as phrase (phrase.id)}
+    {@const selected = selectedIds.includes(phrase.id)}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <div
-      class="bg-accent/70 text-accent-content absolute top-0 cursor-grab touch-none overflow-hidden rounded-sm px-1 text-xs whitespace-nowrap active:cursor-grabbing"
+      class={[
+        "text-accent-content absolute top-0 cursor-grab touch-none overflow-hidden rounded-sm px-1 text-xs whitespace-nowrap active:cursor-grabbing",
+        selected ? "bg-accent ring-primary ring-2 ring-inset" : "bg-accent/70",
+      ]}
       style="left: {x(phrase.start_frame)}px; width: {x(
         phrase.length_frames,
       )}px; height: {PHRASE_PX}px;"
       title={phrase.text}
       data-testid="phrase"
+      data-phrase={phrase.id}
+      aria-selected={selected}
       onclick={(e) => e.stopPropagation()}
+      ondblclick={(e) => {
+        e.stopPropagation();
+        onEditPhrase(phrase);
+      }}
       onpointerdown={(e) => start(e, phrase, "phrase")}
       onpointermove={move}
-      onpointerup={() => end(() => onEditPhrase(phrase))}>
+      onpointerup={(e) =>
+        end(() => onSelectPhrase(phrase, e.shiftKey || e.ctrlKey || e.metaKey))}>
       {#each ["left", "right"] as const as edge (edge)}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
         <div

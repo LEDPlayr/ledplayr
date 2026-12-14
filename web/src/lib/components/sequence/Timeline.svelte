@@ -27,7 +27,7 @@
   import PhUploadSimpleDuotone from "~icons/ph/upload-simple-duotone";
 
   import { edgeStep, forFrame } from "#lib/autoScroll.js";
-  import { boxSelection, clipsInBox } from "#lib/boxSelect.js";
+  import { boxSelection, clipsInBox, itemsInBox } from "#lib/boxSelect.js";
   import { addClips, removeClips, shiftClips } from "#lib/clipEdit.js";
   import {
     before,
@@ -84,6 +84,12 @@
     tool?: Tool;
     /** Clips were selected by drawing a box over them */
     onSelect?: (ids: string[]) => void;
+    /** A click on a phrase. With `add`, it's added to or taken from the selection. */
+    onSelectPhrase?: (trackId: string, phraseId: string, add: boolean) => void;
+    /** A click on an empty part of a lyrics track */
+    onPickTrack?: (trackId: string) => void;
+    /** Where pasted phrases go */
+    activeTrackId?: string;
   }
   let {
     project = $bindable(),
@@ -104,6 +110,9 @@
     busy = $bindable(false),
     tool = "select",
     onSelect = () => {},
+    onSelectPhrase = () => {},
+    onPickTrack = () => {},
+    activeTrackId,
   }: Props = $props();
 
   const BLEND_MODES: BlendMode[] = ["normal", "screen", "darken", "lighten", "multiply", "add"];
@@ -360,14 +369,19 @@
       boxing.drawn = true;
       lanesEl.setPointerCapture(event.pointerId);
     }
-    const rows = {
-      top: RULER_PX + ROW_HEIGHT_PX + project.lyrics.length * LYRICS_ROW_HEIGHT_PX,
+    // Under the ruler and the audio, the lyrics tracks, then the layers
+    const lyricsTop = RULER_PX + ROW_HEIGHT_PX;
+    const phrases = itemsInBox(
+      project.lyrics.map((t) => t.phrases),
+      boxing,
+      { top: lyricsTop, rowPx: LYRICS_ROW_HEIGHT_PX, pxPerFrame },
+    );
+    const clips = clipsInBox(project.layers, boxing, {
+      top: lyricsTop + project.lyrics.length * LYRICS_ROW_HEIGHT_PX,
       rowPx: ROW_HEIGHT_PX,
       pxPerFrame,
-    };
-    onSelect(
-      boxSelection(boxing.before, clipsInBox(project.layers, boxing, rows), boxing.mode),
-    );
+    });
+    onSelect(boxSelection(boxing.before, [...phrases, ...clips], boxing.mode));
   }
 
   function endBox() {
@@ -782,6 +796,14 @@
     phraseModal = undefined;
   }
 
+  /** Opens a phrase to change it, as Enter does for the one selected */
+  export function openPhrase(id: string) {
+    for (const track of project.lyrics) {
+      const phrase = track.phrases.find((p) => p.id === id);
+      if (phrase) phraseModal = { track, phrase };
+    }
+  }
+
   function deletePhrase() {
     const modal = phraseModal;
     if (modal?.phrase) {
@@ -1156,6 +1178,10 @@
             {snapFrame}
             {dictionary}
             onEditPhrase={(phrase) => (phraseModal = { track: project.lyrics[index], phrase })}
+            onSelectPhrase={(phrase, add) => onSelectPhrase(track.id, phrase.id, add)}
+            onPick={() => onPickTrack(track.id)}
+            {selectedIds}
+            active={track.id === activeTrackId}
             onEditWord={async (phrase, i) => {
               if (await useDictionary()) {
                 wordModal = { track: project.lyrics[index], word: phrase.words[i].text };

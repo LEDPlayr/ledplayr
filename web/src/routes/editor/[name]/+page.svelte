@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { AudioEnvelope } from "#lib/audioEnvelope.js";
   import type { Layout, Mesh, Scene } from "#lib/client/index.js";
-  import type { ClipBoard, Placement } from "#lib/clipEdit.js";
+  import type { ClipBoard, Pasted } from "#lib/clipEdit.js";
   import type { ClipModalTarget } from "#lib/components/sequence/ClipModal.svelte";
   import type { Tool } from "#lib/components/sequence/Timeline.svelte";
   import type { Edge } from "#lib/groupEdit.js";
@@ -51,7 +51,7 @@
     copyClips,
     duplicateClips,
     loadClipBoard,
-    placeClips,
+    placeBoard,
     removeClips,
     saveClipBoard,
   } from "#lib/clipEdit.js";
@@ -65,6 +65,7 @@
   import { importedFrames, loadImportedFrames } from "#lib/importedFrames.js";
   import { indexLayout, loadLayout } from "#lib/layout.js";
   import { loadProjectPatterns } from "#lib/patterns.js";
+  import { addPhrases, removePhrases } from "#lib/phraseEdit.js";
   import { loadProjectPictures, picturesLoaded } from "#lib/pictureEffect.js";
   import { HEARTBEAT_MS, isOpen, popoutChannel, popoutWindowName } from "#lib/popout.js";
   import { composite } from "#lib/sequenceCompositor.js";
@@ -654,13 +655,17 @@
   let clipBoard: ClipBoard | undefined = $state.raw();
   onMount(() => (clipBoard = loadClipBoard()));
 
-  // The selected clips that are still there, as undo can take them away
+  // Where pasted phrases go
+  let activeTrackId: string | undefined = $state();
+  let timeline: ReturnType<typeof Timeline> | undefined = $state();
+
+  const isClip = (id: string) =>
+    !!project?.layers.some((l) => l.clips.some((c) => c.id === id));
+  const isPhrase = (id: string) =>
+    !!project?.lyrics.some((t) => t.phrases.some((p) => p.id === id));
+  // The selected clips and phrases that are still there, as undo can take them away
   const selection = $derived(
-    project
-      ? selectedIds.filter((id) =>
-          project?.layers.some((l) => l.clips.some((c) => c.id === id)),
-        )
-      : [],
+    project ? selectedIds.filter((id) => isClip(id) || isPhrase(id)) : [],
   );
 
   function selectClip(layerId: string, clip: Clip, add: boolean) {
@@ -669,6 +674,18 @@
     else if (selection.includes(clip.id))
       selectedIds = selection.filter((id) => id !== clip.id);
     else selectedIds = [...selection, clip.id];
+  }
+
+  function selectPhrase(trackId: string, id: string, add: boolean) {
+    activeTrackId = trackId;
+    if (!add) selectedIds = [id];
+    else if (selection.includes(id)) selectedIds = selection.filter((s) => s !== id);
+    else selectedIds = [...selection, id];
+  }
+
+  function pickTrack(trackId: string) {
+    activeTrackId = trackId;
+    selectedIds = [];
   }
 
   function pickLayer(layerId: string) {
@@ -683,7 +700,15 @@
 
   const plainProject = () => $state.snapshot(project) as SequenceProject;
 
-  const clipCount = (n: number) => `${n} clip${n === 1 ? "" : "s"}`;
+  const count = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
+  /** "2 clips", "1 phrase", or "2 clips and 1 phrase" */
+  function describeItems(clips: number, phrases: number) {
+    const parts = [clips && count(clips, "clip"), phrases && count(phrases, "phrase")];
+    return parts.filter(Boolean).join(" and ");
+  }
+  const selectionText = $derived(
+    describeItems(selection.filter(isClip).length, selection.filter(isPhrase).length),
+  );
 
   function copySelection() {
     // Copied from a snapshot, as a `$state` can't be cloned
@@ -691,24 +716,36 @@
     if (!board) return;
     saveClipBoard(board);
     clipBoard = board;
-    notify(`Copied ${clipCount(board.clips.length)}`, "info");
+    notify(`Copied ${describeItems(board.clips.length, board.phrases?.length ?? 0)}`, "info");
   }
 
-  function place(result: { placement: Placement } | { error: string }) {
+  /** Adds the clips and phrases, with any spellings the phrases' words came with */
+  function place(result: Pasted | { error: string }, spellings?: Record<string, string>) {
     if (!project) return;
     if ("error" in result) {
       notify(result.error, "warning");
       return;
     }
-    selectedIds = addClips(project, result.placement);
+    selectedIds = [
+      ...addClips(project, result.placement),
+      ...addPhrases(project, result.phrases, spellings),
+    ];
     commit();
   }
 
-  /** At the playhead, with the top clip on the picked layer */
+  /** At the playhead, with the top clip on the picked layer and phrase on the picked track */
   function paste() {
     if (!project || !clipBoard) return;
-    const index = project.layers.findIndex((l) => l.id === activeLayerId);
-    place(placeClips(project, clipBoard, Math.max(0, index), currentFrame));
+    const layer = project.layers.findIndex((l) => l.id === activeLayerId);
+    const track = project.lyrics.findIndex((t) => t.id === activeTrackId);
+    place(
+      placeBoard(project, clipBoard, {
+        layer: Math.max(0, layer),
+        track: Math.max(0, track),
+        frame: currentFrame,
+      }),
+      clipBoard.spellings,
+    );
   }
 
   function duplicateSelection() {
@@ -732,11 +769,16 @@
   function deleteSelection() {
     if (!project) return;
     removeClips(project, selection);
+    removePhrases(project, selection);
     selectedIds = [];
     commit();
   }
 
   function openSelection() {
+    if (isPhrase(selection[0])) {
+      timeline?.openPhrase(selection[0]);
+      return;
+    }
     const layer = project?.layers.find((l) => l.clips.some((c) => c.id === selection[0]));
     const clip = layer?.clips.find((c) => c.id === selection[0]);
     if (layer && clip) requestEditClip(layer.id, clip);
@@ -1002,7 +1044,7 @@
         aria-label="Timeline">
         {#if selection.length > 0}
           <span class="text-base-content/60 mr-1 truncate text-xs">
-            {clipCount(selection.length)} selected
+            {selectionText} selected
           </span>
           {#if selection.length === 1}
             <div class="join">
@@ -1053,7 +1095,7 @@
             label="Paste"
             keys="Ctrl+V"
             hint="At the playhead, on the layer picked"
-            disabled={!clipBoard || project?.layers.length === 0}
+            disabled={!clipBoard}
             onclick={paste} />
         </div>
         <div class="join ml-2">
@@ -1133,6 +1175,10 @@
         onPickLayer={pickLayer}
         onPlaced={(ids) => (selectedIds = ids)}
         onSelect={(ids) => (selectedIds = ids)}
+        onSelectPhrase={selectPhrase}
+        onPickTrack={pickTrack}
+        {activeTrackId}
+        bind:this={timeline}
         {tool}
         selectedIds={selection}
         {activeLayerId} />

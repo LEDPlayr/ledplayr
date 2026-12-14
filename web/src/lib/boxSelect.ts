@@ -1,6 +1,7 @@
 /**
  * Selecting clips by dragging a box over them on the timeline's empty space.
  */
+import type { Timed } from "#lib/lipSync.js";
 import type { Layer } from "#lib/sequenceProject.js";
 
 /** Two corners, in pixels on the lanes, either way round */
@@ -20,9 +21,9 @@ export interface Rows {
   pxPerFrame: number;
 }
 
-/** The clips the box touches, in the order they're in the layers */
-export function clipsInBox(
-  layers: Layer[],
+/** The ids of the things the box touches, from rows of them `rowPx` high from `top` down */
+export function itemsInBox(
+  rows: (Timed & { id: string })[][],
   box: Box,
   { top, rowPx, pxPerFrame }: Rows,
 ): string[] {
@@ -31,18 +32,26 @@ export function clipsInBox(
   const upper = Math.min(box.y0, box.y1);
   const lower = Math.max(box.y0, box.y1);
 
-  return layers.flatMap((layer, i) => {
+  return rows.flatMap((items, i) => {
     const rowTop = top + i * rowPx;
     if (lower <= rowTop || upper >= rowTop + rowPx) return [];
-    return layer.clips
-      .filter((c) => {
-        const start = c.start_frame * pxPerFrame;
-        const end = (c.start_frame + c.length_frames) * pxPerFrame;
+    return items
+      .filter((item) => {
+        const start = item.start_frame * pxPerFrame;
+        const end = (item.start_frame + item.length_frames) * pxPerFrame;
         return right > start && left < end;
       })
-      .map((c) => c.id);
+      .map((item) => item.id);
   });
 }
+
+/** The clips the box touches, in the order they're in the layers */
+export const clipsInBox = (layers: Layer[], box: Box, rows: Rows) =>
+  itemsInBox(
+    layers.map((l) => l.clips),
+    box,
+    rows,
+  );
 
 /**
  * The selection once the box is let go: just what's in it, or with Shift what was
