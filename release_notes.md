@@ -1,5 +1,106 @@
 # Release Notes
 
+## v1.1.0
+
+14 December 2026
+
+The sequence editor grows up: it fills the window, works on many clips at once, and
+splits a song into chapters that play as a playlist. Audio gets a page of its own, and
+LEDPlayr says which projects need baking, and bakes them without opening them.
+
+### Highlights
+
+- **Edit many clips at once.** Select with a click, Shift or Ctrl, or a box, then move,
+  resize, copy, paste, duplicate or delete them together. Drag them to another layer,
+  or Ctrl-drag to copy.
+- **Undo and redo** every change in the sequence editor.
+- **Chapters.** Markers split a project into chapters, baked into a playlist that plays
+  an intro once and then repeats a loop, or plays a chapter several times.
+- **Transitions.** Clips can fade, wipe or dissolve in and out.
+- **An Audio page,** with waveforms, which projects and sequences use each file, and
+  renaming.
+- **Which projects need baking,** on their cards and on the Dashboard, and baking them
+  from the list.
+
+### The sequence editor
+
+- On a big enough screen the editor fills the window. Drag the bar under the preview to
+  share it with the timeline; the preview stays the size it's given.
+- The timeline scrolls by itself, keeping the ruler and the layers' names in view. The
+  wheel scrolls it, Shift and the wheel from side to side, and the middle button drags
+  it about. Space plays and pauses.
+- The timeline's toolbar is icons, each with its name and key in a tooltip, and it
+  remembers **Snap** and **Seconds**.
+- **Select** draws a box around clips, and **Pan** drags the timeline with any button,
+  for touch screens. V and H choose them.
+- Selected clips move together, stopping when one meets another clip. Dragging the end
+  of one moves that end of them all.
+- **Start here** and **End here**, or `[` and `]`, start or end the selected clips at
+  the playhead.
+- Copied clips are kept in the browser, so they can be pasted into another project, even
+  at another frame rate.
+- **Duplicate layer** puts a copy of a layer and its clips below it.
+- **Transitions** in and out: a fade, wipes up, down, left or right, out from the middle
+  or in to it, or a dissolve, with a soft edge if wanted. A wipe runs across all of a
+  layer's lights together, so it goes up the whole house.
+- Lyrics phrases are selected, copied, pasted and deleted with clips, and their
+  sounds-like spellings come with them into another project.
+- **Duplicate** a project from the list of projects.
+- The editor shows when there are unsaved changes, and asks before leaving with them.
+- The pop-out preview says when the editor isn't open any more, and picks up again when
+  it is.
+
+### Chapters and playlists
+
+- A marker lane under the ruler. Each marker starts a chapter that plays once, several
+  times, or repeats until the show ends. A repeating chapter warns if its end doesn't
+  lead back into its start.
+- Baking a project with markers also bakes each chapter, with its own part of the audio,
+  and a playlist of them, named after the project.
+- Baking again updates the same playlist, so schedules that use it keep working. Its
+  entries are kept in step with the project; its name, description and looping are
+  yours to change. **Detach** makes it an ordinary playlist.
+- Any sequence in a playlist can play several times in a row before the next one.
+
+### Baking
+
+- A project's card shows 🔥 when it needs baking: it's never been baked, it's changed
+  since, or the layout has. Click it to bake the project as it was last saved.
+- The Dashboard says when a scheduled sequence's project has changed since it was baked,
+  so the show is playing an older version.
+- A project baked with an earlier version is only said to have changed once it's been
+  saved and baked again.
+
+### Audio and pictures
+
+- The **Audio** page, under Create, uploads, plays, renames and deletes audio, with each
+  file's waveform, length, and the projects and sequences that use it. Renaming carries
+  over to them. The Sequences page lists sequences only.
+- Pictures say which projects show them, and deleting one that's in use warns first.
+
+### Layout
+
+- The Submodels page shows a model's submodels as soon as it's chosen, with lights
+  already in one in orange. Pointing at a submodel in the list shows its lights.
+- Alt-drag, or Option, Ctrl or Cmd, takes lights out of a submodel.
+- Palette colours stop at their neighbours rather than swapping under the pointer, and
+  arrows swap them. **Space evenly** spreads them out, and **Add stop** fills the widest
+  gap.
+
+### Settings and system
+
+- The About page's details are on the Settings page, with when LEDPlayr was built.
+- The theme and the editor's choices are remembered in the browser under `ledplayr.`
+  names, kept from before.
+
+### Fixes
+
+- Deleting a sequence that's in a playlist, or a playlist that a schedule plays, says
+  what uses it, rather than failing part-way with a database error.
+- Delete buttons work when their icon is clicked, and are red throughout.
+- A bake says if its playlist couldn't be made, rather than saying it was baked.
+- The build date was always 1 January 1980.
+
 ## v1.0.1
 
 13 December 2026
