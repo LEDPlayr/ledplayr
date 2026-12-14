@@ -9,6 +9,7 @@ Draft
   longer used.
 - The Settings page sets the output's system volume, and mutes and unmutes it.
 - The phone layout's title bar shows LEDPlayr's icon.
+- The sidebar highlights the page that's open.
 - If a show's audio can't play, the log says why.
 - The Playlists and Sequences pages open faster with many of them, as they ask for
   everything at once rather than one at a time.
