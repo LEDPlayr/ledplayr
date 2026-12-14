@@ -116,7 +116,7 @@ pub async fn get_playlist(
             })
             .into_response()
         }
-        Ok(None) => APIError::BadRequest("Playlist not found".into()).into_response(),
+        Ok(None) => APIError::NotFound(format!("Playlist '{playlist}'")).into_response(),
         Err(e) => APIError::UnexpectedError(e).into_response(),
     }
 }
@@ -226,7 +226,7 @@ pub async fn del_playlist(
 
     match db::del_playlist(&mut state.db_conn, &playlist_name) {
         Ok(Some(_)) => APIError::Ok.into_response(),
-        Ok(None) => APIError::BadRequest("Playlist not found".into()).into_response(),
+        Ok(None) => APIError::NotFound(format!("Playlist '{playlist_name}'")).into_response(),
         Err(e) => APIError::UnexpectedError(e).into_response(),
     }
 }
