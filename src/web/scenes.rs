@@ -43,7 +43,7 @@ pub async fn list_scenes(extract::State(state): extract::State<Arc<Mutex<State>>
 /// Read a single scene
 #[utoipa::path(
     get,
-    path = "/api/scenes/{scene}",
+    path = "/api/scene/{scene}",
     params(
         ("scene" = String, Path, description = "The name of the scene")
     ),
@@ -69,7 +69,7 @@ pub async fn get_scene(
 
 /// New scene
 ///
-/// Create a new scene
+/// Create a new scene. A name that's taken is refused, where PUT replaces it.
 #[utoipa::path(
     post,
     path = "/api/scene",
@@ -77,6 +77,7 @@ pub async fn get_scene(
     responses(
         (status = 201, description = "The scene was created", body = Status),
         (status = 422, description = "Incomplete scene supplied", body = Status),
+        (status = 409, description = "There's already a scene with that name", body = Status),
         (status = 500, description = "Something went wrong", body = Status)
     ),
     tag = "Scenes"
@@ -85,7 +86,7 @@ pub async fn new_scene(
     extract::State(state): extract::State<Arc<Mutex<State>>>,
     Json(scene): Json<NewScene>,
 ) -> Response {
-    create_or_update_scene(state, scene).await
+    save_scene(state, scene, true).await
 }
 
 /// Update a scene
@@ -93,7 +94,7 @@ pub async fn new_scene(
 /// Create or update the given scene
 #[utoipa::path(
     put,
-    path = "/api/scenes/{scene}",
+    path = "/api/scene/{scene}",
     params(
         ("scene" = String, Path, description = "The name of the scene")
     ),
@@ -111,7 +112,7 @@ pub async fn update_scene(
     Json(mut scene): Json<NewScene>,
 ) -> Response {
     scene.name = scene_name;
-    create_or_update_scene(state, scene).await
+    save_scene(state, scene, false).await
 }
 
 /// Delete a scene
@@ -119,7 +120,7 @@ pub async fn update_scene(
 /// Delete the given scene
 #[utoipa::path(
     delete,
-    path = "/api/scenes/{scene}",
+    path = "/api/scene/{scene}",
     params(
         ("scene" = String, Path, description = "The name of the scene")
     ),
@@ -143,12 +144,27 @@ pub async fn del_scene(
     }
 }
 
-async fn create_or_update_scene(state: Arc<Mutex<State>>, scene: NewScene) -> Response {
+/// Saves the scene, refusing a name that's taken if `only_new`
+async fn save_scene(state: Arc<Mutex<State>>, scene: NewScene, only_new: bool) -> Response {
     if scene.name.is_empty() {
         return APIError::BadRequest("Name cannot be empty".into()).into_response();
     }
 
     let mut state = state.lock();
+
+    if only_new {
+        match db::get_scene(&mut state.db_conn, &scene.name) {
+            Ok(Some(_)) => {
+                return APIError::Conflict(format!(
+                    "There's already a scene called {}",
+                    scene.name
+                ))
+                .into_response();
+            }
+            Ok(None) => {}
+            Err(e) => return APIError::UnexpectedError(e).into_response(),
+        }
+    }
 
     match db::new_scene(&mut state.db_conn, scene) {
         Ok(_) => APIError::Ok.into_response(),

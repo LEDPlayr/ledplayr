@@ -12,7 +12,7 @@
   import { onMount } from "svelte";
 
   import { forgetPeaks } from "#lib/audioPeaks.js";
-  import { delMedia, fileUpload, listMediaDetails, renameMedia } from "#lib/client/index.js";
+  import { delMedia, fileUpload, listMedia, renameMedia } from "#lib/client/index.js";
   import AudioOverview from "#lib/components/AudioOverview.svelte";
   import Delete from "#lib/components/Delete.svelte";
   import FormDialog from "#lib/components/FormDialog.svelte";
@@ -44,7 +44,7 @@
   onMount(load);
 
   async function load() {
-    const { data, error } = await listMediaDetails();
+    const { data, error } = await listMedia();
     if (error) notify(`${error.error}`, "error");
     files = data ?? [];
   }

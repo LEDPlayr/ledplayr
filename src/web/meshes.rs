@@ -75,7 +75,7 @@ pub async fn download_mesh(
 
 /// New mesh
 ///
-/// Create a new mesh
+/// Create a new mesh. A name that's taken is refused, where PUT replaces it.
 #[utoipa::path(
     post,
     path = "/api/mesh",
@@ -83,6 +83,7 @@ pub async fn download_mesh(
     responses(
         (status = 201, description = "The mesh was created", body = Status),
         (status = 422, description = "Incomplete mesh supplied", body = Status),
+        (status = 409, description = "There's already a mesh with that name", body = Status),
         (status = 500, description = "Something went wrong", body = Status)
     ),
     tag = "Meshes"
@@ -91,7 +92,7 @@ pub async fn new_mesh(
     extract::State(state): extract::State<Arc<Mutex<State>>>,
     Json(mesh): Json<NewMesh>,
 ) -> Response {
-    create_or_update_mesh(state, mesh).await
+    save_mesh(state, mesh, true).await
 }
 
 /// Update a mesh
@@ -117,7 +118,7 @@ pub async fn update_mesh(
     Json(mut mesh): Json<NewMesh>,
 ) -> Response {
     mesh.name = mesh_name;
-    create_or_update_mesh(state, mesh).await
+    save_mesh(state, mesh, false).await
 }
 
 /// Delete a mesh
@@ -155,12 +156,24 @@ pub async fn del_mesh(
     }
 }
 
-async fn create_or_update_mesh(state: Arc<Mutex<State>>, mesh: NewMesh) -> Response {
+/// Saves the mesh, refusing a name that's taken if `only_new`
+async fn save_mesh(state: Arc<Mutex<State>>, mesh: NewMesh, only_new: bool) -> Response {
     if mesh.name.is_empty() {
         return APIError::BadRequest("Name cannot be empty".into()).into_response();
     }
 
     let mut state = state.lock();
+
+    if only_new {
+        match db::get_meshes(&mut state.db_conn) {
+            Ok(meshes) if meshes.iter().any(|m| m.name == mesh.name) => {
+                return APIError::Conflict(format!("There's already a mesh called {}", mesh.name))
+                    .into_response();
+            }
+            Ok(_) => {}
+            Err(e) => return APIError::UnexpectedError(e).into_response(),
+        }
+    }
 
     match db::new_mesh(&mut state.db_conn, mesh) {
         Ok(_) => APIError::Ok.into_response(),

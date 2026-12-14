@@ -19,6 +19,11 @@ Draft
   they're uploaded, so they're far smaller than that.
 - Saved camera views can be deleted on the Test Display page, with the button beside
   the chosen view.
+- The API's paths follow one scheme, described in the architecture notes. A few have
+  moved: camera views are at `/api/scene/{name}`, the time at `/api/config/time`, the
+  audio output at `/api/config/audio/device`, and test patterns at `/api/pattern`.
+  `/api/media` lists audio with its details. Creating something with `POST` refuses a
+  name that's taken, where `PUT` replaces it.
 
 - Setting the time on the Settings page sets the right time. It was out by the time
   zone's difference from UTC, such as an hour in British Summer Time.

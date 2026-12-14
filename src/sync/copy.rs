@@ -103,7 +103,7 @@ fn copy_mesh(from: &Server, to: &Server, name: &str) -> Result<()> {
 }
 
 fn copy_scene(from: &Server, to: &Server, name: &str) -> Result<()> {
-    let path = format!("/api/scenes/{}", escape(name));
+    let path = format!("/api/scene/{}", escape(name));
     let scene: Value = from.get(&path)?.expect("read it")?;
     to.put_json(&path, &scene)?.expect::<Value>("save it")?;
     Ok(())

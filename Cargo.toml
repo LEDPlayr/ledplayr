@@ -86,3 +86,6 @@ rand = "0.10"
 
 [build-dependencies]
 built = { version = "0.9.0", features = ["jiff", "git2"] }
+
+[dev-dependencies]
+tower = { version = "0.5.3", features = ["util"] }

@@ -126,7 +126,7 @@ pub async fn get_playlist(
 
 /// New playlist
 ///
-/// Create a new playlist
+/// Create a new playlist. A name that's taken is refused, where PUT replaces it.
 #[utoipa::path(
     post,
     path = "/api/playlist",
@@ -134,6 +134,7 @@ pub async fn get_playlist(
     responses(
         (status = 201, description = "The playlist was created", body = Status),
         (status = 422, description = "Incomplete playlist supplied", body = Status),
+        (status = 409, description = "There's already a playlist with that name", body = Status),
         (status = 500, description = "Something went wrong", body = Status)
     ),
     tag = "Playlists"
@@ -142,7 +143,7 @@ pub async fn new_playlist(
     extract::State(state): extract::State<Arc<Mutex<State>>>,
     Json(playlist): Json<Playlist>,
 ) -> Response {
-    create_or_update_playlist(state, playlist).await
+    save_playlist(state, playlist, true).await
 }
 
 /// Update a playlist
@@ -182,7 +183,7 @@ pub async fn update_playlist(
             Err(e) => return APIError::Conflict(format!("{e:#}")).into_response(),
         }
     }
-    create_or_update_playlist(state, playlist).await
+    save_playlist(state, playlist, false).await
 }
 
 /// Delete a playlist
@@ -234,7 +235,8 @@ pub async fn del_playlist(
     }
 }
 
-async fn create_or_update_playlist(state: Arc<Mutex<State>>, playlist: Playlist) -> Response {
+/// Saves the playlist, refusing a name that's taken if `only_new`
+async fn save_playlist(state: Arc<Mutex<State>>, playlist: Playlist, only_new: bool) -> Response {
     if playlist.name.is_empty() {
         return APIError::BadRequest("Name cannot be empty".into()).into_response();
     }
@@ -243,6 +245,13 @@ async fn create_or_update_playlist(state: Arc<Mutex<State>>, playlist: Playlist)
 
     // A playlist baked from a project plays what the project says
     let linked = match db::get_playlist(&mut state.db_conn, &playlist.name) {
+        Ok(Some(_)) if only_new => {
+            return APIError::Conflict(format!(
+                "There's already a playlist called {}",
+                playlist.name
+            ))
+            .into_response();
+        }
         Ok(Some((p, entries))) if p.source_project.is_some() => Some(entries),
         Ok(_) => None,
         Err(e) => return APIError::UnexpectedError(e).into_response(),

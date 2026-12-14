@@ -20,27 +20,6 @@ use crate::{
     },
 };
 
-/// List media files
-///
-/// List all media files
-#[utoipa::path(
-    get,
-    path = "/api/media",
-    responses(
-        (status = 200, description = "The requested media files", body = Vec<String>),
-        (status = 500, description = "Something went wrong", body = Status)
-    ),
-    tag = "Media"
-)]
-pub async fn list_media(extract::State(state): extract::State<Arc<Mutex<State>>>) -> Response {
-    let state = state.lock();
-
-    match storage::list_files(&state.cfg, storage::StorageType::Media) {
-        Ok(files) => Json(files).into_response(),
-        Err(e) => APIError::UnexpectedError(e).into_response(),
-    }
-}
-
 /// Get a media file
 ///
 /// Download/stream a media (audio) file - used by the sequence editor's
@@ -109,16 +88,14 @@ pub async fn del_media(
 /// Each media file, with its size and length, and the sequences and projects that play it
 #[utoipa::path(
     get,
-    path = "/api/media/details",
+    path = "/api/media",
     responses(
         (status = 200, description = "Every media file", body = Vec<MediaDetails>),
         (status = 500, description = "Something went wrong", body = Status)
     ),
     tag = "Media"
 )]
-pub async fn list_media_details(
-    extract::State(state): extract::State<Arc<Mutex<State>>>,
-) -> Response {
+pub async fn list_media(extract::State(state): extract::State<Arc<Mutex<State>>>) -> Response {
     match media_details(&state) {
         Ok(details) => Json(details).into_response(),
         Err(e) => APIError::UnexpectedError(e).into_response(),

@@ -439,14 +439,14 @@
         }
       }
     },
-    "/api/config/audio/default": {
-      "post": {
+    "/api/config/audio/device": {
+      "put": {
         "tags": [
           "Config"
         ],
-        "summary": "Set default audio device",
+        "summary": "Choose the audio device",
         "description": "Choose the audio device shows play on. It's kept until it's changed.",
-        "operationId": "set_default_audio_device",
+        "operationId": "set_audio_device",
         "requestBody": {
           "content": {
             "application/json": {
@@ -761,14 +761,14 @@
         }
       }
     },
-    "/api/config/timezone": {
+    "/api/config/time": {
       "get": {
         "tags": [
           "Config"
         ],
         "summary": "Get current server time and timezone",
         "description": "Get the server's current local time and timezone",
-        "operationId": "get_current_time_and_timezone",
+        "operationId": "get_time",
         "responses": {
           "200": {
             "description": "Current time and timezone",
@@ -792,13 +792,13 @@
           }
         }
       },
-      "post": {
+      "put": {
         "tags": [
           "Config"
         ],
         "summary": "Set system time and timezone",
         "description": "Set the server's system time and timezone",
-        "operationId": "set_timezone",
+        "operationId": "set_time",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1081,44 +1081,9 @@
         "tags": [
           "Media"
         ],
-        "summary": "List media files",
-        "description": "List all media files",
-        "operationId": "list_media",
-        "responses": {
-          "200": {
-            "description": "The requested media files",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Something went wrong",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Status"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/media/details": {
-      "get": {
-        "tags": [
-          "Media"
-        ],
         "summary": "List audio files, with what plays them",
         "description": "Each media file, with its size and length, and the sequences and projects that play it",
-        "operationId": "list_media_details",
+        "operationId": "list_media",
         "responses": {
           "200": {
             "description": "Every media file",
@@ -1340,7 +1305,7 @@
           "Meshes"
         ],
         "summary": "New mesh",
-        "description": "Create a new mesh",
+        "description": "Create a new mesh. A name that's taken is refused, where PUT replaces it.",
         "operationId": "new_mesh",
         "requestBody": {
           "content": {
@@ -1355,6 +1320,16 @@
         "responses": {
           "201": {
             "description": "The mesh was created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "There's already a mesh with that name",
             "content": {
               "application/json": {
                 "schema": {
@@ -1569,6 +1544,62 @@
                   "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/Mesh"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pattern": {
+      "post": {
+        "tags": [
+          "Testing"
+        ],
+        "summary": "Get the pattern of LED colors for the given test",
+        "operationId": "get_test_pattern",
+        "parameters": [
+          {
+            "name": "length",
+            "in": "query",
+            "description": "Length of the LED chain",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Sequence"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The pattern of RGB to display",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Color"
                   }
                 }
               }
@@ -2247,7 +2278,7 @@
           "Playlists"
         ],
         "summary": "New playlist",
-        "description": "Create a new playlist",
+        "description": "Create a new playlist. A name that's taken is refused, where PUT replaces it.",
         "operationId": "new_playlist",
         "requestBody": {
           "content": {
@@ -2262,6 +2293,16 @@
         "responses": {
           "201": {
             "description": "The playlist was created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "There's already a playlist with that name",
             "content": {
               "application/json": {
                 "schema": {
@@ -2860,7 +2901,7 @@
           "Scenes"
         ],
         "summary": "New scene",
-        "description": "Create a new scene",
+        "description": "Create a new scene. A name that's taken is refused, where PUT replaces it.",
         "operationId": "new_scene",
         "requestBody": {
           "content": {
@@ -2875,6 +2916,16 @@
         "responses": {
           "201": {
             "description": "The scene was created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "There's already a scene with that name",
             "content": {
               "application/json": {
                 "schema": {
@@ -2906,42 +2957,7 @@
         }
       }
     },
-    "/api/scenes": {
-      "get": {
-        "tags": [
-          "Scenes"
-        ],
-        "summary": "List scenes",
-        "description": "List all scenes",
-        "operationId": "list_scenes",
-        "responses": {
-          "200": {
-            "description": "List of available scenes",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/Scene"
-                  }
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Something went wrong",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Status"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/scenes/{scene}": {
+    "/api/scene/{scene}": {
       "get": {
         "tags": [
           "Scenes"
@@ -3106,13 +3122,48 @@
         }
       }
     },
+    "/api/scenes": {
+      "get": {
+        "tags": [
+          "Scenes"
+        ],
+        "summary": "List scenes",
+        "description": "List all scenes",
+        "operationId": "list_scenes",
+        "responses": {
+          "200": {
+            "description": "List of available scenes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Scene"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/schedule": {
       "post": {
         "tags": [
           "Schedules"
         ],
         "summary": "New schedule",
-        "description": "Create a new schedule",
+        "description": "Create a new schedule. A name that's taken is refused, where PUT replaces it.",
         "operationId": "new_schedule",
         "requestBody": {
           "content": {
@@ -3127,6 +3178,16 @@
         "responses": {
           "201": {
             "description": "The schedule was created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "There's already a schedule with that name",
             "content": {
               "application/json": {
                 "schema": {
@@ -4087,62 +4148,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/System"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/test_pattern": {
-      "post": {
-        "tags": [
-          "Testing"
-        ],
-        "summary": "Get the pattern of LED colors for the given test",
-        "operationId": "get_test_pattern",
-        "parameters": [
-          {
-            "name": "length",
-            "in": "query",
-            "description": "Lenght of the LED chain",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "minimum": 0
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Sequence"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "The pattern of RGB to display",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/Color"
-                  }
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Something went wrong",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Status"
                 }
               }
             }

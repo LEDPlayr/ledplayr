@@ -83,6 +83,24 @@ The second step generates the web app's typed client, in `web/src/lib/client`. T
 app only talks to the server through it, so a change to the API that the app doesn't
 follow fails to type-check.
 
+The routes are listed in `api_routes`, in `src/web/router.rs`. A test there sends every
+method to every route and fails if what's routed and what's documented differ.
+
+Paths follow one scheme:
+
+| Request | Does |
+|---|---|
+| `GET /api/<things>` | Lists them, with their details, such as `/api/playlists` |
+| `POST /api/<thing>` | Creates one, refusing a name that's taken with 409 |
+| `GET /api/<thing>/{name}` | Reads one |
+| `PUT /api/<thing>/{name}` | Saves one, creating it if it isn't there. Sync copies this way. |
+| `DELETE /api/<thing>/{name}` | Deletes one, with 404 if it wasn't there |
+| `POST /api/<thing>/{name}/<action>` | Does something to one, such as `/api/playlist/{name}/detach` |
+| `GET` or `PUT /api/config/<setting>` | Reads or changes a setting of the machine, such as `/api/config/time` |
+
+Media is one word for one or many: `/api/media` lists it, and `/api/media/{name}` is one
+file.
+
 The API is designed for LEDPlayr's own web app. It's also what the importer and another
 LEDPlayr use, so nothing has a back door: an import or a sync goes through the same
 checks as a save in the browser.

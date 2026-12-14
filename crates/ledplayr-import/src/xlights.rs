@@ -87,7 +87,11 @@ pub fn run(options: &Options) -> Result<()> {
         .iter()
         .filter_map(|s| s["name"].as_str().map(String::from))
         .collect();
-    let media_there: HashSet<String> = server.get("/api/media")?.expect("list audio")?;
+    let media: Vec<Value> = server.get("/api/media")?.expect("list audio")?;
+    let media_there: HashSet<String> = media
+        .iter()
+        .filter_map(|m| m["name"].as_str().map(String::from))
+        .collect();
     print_plan(&plan, &sequences_there, &media_there);
 
     let Some(mode) = choose_mode(&server, &existing, &plan.layout)? else {

@@ -70,7 +70,7 @@ pub async fn get_schedule(
 
 /// New schedule
 ///
-/// Create a new schedule
+/// Create a new schedule. A name that's taken is refused, where PUT replaces it.
 #[utoipa::path(
     post,
     path = "/api/schedule",
@@ -78,6 +78,7 @@ pub async fn get_schedule(
     responses(
         (status = 201, description = "The schedule was created", body = Status),
         (status = 422, description = "Incomplete schedule supplied", body = Status),
+        (status = 409, description = "There's already a schedule with that name", body = Status),
         (status = 500, description = "Something went wrong", body = Status)
     ),
     tag = "Schedules"
@@ -86,7 +87,7 @@ pub async fn new_schedule(
     extract::State(state): extract::State<Arc<Mutex<State>>>,
     Json(schedule): Json<Schedule>,
 ) -> Response {
-    create_or_update_schedule(state, schedule).await
+    create_schedule(state, schedule).await
 }
 
 /// Update a schedule
@@ -158,12 +159,24 @@ pub async fn del_schedule(
     }
 }
 
-async fn create_or_update_schedule(state: Arc<Mutex<State>>, schedule: Schedule) -> Response {
+async fn create_schedule(state: Arc<Mutex<State>>, schedule: Schedule) -> Response {
     if schedule.name.is_empty() {
         return APIError::BadRequest("Name cannot be empty".into()).into_response();
     }
 
     let mut state = state.lock();
+
+    match db::get_schedule(&mut state.db_conn, &schedule.name) {
+        Ok(Some(_)) => {
+            return APIError::Conflict(format!(
+                "There's already a schedule called {}",
+                schedule.name
+            ))
+            .into_response();
+        }
+        Ok(None) => {}
+        Err(e) => return APIError::UnexpectedError(e).into_response(),
+    }
 
     let schedule = match db::models::NewSchedule::try_from(schedule) {
         Ok(s) => s,

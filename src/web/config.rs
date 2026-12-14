@@ -35,8 +35,8 @@ pub async fn list_timezones() -> Response {
 ///
 /// Set the server's system time and timezone
 #[utoipa::path(
-    post,
-    path = "/api/config/timezone",
+    put,
+    path = "/api/config/time",
     request_body(content = TimeAndTimezone),
     responses(
         (status = 200, description = "Time and timezone set successfully", body = Status),
@@ -46,7 +46,7 @@ pub async fn list_timezones() -> Response {
     ),
     tag = "Config"
 )]
-pub async fn set_timezone(Json(config): Json<TimeAndTimezone>) -> Response {
+pub async fn set_time(Json(config): Json<TimeAndTimezone>) -> Response {
     let time = match chrono::DateTime::parse_from_rfc3339(&config.time) {
         Ok(time) => time.with_timezone(&chrono::Utc),
         Err(_) => return APIError::BadRequest("Invalid time format".into()).into_response(),
@@ -67,14 +67,14 @@ pub async fn set_timezone(Json(config): Json<TimeAndTimezone>) -> Response {
 /// Get the server's current local time and timezone
 #[utoipa::path(
     get,
-    path = "/api/config/timezone",
+    path = "/api/config/time",
     responses(
         (status = 200, description = "Current time and timezone", body = TimeAndTimezone),
         (status = 500, description = "Something went wrong", body = Status)
     ),
     tag = "Config"
 )]
-pub async fn get_current_time_and_timezone() -> Response {
+pub async fn get_time() -> Response {
     let now = chrono::Local::now();
     let time = now.to_rfc3339();
 
@@ -190,12 +190,12 @@ pub async fn list_audio_devices(
     }
 }
 
-/// Set default audio device
+/// Choose the audio device
 ///
 /// Choose the audio device shows play on. It's kept until it's changed.
 #[utoipa::path(
-    post,
-    path = "/api/config/audio/default",
+    put,
+    path = "/api/config/audio/device",
     request_body(content = SetDefaultAudio),
     responses(
         (status = 200, description = "Default audio device set successfully", body = Status),
@@ -204,7 +204,7 @@ pub async fn list_audio_devices(
     ),
     tag = "Config"
 )]
-pub async fn set_default_audio_device(
+pub async fn set_audio_device(
     extract::State(state): extract::State<Arc<Mutex<State>>>,
     Json(request): Json<SetDefaultAudio>,
 ) -> Response {

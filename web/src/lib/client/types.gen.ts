@@ -1346,14 +1346,14 @@ export type ListReceiversResponses = {
 
 export type ListReceiversResponse = ListReceiversResponses[keyof ListReceiversResponses];
 
-export type SetDefaultAudioDeviceData = {
+export type SetAudioDeviceData = {
   body: SetDefaultAudio;
   path?: never;
   query?: never;
-  url: "/api/config/audio/default";
+  url: "/api/config/audio/device";
 };
 
-export type SetDefaultAudioDeviceErrors = {
+export type SetAudioDeviceErrors = {
   /**
    * Invalid device name or device not found
    */
@@ -1364,18 +1364,16 @@ export type SetDefaultAudioDeviceErrors = {
   500: Status;
 };
 
-export type SetDefaultAudioDeviceError =
-  SetDefaultAudioDeviceErrors[keyof SetDefaultAudioDeviceErrors];
+export type SetAudioDeviceError = SetAudioDeviceErrors[keyof SetAudioDeviceErrors];
 
-export type SetDefaultAudioDeviceResponses = {
+export type SetAudioDeviceResponses = {
   /**
    * Default audio device set successfully
    */
   200: Status;
 };
 
-export type SetDefaultAudioDeviceResponse =
-  SetDefaultAudioDeviceResponses[keyof SetDefaultAudioDeviceResponses];
+export type SetAudioDeviceResponse = SetAudioDeviceResponses[keyof SetAudioDeviceResponses];
 
 export type ListAudioDevicesData = {
   body?: never;
@@ -1546,41 +1544,39 @@ export type DisconnectBluetoothDeviceResponses = {
 export type DisconnectBluetoothDeviceResponse =
   DisconnectBluetoothDeviceResponses[keyof DisconnectBluetoothDeviceResponses];
 
-export type GetCurrentTimeAndTimezoneData = {
+export type GetTimeData = {
   body?: never;
   path?: never;
   query?: never;
-  url: "/api/config/timezone";
+  url: "/api/config/time";
 };
 
-export type GetCurrentTimeAndTimezoneErrors = {
+export type GetTimeErrors = {
   /**
    * Something went wrong
    */
   500: Status;
 };
 
-export type GetCurrentTimeAndTimezoneError =
-  GetCurrentTimeAndTimezoneErrors[keyof GetCurrentTimeAndTimezoneErrors];
+export type GetTimeError = GetTimeErrors[keyof GetTimeErrors];
 
-export type GetCurrentTimeAndTimezoneResponses = {
+export type GetTimeResponses = {
   /**
    * Current time and timezone
    */
   200: TimeAndTimezone;
 };
 
-export type GetCurrentTimeAndTimezoneResponse =
-  GetCurrentTimeAndTimezoneResponses[keyof GetCurrentTimeAndTimezoneResponses];
+export type GetTimeResponse = GetTimeResponses[keyof GetTimeResponses];
 
-export type SetTimezoneData = {
+export type SetTimeData = {
   body: TimeAndTimezone;
   path?: never;
   query?: never;
-  url: "/api/config/timezone";
+  url: "/api/config/time";
 };
 
-export type SetTimezoneErrors = {
+export type SetTimeErrors = {
   /**
    * Invalid input
    */
@@ -1595,16 +1591,16 @@ export type SetTimezoneErrors = {
   500: Status;
 };
 
-export type SetTimezoneError = SetTimezoneErrors[keyof SetTimezoneErrors];
+export type SetTimeError = SetTimeErrors[keyof SetTimeErrors];
 
-export type SetTimezoneResponses = {
+export type SetTimeResponses = {
   /**
    * Time and timezone set successfully
    */
   200: Status;
 };
 
-export type SetTimezoneResponse = SetTimezoneResponses[keyof SetTimezoneResponses];
+export type SetTimeResponse = SetTimeResponses[keyof SetTimeResponses];
 
 export type ListTimezonesData = {
   body?: never;
@@ -1770,38 +1766,12 @@ export type ListMediaError = ListMediaErrors[keyof ListMediaErrors];
 
 export type ListMediaResponses = {
   /**
-   * The requested media files
-   */
-  200: Array<string>;
-};
-
-export type ListMediaResponse = ListMediaResponses[keyof ListMediaResponses];
-
-export type ListMediaDetailsData = {
-  body?: never;
-  path?: never;
-  query?: never;
-  url: "/api/media/details";
-};
-
-export type ListMediaDetailsErrors = {
-  /**
-   * Something went wrong
-   */
-  500: Status;
-};
-
-export type ListMediaDetailsError = ListMediaDetailsErrors[keyof ListMediaDetailsErrors];
-
-export type ListMediaDetailsResponses = {
-  /**
    * Every media file
    */
   200: Array<MediaDetails>;
 };
 
-export type ListMediaDetailsResponse =
-  ListMediaDetailsResponses[keyof ListMediaDetailsResponses];
+export type ListMediaResponse = ListMediaResponses[keyof ListMediaResponses];
 
 export type DelMediaData = {
   body?: never;
@@ -1921,6 +1891,10 @@ export type NewMeshData = {
 };
 
 export type NewMeshErrors = {
+  /**
+   * There's already a mesh with that name
+   */
+  409: Status;
   /**
    * Incomplete mesh supplied
    */
@@ -2068,6 +2042,36 @@ export type ListMeshesResponses = {
 };
 
 export type ListMeshesResponse = ListMeshesResponses[keyof ListMeshesResponses];
+
+export type GetTestPatternData = {
+  body: Sequence;
+  path?: never;
+  query: {
+    /**
+     * Length of the LED chain
+     */
+    length: number;
+  };
+  url: "/api/pattern";
+};
+
+export type GetTestPatternErrors = {
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type GetTestPatternError = GetTestPatternErrors[keyof GetTestPatternErrors];
+
+export type GetTestPatternResponses = {
+  /**
+   * The pattern of RGB to display
+   */
+  200: Array<Color>;
+};
+
+export type GetTestPatternResponse = GetTestPatternResponses[keyof GetTestPatternResponses];
 
 export type DelPictureData = {
   body?: never;
@@ -2514,6 +2518,10 @@ export type NewPlaylistData = {
 
 export type NewPlaylistErrors = {
   /**
+   * There's already a playlist with that name
+   */
+  409: Status;
+  /**
    * Incomplete playlist supplied
    */
   422: Status;
@@ -2897,6 +2905,10 @@ export type NewSceneData = {
 
 export type NewSceneErrors = {
   /**
+   * There's already a scene with that name
+   */
+  409: Status;
+  /**
    * Incomplete scene supplied
    */
   422: Status;
@@ -2917,31 +2929,6 @@ export type NewSceneResponses = {
 
 export type NewSceneResponse = NewSceneResponses[keyof NewSceneResponses];
 
-export type ListScenesData = {
-  body?: never;
-  path?: never;
-  query?: never;
-  url: "/api/scenes";
-};
-
-export type ListScenesErrors = {
-  /**
-   * Something went wrong
-   */
-  500: Status;
-};
-
-export type ListScenesError = ListScenesErrors[keyof ListScenesErrors];
-
-export type ListScenesResponses = {
-  /**
-   * List of available scenes
-   */
-  200: Array<Scene>;
-};
-
-export type ListScenesResponse = ListScenesResponses[keyof ListScenesResponses];
-
 export type DelSceneData = {
   body?: never;
   path: {
@@ -2951,7 +2938,7 @@ export type DelSceneData = {
     scene: string;
   };
   query?: never;
-  url: "/api/scenes/{scene}";
+  url: "/api/scene/{scene}";
 };
 
 export type DelSceneErrors = {
@@ -2985,7 +2972,7 @@ export type GetSceneData = {
     scene: string;
   };
   query?: never;
-  url: "/api/scenes/{scene}";
+  url: "/api/scene/{scene}";
 };
 
 export type GetSceneErrors = {
@@ -3019,7 +3006,7 @@ export type UpdateSceneData = {
     scene: string;
   };
   query?: never;
-  url: "/api/scenes/{scene}";
+  url: "/api/scene/{scene}";
 };
 
 export type UpdateSceneErrors = {
@@ -3044,6 +3031,31 @@ export type UpdateSceneResponses = {
 
 export type UpdateSceneResponse = UpdateSceneResponses[keyof UpdateSceneResponses];
 
+export type ListScenesData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/scenes";
+};
+
+export type ListScenesErrors = {
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type ListScenesError = ListScenesErrors[keyof ListScenesErrors];
+
+export type ListScenesResponses = {
+  /**
+   * List of available scenes
+   */
+  200: Array<Scene>;
+};
+
+export type ListScenesResponse = ListScenesResponses[keyof ListScenesResponses];
+
 export type NewScheduleData = {
   body: Schedule;
   path?: never;
@@ -3052,6 +3064,10 @@ export type NewScheduleData = {
 };
 
 export type NewScheduleErrors = {
+  /**
+   * There's already a schedule with that name
+   */
+  409: Status;
   /**
    * Incomplete schedule supplied
    */
@@ -3630,36 +3646,6 @@ export type GetSystemResponses = {
 };
 
 export type GetSystemResponse = GetSystemResponses[keyof GetSystemResponses];
-
-export type GetTestPatternData = {
-  body: Sequence;
-  path?: never;
-  query: {
-    /**
-     * Lenght of the LED chain
-     */
-    length: number;
-  };
-  url: "/api/test_pattern";
-};
-
-export type GetTestPatternErrors = {
-  /**
-   * Something went wrong
-   */
-  500: Status;
-};
-
-export type GetTestPatternError = GetTestPatternErrors[keyof GetTestPatternErrors];
-
-export type GetTestPatternResponses = {
-  /**
-   * The pattern of RGB to display
-   */
-  200: Array<Color>;
-};
-
-export type GetTestPatternResponse = GetTestPatternResponses[keyof GetTestPatternResponses];
 
 export type FileUploadData = {
   body: FileUpload;

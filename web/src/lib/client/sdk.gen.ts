@@ -66,9 +66,6 @@ import type {
   GetButtonData,
   GetButtonErrors,
   GetButtonResponses,
-  GetCurrentTimeAndTimezoneData,
-  GetCurrentTimeAndTimezoneErrors,
-  GetCurrentTimeAndTimezoneResponses,
   GetLayoutData,
   GetLayoutErrors,
   GetLayoutResponses,
@@ -121,6 +118,9 @@ import type {
   GetTestPatternData,
   GetTestPatternErrors,
   GetTestPatternResponses,
+  GetTimeData,
+  GetTimeErrors,
+  GetTimeResponses,
   GetVolumeData,
   GetVolumeErrors,
   GetVolumeResponses,
@@ -137,9 +137,6 @@ import type {
   ListLogsErrors,
   ListLogsResponses,
   ListMediaData,
-  ListMediaDetailsData,
-  ListMediaDetailsErrors,
-  ListMediaDetailsResponses,
   ListMediaErrors,
   ListMediaResponses,
   ListMeshesData,
@@ -216,15 +213,15 @@ import type {
   SaveProjectData,
   SaveProjectErrors,
   SaveProjectResponses,
-  SetDefaultAudioDeviceData,
-  SetDefaultAudioDeviceErrors,
-  SetDefaultAudioDeviceResponses,
+  SetAudioDeviceData,
+  SetAudioDeviceErrors,
+  SetAudioDeviceResponses,
   SetProjectPlaylistData,
   SetProjectPlaylistErrors,
   SetProjectPlaylistResponses,
-  SetTimezoneData,
-  SetTimezoneErrors,
-  SetTimezoneResponses,
+  SetTimeData,
+  SetTimeErrors,
+  SetTimeResponses,
   SetVolumeData,
   SetVolumeErrors,
   SetVolumeResponses,
@@ -409,19 +406,15 @@ export const listReceivers = <ThrowOnError extends boolean = false>(
   });
 
 /**
- * Set default audio device
+ * Choose the audio device
  *
  * Choose the audio device shows play on. It's kept until it's changed.
  */
-export const setDefaultAudioDevice = <ThrowOnError extends boolean = false>(
-  options: Options<SetDefaultAudioDeviceData, ThrowOnError>,
-): RequestResult<SetDefaultAudioDeviceResponses, SetDefaultAudioDeviceErrors, ThrowOnError> =>
-  (options.client ?? client).post<
-    SetDefaultAudioDeviceResponses,
-    SetDefaultAudioDeviceErrors,
-    ThrowOnError
-  >({
-    url: "/api/config/audio/default",
+export const setAudioDevice = <ThrowOnError extends boolean = false>(
+  options: Options<SetAudioDeviceData, ThrowOnError>,
+): RequestResult<SetAudioDeviceResponses, SetAudioDeviceErrors, ThrowOnError> =>
+  (options.client ?? client).put<SetAudioDeviceResponses, SetAudioDeviceErrors, ThrowOnError>({
+    url: "/api/config/audio/device",
     ...options,
     headers: {
       "Content-Type": "application/json",
@@ -538,29 +531,24 @@ export const disconnectBluetoothDevice = <ThrowOnError extends boolean = false>(
  *
  * Get the server's current local time and timezone
  */
-export const getCurrentTimeAndTimezone = <ThrowOnError extends boolean = false>(
-  options?: Options<GetCurrentTimeAndTimezoneData, ThrowOnError>,
-): RequestResult<
-  GetCurrentTimeAndTimezoneResponses,
-  GetCurrentTimeAndTimezoneErrors,
-  ThrowOnError
-> =>
-  (options?.client ?? client).get<
-    GetCurrentTimeAndTimezoneResponses,
-    GetCurrentTimeAndTimezoneErrors,
-    ThrowOnError
-  >({ url: "/api/config/timezone", ...options });
+export const getTime = <ThrowOnError extends boolean = false>(
+  options?: Options<GetTimeData, ThrowOnError>,
+): RequestResult<GetTimeResponses, GetTimeErrors, ThrowOnError> =>
+  (options?.client ?? client).get<GetTimeResponses, GetTimeErrors, ThrowOnError>({
+    url: "/api/config/time",
+    ...options,
+  });
 
 /**
  * Set system time and timezone
  *
  * Set the server's system time and timezone
  */
-export const setTimezone = <ThrowOnError extends boolean = false>(
-  options: Options<SetTimezoneData, ThrowOnError>,
-): RequestResult<SetTimezoneResponses, SetTimezoneErrors, ThrowOnError> =>
-  (options.client ?? client).post<SetTimezoneResponses, SetTimezoneErrors, ThrowOnError>({
-    url: "/api/config/timezone",
+export const setTime = <ThrowOnError extends boolean = false>(
+  options: Options<SetTimeData, ThrowOnError>,
+): RequestResult<SetTimeResponses, SetTimeErrors, ThrowOnError> =>
+  (options.client ?? client).put<SetTimeResponses, SetTimeErrors, ThrowOnError>({
+    url: "/api/config/time",
     ...options,
     headers: {
       "Content-Type": "application/json",
@@ -637,9 +625,9 @@ export const listLogs = <ThrowOnError extends boolean = false>(
   });
 
 /**
- * List media files
+ * List audio files, with what plays them
  *
- * List all media files
+ * Each media file, with its size and length, and the sequences and projects that play it
  */
 export const listMedia = <ThrowOnError extends boolean = false>(
   options?: Options<ListMediaData, ThrowOnError>,
@@ -648,20 +636,6 @@ export const listMedia = <ThrowOnError extends boolean = false>(
     url: "/api/media",
     ...options,
   });
-
-/**
- * List audio files, with what plays them
- *
- * Each media file, with its size and length, and the sequences and projects that play it
- */
-export const listMediaDetails = <ThrowOnError extends boolean = false>(
-  options?: Options<ListMediaDetailsData, ThrowOnError>,
-): RequestResult<ListMediaDetailsResponses, ListMediaDetailsErrors, ThrowOnError> =>
-  (options?.client ?? client).get<
-    ListMediaDetailsResponses,
-    ListMediaDetailsErrors,
-    ThrowOnError
-  >({ url: "/api/media/details", ...options });
 
 /**
  * Delete a media file
@@ -713,7 +687,7 @@ export const renameMedia = <ThrowOnError extends boolean = false>(
 /**
  * New mesh
  *
- * Create a new mesh
+ * Create a new mesh. A name that's taken is refused, where PUT replaces it.
  */
 export const newMesh = <ThrowOnError extends boolean = false>(
   options: Options<NewMeshData, ThrowOnError>,
@@ -781,6 +755,21 @@ export const listMeshes = <ThrowOnError extends boolean = false>(
   (options?.client ?? client).get<ListMeshesResponses, ListMeshesErrors, ThrowOnError>({
     url: "/api/meshes",
     ...options,
+  });
+
+/**
+ * Get the pattern of LED colors for the given test
+ */
+export const getTestPattern = <ThrowOnError extends boolean = false>(
+  options: Options<GetTestPatternData, ThrowOnError>,
+): RequestResult<GetTestPatternResponses, GetTestPatternErrors, ThrowOnError> =>
+  (options.client ?? client).post<GetTestPatternResponses, GetTestPatternErrors, ThrowOnError>({
+    url: "/api/pattern",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
   });
 
 /**
@@ -979,7 +968,7 @@ export const runTest = <ThrowOnError extends boolean = false>(
 /**
  * New playlist
  *
- * Create a new playlist
+ * Create a new playlist. A name that's taken is refused, where PUT replaces it.
  */
 export const newPlaylist = <ThrowOnError extends boolean = false>(
   options: Options<NewPlaylistData, ThrowOnError>,
@@ -1162,13 +1151,56 @@ export const listProjects = <ThrowOnError extends boolean = false>(
 /**
  * New scene
  *
- * Create a new scene
+ * Create a new scene. A name that's taken is refused, where PUT replaces it.
  */
 export const newScene = <ThrowOnError extends boolean = false>(
   options: Options<NewSceneData, ThrowOnError>,
 ): RequestResult<NewSceneResponses, NewSceneErrors, ThrowOnError> =>
   (options.client ?? client).post<NewSceneResponses, NewSceneErrors, ThrowOnError>({
     url: "/api/scene",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Delete a scene
+ *
+ * Delete the given scene
+ */
+export const delScene = <ThrowOnError extends boolean = false>(
+  options: Options<DelSceneData, ThrowOnError>,
+): RequestResult<DelSceneResponses, DelSceneErrors, ThrowOnError> =>
+  (options.client ?? client).delete<DelSceneResponses, DelSceneErrors, ThrowOnError>({
+    url: "/api/scene/{scene}",
+    ...options,
+  });
+
+/**
+ * Get a scene
+ *
+ * Read a single scene
+ */
+export const getScene = <ThrowOnError extends boolean = false>(
+  options: Options<GetSceneData, ThrowOnError>,
+): RequestResult<GetSceneResponses, GetSceneErrors, ThrowOnError> =>
+  (options.client ?? client).get<GetSceneResponses, GetSceneErrors, ThrowOnError>({
+    url: "/api/scene/{scene}",
+    ...options,
+  });
+
+/**
+ * Update a scene
+ *
+ * Create or update the given scene
+ */
+export const updateScene = <ThrowOnError extends boolean = false>(
+  options: Options<UpdateSceneData, ThrowOnError>,
+): RequestResult<UpdateSceneResponses, UpdateSceneErrors, ThrowOnError> =>
+  (options.client ?? client).put<UpdateSceneResponses, UpdateSceneErrors, ThrowOnError>({
+    url: "/api/scene/{scene}",
     ...options,
     headers: {
       "Content-Type": "application/json",
@@ -1190,52 +1222,9 @@ export const listScenes = <ThrowOnError extends boolean = false>(
   });
 
 /**
- * Delete a scene
- *
- * Delete the given scene
- */
-export const delScene = <ThrowOnError extends boolean = false>(
-  options: Options<DelSceneData, ThrowOnError>,
-): RequestResult<DelSceneResponses, DelSceneErrors, ThrowOnError> =>
-  (options.client ?? client).delete<DelSceneResponses, DelSceneErrors, ThrowOnError>({
-    url: "/api/scenes/{scene}",
-    ...options,
-  });
-
-/**
- * Get a scene
- *
- * Read a single scene
- */
-export const getScene = <ThrowOnError extends boolean = false>(
-  options: Options<GetSceneData, ThrowOnError>,
-): RequestResult<GetSceneResponses, GetSceneErrors, ThrowOnError> =>
-  (options.client ?? client).get<GetSceneResponses, GetSceneErrors, ThrowOnError>({
-    url: "/api/scenes/{scene}",
-    ...options,
-  });
-
-/**
- * Update a scene
- *
- * Create or update the given scene
- */
-export const updateScene = <ThrowOnError extends boolean = false>(
-  options: Options<UpdateSceneData, ThrowOnError>,
-): RequestResult<UpdateSceneResponses, UpdateSceneErrors, ThrowOnError> =>
-  (options.client ?? client).put<UpdateSceneResponses, UpdateSceneErrors, ThrowOnError>({
-    url: "/api/scenes/{scene}",
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...options.headers,
-    },
-  });
-
-/**
  * New schedule
  *
- * Create a new schedule
+ * Create a new schedule. A name that's taken is refused, where PUT replaces it.
  */
 export const newSchedule = <ThrowOnError extends boolean = false>(
   options: Options<NewScheduleData, ThrowOnError>,
@@ -1479,21 +1468,6 @@ export const getSystem = <ThrowOnError extends boolean = false>(
   (options?.client ?? client).get<GetSystemResponses, unknown, ThrowOnError>({
     url: "/api/system",
     ...options,
-  });
-
-/**
- * Get the pattern of LED colors for the given test
- */
-export const getTestPattern = <ThrowOnError extends boolean = false>(
-  options: Options<GetTestPatternData, ThrowOnError>,
-): RequestResult<GetTestPatternResponses, GetTestPatternErrors, ThrowOnError> =>
-  (options.client ?? client).post<GetTestPatternResponses, GetTestPatternErrors, ThrowOnError>({
-    url: "/api/test_pattern",
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...options.headers,
-    },
   });
 
 /**

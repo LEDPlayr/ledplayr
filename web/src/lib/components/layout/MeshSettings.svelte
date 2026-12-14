@@ -6,7 +6,7 @@
 
   import { MathUtils } from "three";
 
-  import { delMesh, fileUpload, newMesh, updateMesh } from "#lib/client/index.js";
+  import { delMesh, fileUpload, updateMesh } from "#lib/client/index.js";
   import { meshVersion } from "#lib/stores.js";
   import { notify } from "#lib/utils.js";
 
@@ -60,7 +60,7 @@
     try {
       if (!(await upload(file))) return;
       const kept = replacing ? settings(replacing) : PLAIN;
-      await newMesh({ body: { ...kept, name: file.name } });
+      await updateMesh({ path: { mesh: file.name }, body: { ...kept, name: file.name } });
       if (replacing && replacing.name !== file.name) {
         await delMesh({ path: { mesh: replacing.name } });
       }

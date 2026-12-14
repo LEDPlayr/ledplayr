@@ -19,10 +19,10 @@ pub struct LengthQuery {
 /// Get the pattern of LED colors for the given test
 #[utoipa::path(
     post,
-    path = "/api/test_pattern",
+    path = "/api/pattern",
     request_body(content = Sequence),
     params(
-        ("length" = usize, Query, description = "Lenght of the LED chain")
+        ("length" = usize, Query, description = "Length of the LED chain")
     ),
     responses(
         (status = 200, description = "The pattern of RGB to display", body = Vec<Color>),

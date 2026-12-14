@@ -9,13 +9,13 @@
   import {
     connectBluetoothDevice,
     disconnectBluetoothDevice,
-    getCurrentTimeAndTimezone,
+    getTime,
     getVolume,
     listAudioDevices,
     listBluetoothDevices,
     listTimezones,
-    setDefaultAudioDevice,
-    setTimezone,
+    setAudioDevice,
+    setTime,
     setVolume,
   } from "#lib/client/index.js";
   import Panel from "#lib/components/Panel.svelte";
@@ -50,7 +50,7 @@
     const now = new Date();
     browserTime = now.toISOString().slice(0, 19);
 
-    const { data: serverData, error: serverError } = await getCurrentTimeAndTimezone();
+    const { data: serverData, error: serverError } = await getTime();
 
     if (serverData) {
       let t = serverData.time;
@@ -102,7 +102,7 @@
       isoTime = date.toISOString();
     }
 
-    const { error } = await setTimezone({
+    const { error } = await setTime({
       body: { time: isoTime, timezone: tz },
     });
     if (error) {
@@ -158,7 +158,7 @@
   }
 
   async function chooseAudioDevice() {
-    const { error } = await setDefaultAudioDevice({
+    const { error } = await setAudioDevice({
       body: { device_name: selectedAudioDevice },
     });
     if (error) {

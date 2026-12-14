@@ -582,7 +582,7 @@
   const loadMedia = async () => {
     const { data, error } = await listMedia();
     if (data) {
-      mediaFiles = data;
+      mediaFiles = data.map((m) => m.name);
     }
     if (error) {
       notify(`${error.error}`, "error");

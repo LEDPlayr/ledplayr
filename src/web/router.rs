@@ -3,7 +3,7 @@ use std::{net::Ipv4Addr, sync::Arc};
 use anyhow::Context;
 use axum::{
     extract::DefaultBodyLimit,
-    routing::{get, post, put},
+    routing::{get, post, put, MethodRouter},
     Router,
 };
 use parking_lot::Mutex;
@@ -29,12 +29,181 @@ const MAX_DOCUMENT: usize = 50_000_000;
 /// into memory to check it
 const MAX_PICTURE: usize = 64 << 20;
 
+type AppState = Arc<Mutex<State>>;
+
 #[utoipauto]
 #[derive(OpenApi)]
 #[openapi()]
 pub struct ApiDoc;
 
-pub async fn run_server(state: Arc<Mutex<State>>, cancel: CancellationToken) {
+/// Every API route, with the methods it takes
+fn api_routes() -> Vec<(&'static str, MethodRouter<AppState>)> {
+    vec![
+        (
+            "/api/upload",
+            post(upload::file_upload).layer(DefaultBodyLimit::max(MAX_UPLOAD)),
+        ),
+        (
+            "/api/layout",
+            get(layout::get_layout).put(layout::save_layout),
+        ),
+        ("/api/sequences", get(sequences::list_sequences)),
+        (
+            "/api/sequence/{filename}",
+            get(sequences::get_sequence)
+                .put(sequences::update_sequence)
+                .delete(sequences::del_sequence),
+        ),
+        (
+            "/api/sequence/{filename}/sync",
+            get(sequences::get_sequence_sync),
+        ),
+        (
+            "/api/sequence/{filename}/meta",
+            get(sequences::get_sequence_meta),
+        ),
+        (
+            "/api/sequence/{filename}/frames",
+            get(sequences::get_sequence_frames),
+        ),
+        (
+            "/api/sequence/{filename}/bake",
+            post(sequences::bake_sequence).layer(DefaultBodyLimit::max(MAX_UPLOAD)),
+        ),
+        ("/api/playlists", get(playlists::list_playlists)),
+        (
+            "/api/playlists/numbered",
+            get(playlists::list_playlists_numbered),
+        ),
+        ("/api/playlist", post(playlists::new_playlist)),
+        (
+            "/api/playlist/{playlist}",
+            get(playlists::get_playlist)
+                .put(playlists::update_playlist)
+                .delete(playlists::del_playlist),
+        ),
+        (
+            "/api/playlist/{playlist}/detach",
+            post(playlists::detach_playlist),
+        ),
+        ("/api/schedules", get(schedules::list_schedules)),
+        ("/api/schedule", post(schedules::new_schedule)),
+        (
+            "/api/schedule/{schedule}",
+            get(schedules::get_schedule)
+                .put(schedules::update_schedule)
+                .delete(schedules::del_schedule),
+        ),
+        ("/api/system", get(system::get_system)),
+        ("/api/sync/manifest", get(sync::get_manifest)),
+        ("/api/sync/compare", get(sync::compare)),
+        ("/api/sync/copy", post(sync::copy)),
+        ("/api/player", get(player::get_status)),
+        ("/api/player/now", get(player::get_now_playing)),
+        ("/api/player/attention", get(player::get_attention)),
+        ("/api/player/schedule", post(player::start_scheduler)),
+        ("/api/player/stop", post(player::stop)),
+        ("/api/player/test", post(player::run_test)),
+        (
+            "/api/player/sequence/{sequence}",
+            post(player::run_sequence),
+        ),
+        (
+            "/api/player/playlist/{playlist}",
+            post(player::run_playlist),
+        ),
+        ("/api/pattern", post(testing::get_test_pattern)),
+        ("/api/logs", get(logs::list_logs)),
+        ("/api/log/{name}", get(logs::get_log)),
+        (
+            "/api/media/{filename}",
+            get(media::get_media).delete(media::del_media),
+        ),
+        ("/api/media", get(media::list_media)),
+        ("/api/media/{filename}/rename", post(media::rename_media)),
+        ("/api/pictures", get(pictures::list_pictures)),
+        ("/api/pictures/used", get(pictures::pictures_used)),
+        (
+            "/api/picture/{name}",
+            get(pictures::get_picture)
+                .put(pictures::save_picture)
+                .delete(pictures::del_picture)
+                .layer(DefaultBodyLimit::max(MAX_PICTURE)),
+        ),
+        (
+            "/api/picture/{name}/files",
+            get(pictures::list_picture_files),
+        ),
+        (
+            "/api/picture/{name}/{file}",
+            get(pictures::get_picture_file),
+        ),
+        ("/api/meshes", get(meshes::list_meshes)),
+        ("/api/mesh", post(meshes::new_mesh)),
+        (
+            "/api/mesh/{mesh}",
+            get(meshes::download_mesh)
+                .put(meshes::update_mesh)
+                .delete(meshes::del_mesh),
+        ),
+        ("/api/projects", get(projects::list_projects)),
+        (
+            "/api/project/{name}",
+            get(projects::get_project)
+                .put(projects::save_project)
+                .delete(projects::del_project),
+        ),
+        (
+            "/api/project/{name}/playlist",
+            put(projects::set_project_playlist),
+        ),
+        ("/api/scenes", get(scenes::list_scenes)),
+        ("/api/scene", post(scenes::new_scene)),
+        (
+            "/api/scene/{scene}",
+            get(scenes::get_scene)
+                .put(scenes::update_scene)
+                .delete(scenes::del_scene),
+        ),
+        ("/api/buttons", get(buttons::list_buttons)),
+        ("/api/buttons/receivers", get(buttons::list_receivers)),
+        ("/api/buttons/message", post(buttons::button_message)),
+        ("/api/button", post(buttons::new_button)),
+        ("/api/button/{button}/key", post(buttons::new_button_key)),
+        ("/api/button/{button}/press", post(buttons::try_press)),
+        (
+            "/api/button/{button}",
+            get(buttons::get_button)
+                .put(buttons::update_button)
+                .delete(buttons::del_button),
+        ),
+        ("/api/config/timezones", get(config::list_timezones)),
+        (
+            "/api/config/time",
+            get(config::get_time).put(config::set_time),
+        ),
+        (
+            "/api/config/bluetooth/devices",
+            get(config::list_bluetooth_devices),
+        ),
+        (
+            "/api/config/bluetooth/connect",
+            post(config::connect_bluetooth_device),
+        ),
+        (
+            "/api/config/bluetooth/disconnect",
+            post(config::disconnect_bluetooth_device),
+        ),
+        ("/api/config/audio/devices", get(config::list_audio_devices)),
+        ("/api/config/audio/device", put(config::set_audio_device)),
+        (
+            "/api/config/audio/volume",
+            get(config::get_volume).put(config::set_volume),
+        ),
+    ]
+}
+
+pub async fn run_server(state: AppState, cancel: CancellationToken) {
     let mut ip = Ipv4Addr::new(0, 0, 0, 0);
     let mut port = 3000;
 
@@ -60,173 +229,12 @@ pub async fn run_server(state: Arc<Mutex<State>>, cancel: CancellationToken) {
             .unwrap()
     );
 
-    let app = Router::new()
+    let app = api_routes()
+        .into_iter()
+        .fold(Router::new(), |router, (path, methods)| {
+            router.route(path, methods)
+        })
         .merge(RapiDoc::with_openapi("/api-docs/openapi2.json", ApiDoc::openapi()).path("/rapidoc"))
-        .route(
-            "/api/upload",
-            post(upload::file_upload).layer(DefaultBodyLimit::max(MAX_UPLOAD)),
-        )
-        .route(
-            "/api/layout",
-            get(layout::get_layout).put(layout::save_layout),
-        )
-        .route("/api/sequences", get(sequences::list_sequences))
-        .route(
-            "/api/sequence/{filename}",
-            get(sequences::get_sequence)
-                .put(sequences::update_sequence)
-                .delete(sequences::del_sequence),
-        )
-        .route(
-            "/api/sequence/{filename}/sync",
-            get(sequences::get_sequence_sync),
-        )
-        .route(
-            "/api/sequence/{filename}/meta",
-            get(sequences::get_sequence_meta),
-        )
-        .route(
-            "/api/sequence/{filename}/frames",
-            get(sequences::get_sequence_frames),
-        )
-        .route(
-            "/api/sequence/{filename}/bake",
-            post(sequences::bake_sequence).layer(DefaultBodyLimit::max(MAX_UPLOAD)),
-        )
-        .route("/api/playlists", get(playlists::list_playlists))
-        .route(
-            "/api/playlists/numbered",
-            get(playlists::list_playlists_numbered),
-        )
-        .route("/api/playlist", post(playlists::new_playlist))
-        .route(
-            "/api/playlist/{playlist}",
-            get(playlists::get_playlist)
-                .put(playlists::update_playlist)
-                .delete(playlists::del_playlist),
-        )
-        .route(
-            "/api/playlist/{playlist}/detach",
-            post(playlists::detach_playlist),
-        )
-        .route("/api/schedules", get(schedules::list_schedules))
-        .route("/api/schedule", post(schedules::new_schedule))
-        .route(
-            "/api/schedule/{schedule}",
-            get(schedules::get_schedule)
-                .put(schedules::update_schedule)
-                .delete(schedules::del_schedule),
-        )
-        .route("/api/system", get(system::get_system))
-        .route("/api/sync/manifest", get(sync::get_manifest))
-        .route("/api/sync/compare", get(sync::compare))
-        .route("/api/sync/copy", post(sync::copy))
-        .route("/api/player", get(player::get_status))
-        .route("/api/player/now", get(player::get_now_playing))
-        .route("/api/player/attention", get(player::get_attention))
-        .route("/api/player/schedule", post(player::start_scheduler))
-        .route("/api/player/stop", post(player::stop))
-        .route("/api/player/test", post(player::run_test))
-        .route(
-            "/api/player/sequence/{sequence}",
-            post(player::run_sequence),
-        )
-        .route(
-            "/api/player/playlist/{playlist}",
-            post(player::run_playlist),
-        )
-        .route("/api/test_pattern", post(testing::get_test_pattern))
-        .route("/api/logs", get(logs::list_logs))
-        .route("/api/log/{name}", get(logs::get_log))
-        .route(
-            "/api/media/{filename}",
-            get(media::get_media).delete(media::del_media),
-        )
-        .route("/api/media", get(media::list_media))
-        .route("/api/media/details", get(media::list_media_details))
-        .route("/api/media/{filename}/rename", post(media::rename_media))
-        .route("/api/pictures", get(pictures::list_pictures))
-        .route("/api/pictures/used", get(pictures::pictures_used))
-        .route(
-            "/api/picture/{name}",
-            get(pictures::get_picture)
-                .put(pictures::save_picture)
-                .delete(pictures::del_picture)
-                .layer(DefaultBodyLimit::max(MAX_PICTURE)),
-        )
-        .route(
-            "/api/picture/{name}/files",
-            get(pictures::list_picture_files),
-        )
-        .route(
-            "/api/picture/{name}/{file}",
-            get(pictures::get_picture_file),
-        )
-        .route("/api/meshes", get(meshes::list_meshes))
-        .route("/api/mesh", post(meshes::new_mesh))
-        .route(
-            "/api/mesh/{mesh}",
-            get(meshes::download_mesh)
-                .put(meshes::update_mesh)
-                .delete(meshes::del_mesh),
-        )
-        .route("/api/projects", get(projects::list_projects))
-        .route(
-            "/api/project/{name}",
-            get(projects::get_project)
-                .put(projects::save_project)
-                .delete(projects::del_project),
-        )
-        .route(
-            "/api/project/{name}/playlist",
-            put(projects::set_project_playlist),
-        )
-        .route("/api/scenes", get(scenes::list_scenes))
-        .route("/api/scene", post(scenes::new_scene))
-        .route(
-            "/api/scenes/{scene}",
-            get(scenes::get_scene)
-                .put(scenes::update_scene)
-                .delete(scenes::del_scene),
-        )
-        .route("/api/buttons", get(buttons::list_buttons))
-        .route("/api/buttons/receivers", get(buttons::list_receivers))
-        .route("/api/buttons/message", post(buttons::button_message))
-        .route("/api/button", post(buttons::new_button))
-        .route("/api/button/{button}/key", post(buttons::new_button_key))
-        .route("/api/button/{button}/press", post(buttons::try_press))
-        .route(
-            "/api/button/{button}",
-            get(buttons::get_button)
-                .put(buttons::update_button)
-                .delete(buttons::del_button),
-        )
-        .route("/api/config/timezones", get(config::list_timezones))
-        .route(
-            "/api/config/timezone",
-            get(config::get_current_time_and_timezone).post(config::set_timezone),
-        )
-        .route(
-            "/api/config/bluetooth/devices",
-            get(config::list_bluetooth_devices),
-        )
-        .route(
-            "/api/config/bluetooth/connect",
-            post(config::connect_bluetooth_device),
-        )
-        .route(
-            "/api/config/bluetooth/disconnect",
-            post(config::disconnect_bluetooth_device),
-        )
-        .route("/api/config/audio/devices", get(config::list_audio_devices))
-        .route(
-            "/api/config/audio/default",
-            post(config::set_default_audio_device),
-        )
-        .route(
-            "/api/config/audio/volume",
-            get(config::get_volume).put(config::set_volume),
-        )
         .fallback(files::static_handler)
         .layer(DefaultBodyLimit::max(MAX_DOCUMENT))
         .layer(axum::middleware::from_fn(same_site::refuse_other_sites))
@@ -243,5 +251,104 @@ pub async fn run_server(state: Arc<Mutex<State>>, cancel: CancellationToken) {
     {
         Ok(_) => {}
         Err(e) => tracing::error!("Axum exited with an error: {}", e),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::{BTreeSet, HashMap};
+
+    use axum::{body::Body, extract::Request, http::StatusCode, middleware::Next};
+    use diesel::{Connection, SqliteConnection};
+    use tower::ServiceExt;
+
+    use super::*;
+    use crate::models::PlayerStatus;
+
+    const METHODS: [&str; 5] = ["GET", "POST", "PUT", "DELETE", "PATCH"];
+
+    fn state() -> AppState {
+        Arc::new(Mutex::new(State {
+            cfg: toml::from_str("database_url = ':memory:'\nstorage = '/nowhere'").unwrap(),
+            db_conn: SqliteConnection::establish(":memory:").unwrap(),
+            player_ctrl: tokio::sync::mpsc::channel(1).0,
+            player_status: PlayerStatus::Stopped,
+            playing: None,
+            unreachable: HashMap::new(),
+            buttons: Default::default(),
+        }))
+    }
+
+    /// Answers for a route's handler, without running it
+    async fn matched(_: Request, _: Next) -> StatusCode {
+        StatusCode::IM_A_TEAPOT
+    }
+
+    /// Each method and path, with a value in place of each parameter
+    fn filled(path: &str) -> String {
+        path.split('/')
+            .map(|part| if part.starts_with('{') { "x" } else { part })
+            .collect::<Vec<_>>()
+            .join("/")
+    }
+
+    #[tokio::test]
+    async fn the_routes_are_the_documented_ones() {
+        let routes = api_routes();
+        let paths: Vec<&str> = routes.iter().map(|(path, _)| *path).collect();
+        let router = routes
+            .into_iter()
+            .fold(Router::new(), |router, (path, methods)| {
+                router.route(
+                    path,
+                    methods.route_layer(axum::middleware::from_fn(matched)),
+                )
+            })
+            .with_state(state());
+
+        let mut routed = BTreeSet::new();
+        for path in paths {
+            for method in METHODS {
+                let request = Request::builder()
+                    .method(method)
+                    .uri(filled(path))
+                    .body(Body::empty())
+                    .unwrap();
+                let response = router.clone().oneshot(request).await.unwrap();
+                if response.status() == StatusCode::IM_A_TEAPOT {
+                    routed.insert(format!("{method} {path}"));
+                }
+            }
+        }
+
+        let documented: BTreeSet<String> = ApiDoc::openapi()
+            .paths
+            .paths
+            .iter()
+            .flat_map(|(path, item)| {
+                let methods = [
+                    ("GET", item.get.is_some()),
+                    ("POST", item.post.is_some()),
+                    ("PUT", item.put.is_some()),
+                    ("DELETE", item.delete.is_some()),
+                    ("PATCH", item.patch.is_some()),
+                ];
+                methods
+                    .into_iter()
+                    .filter(|(_, there)| *there)
+                    .map(move |(method, _)| format!("{method} {path}"))
+            })
+            .collect();
+
+        let undocumented: Vec<_> = routed.difference(&documented).collect();
+        let unrouted: Vec<_> = documented.difference(&routed).collect();
+        assert!(
+            undocumented.is_empty(),
+            "Routed but not documented: {undocumented:?}"
+        );
+        assert!(
+            unrouted.is_empty(),
+            "Documented but not routed: {unrouted:?}"
+        );
     }
 }

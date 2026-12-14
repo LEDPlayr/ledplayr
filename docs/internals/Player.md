@@ -97,7 +97,7 @@ it's sent through the same plans as a sequence. Patterns are only for models wit
 channels a light.
 
 Patterns are gradients from the `colorgrad` crate. The web app fetches the same
-gradients from `GET /api/test_pattern`, so the Test Lights preview matches the real lights.
+gradients from `POST /api/pattern`, so the Test Lights preview matches the real lights.
 
 ## What needs attention
 
