@@ -1707,6 +1707,10 @@ export type GetLogErrors = {
    */
   400: Status;
   /**
+   * There's no such log
+   */
+  404: Status;
+  /**
    * Something went wrong
    */
   500: Status;
@@ -1716,7 +1720,7 @@ export type GetLogError = GetLogErrors[keyof GetLogErrors];
 
 export type GetLogResponses = {
   /**
-   * List of log filenames
+   * The log
    */
   200: string;
 };
@@ -2146,6 +2150,10 @@ export type SavePictureErrors = {
    * It isn't a whole picture
    */
   400: Status;
+  /**
+   * It is over 64 MB
+   */
+  413: Status;
   /**
    * Something went wrong
    */
@@ -3669,6 +3677,10 @@ export type FileUploadErrors = {
    * The sequence is playing
    */
   409: Status;
+  /**
+   * The file is too big
+   */
+  413: Status;
   /**
    * Something went wrong
    */

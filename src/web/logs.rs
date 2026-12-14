@@ -1,4 +1,4 @@
-use std::{io::Read, sync::Arc};
+use std::sync::Arc;
 
 use anyhow::anyhow;
 use axum::{
@@ -8,7 +8,15 @@ use axum::{
 };
 use parking_lot::Mutex;
 
-use crate::{models::Status, state::State, storage, web::error::APIError};
+use crate::{
+    models::Status,
+    state::State,
+    storage,
+    web::{
+        error::APIError,
+        stored_file::{self, Disposition},
+    },
+};
 
 /// Get log filenames
 #[utoipa::path(
@@ -77,8 +85,9 @@ pub async fn list_logs(extract::State(state): extract::State<Arc<Mutex<State>>>)
         ("name" = String, Path, description = "The name of the log to display")
     ),
     responses(
-        (status = 200, description = "List of log filenames", body = String),
+        (status = 200, description = "The log", body = String, content_type = "text/plain"),
         (status = 400, description = "Logging is disabled", body = Status),
+        (status = 404, description = "There's no such log", body = Status),
         (status = 500, description = "Something went wrong", body = Status)
     ),
     tag = "Logs"
@@ -86,26 +95,23 @@ pub async fn list_logs(extract::State(state): extract::State<Arc<Mutex<State>>>)
 pub async fn get_log(
     extract::State(state): extract::State<Arc<Mutex<State>>>,
     extract::Path(name): extract::Path<String>,
+    request: extract::Request,
 ) -> Response {
-    let state = state.lock();
-
-    match &state.cfg.log {
-        Some(log) => {
-            if let Err(e) = storage::check_filename(&name) {
-                return APIError::BadRequest(e.to_string()).into_response();
-            }
-            let path = std::path::Path::new(&log.directory).join(name);
-            match std::fs::OpenOptions::new().read(true).open(path) {
-                Ok(mut logfile) => {
-                    let mut data = String::new();
-                    match logfile.read_to_string(&mut data) {
-                        Ok(_) => data.into_response(),
-                        Err(e) => APIError::UnexpectedError(e.into()).into_response(),
-                    }
-                }
-                Err(e) => APIError::UnexpectedError(e.into()).into_response(),
-            }
-        }
-        None => APIError::BadRequest("File logging is disabled".into()).into_response(),
+    // Logs can be large, so the lock's let go before it's read, and it's sent a piece
+    // at a time
+    let Some(directory) = state.lock().cfg.log.as_ref().map(|l| l.directory.clone()) else {
+        return APIError::BadRequest("File logging is disabled".into()).into_response();
+    };
+    if let Err(e) = storage::check_filename(&name) {
+        return APIError::BadRequest(e.to_string()).into_response();
     }
+    let path = std::path::Path::new(&directory).join(&name);
+    stored_file::send(
+        &path,
+        &mime_guess::mime::TEXT_PLAIN_UTF_8,
+        Disposition::Inline,
+        request,
+        "Log",
+    )
+    .await
 }

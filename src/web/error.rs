@@ -11,7 +11,20 @@ pub enum APIError {
     Conflict(String),
     /// Another server, such as one being synced with, couldn't be reached or failed
     BadGateway(String),
+    /// More was sent than the server takes
+    TooLarge(String),
     UnexpectedError(anyhow::Error),
+}
+
+/// A form that couldn't be read, which is the request's fault, or too big
+impl From<axum::extract::multipart::MultipartError> for APIError {
+    fn from(e: axum::extract::multipart::MultipartError) -> Self {
+        if e.status() == StatusCode::PAYLOAD_TOO_LARGE {
+            Self::TooLarge(e.body_text())
+        } else {
+            Self::BadRequest(e.body_text())
+        }
+    }
 }
 
 impl From<anyhow::Error> for APIError {
@@ -54,6 +67,14 @@ impl IntoResponse for APIError {
                 .into_response(),
             APIError::Conflict(e) => (
                 StatusCode::CONFLICT,
+                Json(Status {
+                    status: "error".into(),
+                    error: Some(e),
+                }),
+            )
+                .into_response(),
+            APIError::TooLarge(e) => (
+                StatusCode::PAYLOAD_TOO_LARGE,
                 Json(Status {
                     status: "error".into(),
                     error: Some(e),

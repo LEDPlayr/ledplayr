@@ -12,6 +12,11 @@ Draft
 - If a show's audio can't play, the log says why.
 - The Playlists and Sequences pages open faster with many of them, as they ask for
   everything at once rather than one at a time.
+- Syncing a large sequence or audio file, or opening a large log, no longer needs room
+  for all of it in memory, which a Raspberry Pi might not have. LEDPlayr keeps working
+  while a log opens.
+- A picture over 64 MB is refused. Pictures are made small enough for the lights before
+  they're uploaded, so they're far smaller than that.
 - Saved camera views can be deleted on the Test Display page, with the button beside
   the chosen view.
 

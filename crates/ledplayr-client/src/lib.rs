@@ -3,7 +3,7 @@
 
 use std::{
     fs::File,
-    io::{Cursor, Read},
+    io::{Cursor, Read, Write},
     path::Path,
     time::Duration,
 };
@@ -209,6 +209,22 @@ impl Server {
         )
     }
 
+    /// Download a file into `to`, a piece at a time, so it's never all in memory
+    pub fn download(&self, path: &str, to: &mut impl Write) -> Result<()> {
+        let mut response = self.send("GET", path, None, SendBody::none())?;
+        let status = response.status().as_u16();
+        if !(200..300).contains(&status) {
+            let body = read_all(&mut response, &self.address)?;
+            bail!(
+                "Couldn't download it: {}",
+                Response { status, body }.error()
+            );
+        }
+        std::io::copy(&mut response.body_mut().as_reader(), to)
+            .with_context(|| format!("Couldn't download it from {}", self.address))?;
+        Ok(())
+    }
+
     fn request(
         &self,
         method: &str,
@@ -216,7 +232,19 @@ impl Server {
         content_type: Option<&str>,
         body: SendBody<'static>,
     ) -> Result<Response> {
-        let fail = || format!("Couldn't reach LEDPlayr at {}", self.address);
+        let mut response = self.send(method, path, content_type, body)?;
+        let status = response.status().as_u16();
+        let body = read_all(&mut response, &self.address)?;
+        Ok(Response { status, body })
+    }
+
+    fn send(
+        &self,
+        method: &str,
+        path: &str,
+        content_type: Option<&str>,
+        body: SendBody<'static>,
+    ) -> Result<http::Response<ureq::Body>> {
         let mut request = http::Request::builder()
             .method(method)
             .uri(format!("http://{}{path}", self.address));
@@ -224,18 +252,21 @@ impl Server {
             request = request.header(http::header::CONTENT_TYPE, t);
         }
         let request = request.body(body).context("The request wasn't valid")?;
-
-        let mut response = self.agent.run(request).with_context(fail)?;
-        let status = response.status().as_u16();
-        // Sequences and pictures can be large
-        let body = response
-            .body_mut()
-            .with_config()
-            .limit(u64::MAX)
-            .read_to_vec()
-            .with_context(fail)?;
-        Ok(Response { status, body })
+        self.agent
+            .run(request)
+            .with_context(|| format!("Couldn't reach LEDPlayr at {}", self.address))
     }
+}
+
+/// The whole of a response's body. Large files should be downloaded with
+/// `Server::download` instead.
+fn read_all(response: &mut http::Response<ureq::Body>, address: &str) -> Result<Vec<u8>> {
+    response
+        .body_mut()
+        .with_config()
+        .limit(u64::MAX)
+        .read_to_vec()
+        .with_context(|| format!("Couldn't reach LEDPlayr at {address}"))
 }
 
 /// Escape a name so it can go in a path
@@ -320,6 +351,31 @@ mod tests {
         let reply = Server::new(&url).unwrap().get("/a").unwrap();
         server.join().unwrap();
         assert_eq!(reply.body, b"abcde");
+    }
+
+    #[test]
+    fn downloads_into_a_file() {
+        let (url, server) = serve_once(
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n2\r\nde\r\n0\r\n\r\n",
+        );
+        let mut file = Vec::new();
+        Server::new(&url)
+            .unwrap()
+            .download("/a", &mut file)
+            .unwrap();
+        server.join().unwrap();
+        assert_eq!(file, b"abcde");
+
+        let (url, server) =
+            serve_once(b"HTTP/1.1 404 Not Found\r\nContent-Length: 13\r\n\r\n{\"error\":\"x\"}");
+        let mut file = Vec::new();
+        let e = Server::new(&url)
+            .unwrap()
+            .download("/a", &mut file)
+            .unwrap_err();
+        server.join().unwrap();
+        assert_eq!(e.to_string(), "Couldn't download it: x");
+        assert!(file.is_empty());
     }
 
     #[test]

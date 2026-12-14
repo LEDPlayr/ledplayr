@@ -2,9 +2,12 @@
 //! LEDPlayr is reached the same way, over loopback, so a copy in either direction goes
 //! through the same checks as an upload or a save in the UI.
 
-use std::{io::Write, net::Ipv4Addr};
+use std::{
+    io::{BufWriter, Write},
+    net::Ipv4Addr,
+};
 
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{anyhow, Context, Result};
 use ledplayr_client::{escape, Part, Server};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -106,15 +109,14 @@ fn copy_scene(from: &Server, to: &Server, name: &str) -> Result<()> {
     Ok(())
 }
 
-/// Downloads a file to a temporary one, which is deleted when it's dropped
+/// Downloads a file to a temporary one, which is deleted when it's dropped. It's never
+/// all in memory, as a sequence can be hundreds of MB.
 fn download(from: &Server, path: &str) -> Result<NamedTempFile> {
-    let file = from.get(path)?;
-    if !file.ok() {
-        bail!("Couldn't download it: {}", file.error());
-    }
     let mut temp = NamedTempFile::new().context("Couldn't save the download")?;
-    temp.write_all(&file.body)?;
-    temp.flush()?;
+    let mut file = BufWriter::new(temp.as_file_mut());
+    from.download(path, &mut file)?;
+    file.flush().context("Couldn't save the download")?;
+    drop(file);
     Ok(temp)
 }
 
@@ -130,14 +132,17 @@ fn copy_picture(from: &Server, to: &Server, name: &str) -> Result<()> {
     let files: Vec<String> = from
         .get(&format!("{path}/files"))?
         .expect("list its files")?;
-    let mut parts = Vec::new();
+    // Kept until they're sent
+    let mut downloads = Vec::new();
     for file in files {
-        let data = from.get(&format!("{path}/{}", escape(&file)))?;
-        if !data.ok() {
-            bail!("Couldn't download its {file}: {}", data.error());
-        }
-        parts.push(Part::bytes(&file, &file, data.body));
+        let temp = download(from, &format!("{path}/{}", escape(&file)))
+            .with_context(|| format!("Couldn't download its {file}"))?;
+        downloads.push((file, temp));
     }
+    let parts = downloads
+        .iter()
+        .map(|(file, temp)| Part::file(file, file, temp.path()))
+        .collect();
     to.multipart("PUT", &path, parts)?
         .expect::<Value>("save it")?;
     Ok(())

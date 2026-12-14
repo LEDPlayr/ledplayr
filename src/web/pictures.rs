@@ -121,6 +121,7 @@ pub async fn get_picture(
     responses(
         (status = 200, description = "The picture was saved", body = Picture),
         (status = 400, description = "It isn't a whole picture", body = Status),
+        (status = 413, description = "It is over 64 MB", body = Status),
         (status = 500, description = "Something went wrong", body = Status)
     ),
     tag = "Pictures"
@@ -135,14 +136,14 @@ pub async fn save_picture(
         let field = match multipart.next_field().await {
             Ok(Some(field)) => field,
             Ok(None) => break,
-            Err(e) => return APIError::BadRequest(e.body_text()).into_response(),
+            Err(e) => return APIError::from(e).into_response(),
         };
         let Some(file) = field.file_name().or(field.name()).map(String::from) else {
             continue;
         };
         match field.bytes().await {
             Ok(data) => files.insert(file, data.to_vec()),
-            Err(e) => return APIError::BadRequest(e.body_text()).into_response(),
+            Err(e) => return APIError::from(e).into_response(),
         };
     }
 

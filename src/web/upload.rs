@@ -32,6 +32,7 @@ use crate::{
     responses(
         (status = 200, description = "File uploaded successfully", body = Status),
         (status = 400, description = "The file can't be used", body = Status),
+        (status = 413, description = "The file is too big", body = Status),
         (status = 409, description = "The sequence is playing", body = Status),
         (status = 500, description = "Something went wrong", body = Status)
     ),
@@ -47,13 +48,13 @@ pub async fn file_upload(
         let field = match multipart.next_field().await {
             Ok(Some(field)) => field,
             Ok(None) => return APIError::Ok.into_response(),
-            Err(e) => return APIError::BadRequest(e.body_text()).into_response(),
+            Err(e) => return APIError::from(e).into_response(),
         };
         let Some(filename) = field.file_name().map(String::from) else {
             if field.name() == Some("sequence") {
                 let text = match field.text().await {
                     Ok(text) => text,
-                    Err(e) => return APIError::BadRequest(e.body_text()).into_response(),
+                    Err(e) => return APIError::from(e).into_response(),
                 };
                 match serde_json::from_str(&text) {
                     Ok(s) => sync = Some(s),
@@ -83,11 +84,7 @@ async fn save(
 
     // Check the upload before it replaces anything
     let mut file = storage::new_file(&state.lock().cfg)?;
-    while let Some(chunk) = field
-        .chunk()
-        .await
-        .map_err(|e| APIError::BadRequest(e.body_text()))?
-    {
+    while let Some(chunk) = field.chunk().await.map_err(APIError::from)? {
         file.write_all(&chunk).context("Couldn't save the upload")?;
     }
 

@@ -1000,7 +1000,7 @@
         ],
         "responses": {
           "200": {
-            "description": "List of log filenames",
+            "description": "The log",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1011,6 +1011,16 @@
           },
           "400": {
             "description": "Logging is disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There's no such log",
             "content": {
               "application/json": {
                 "schema": {
@@ -1670,6 +1680,16 @@
           },
           "400": {
             "description": "It isn't a whole picture",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "It is over 64 MB",
             "content": {
               "application/json": {
                 "schema": {
@@ -4171,6 +4191,16 @@
           },
           "409": {
             "description": "The sequence is playing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The file is too big",
             "content": {
               "application/json": {
                 "schema": {

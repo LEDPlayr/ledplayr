@@ -25,6 +25,9 @@ use crate::{
 /// Large enough for a long, high-resolution show
 const MAX_UPLOAD: usize = 1 << 30;
 const MAX_DOCUMENT: usize = 50_000_000;
+/// A picture's frames are at most 1024 pixels square, so this is plenty, and it's read
+/// into memory to check it
+const MAX_PICTURE: usize = 64 << 20;
 
 #[utoipauto]
 #[derive(OpenApi)]
@@ -149,7 +152,7 @@ pub async fn run_server(state: Arc<Mutex<State>>, cancel: CancellationToken) {
             get(pictures::get_picture)
                 .put(pictures::save_picture)
                 .delete(pictures::del_picture)
-                .layer(DefaultBodyLimit::max(MAX_UPLOAD)),
+                .layer(DefaultBodyLimit::max(MAX_PICTURE)),
         )
         .route(
             "/api/picture/{name}/files",
