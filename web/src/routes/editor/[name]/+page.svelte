@@ -446,9 +446,17 @@
   onMount(() => {
     // One may still be open from before this window was reloaded
     popout.send({ type: "hello" });
-    const ticking = setInterval(() => (popoutClock = Date.now()), HEARTBEAT_MS);
+    // So a pop-out can tell when this window's gone
+    const ticking = setInterval(() => {
+      popoutClock = Date.now();
+      popout.send({ type: "editor" });
+    }, HEARTBEAT_MS);
+    const closing = () => popout.send({ type: "editorClosed" });
+    window.addEventListener("pagehide", closing);
     return () => {
       clearInterval(ticking);
+      window.removeEventListener("pagehide", closing);
+      closing();
       popout.close();
     };
   });

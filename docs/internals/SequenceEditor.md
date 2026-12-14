@@ -241,5 +241,7 @@ seeking it on every frame is worse to listen to than a little drift.
 
 The pop-out preview is the same view in its own window. The editor and the pop-out talk
 over `BroadcastChannel`s named for the project: one for the playhead, and one for
-everything else, such as changes to the project, saved or not. The pop-out says it's
-there every second, so the editor knows when it's gone, even if its window crashed.
+everything else, such as changes to the project, saved or not. Each says it's there
+every second, so the other knows when it's gone, even if its window crashed: the editor
+shows its own preview again, and the pop-out says the editor isn't open, until an editor
+for the project opens and finds it.

@@ -30,7 +30,8 @@ out the preview. **Save** keeps the project. It isn't played anywhere until it's
 
 The preview shows the sequence on the layout, with the mesh if there is one. Look from
 any camera chosen in **Camera**. **Pop out** opens it in its own window, such as on
-another screen. On a big enough screen the editor fills the window: drag the bar under
+another screen. If the editor closes, the pop-out says so; opening the project in the
+editor again picks it back up. On a big enough screen the editor fills the window: drag the bar under
 the preview to give it more or less of it, and it stays that size.
 
 The timeline scrolls by itself, keeping the ruler and the layers' names in view. The

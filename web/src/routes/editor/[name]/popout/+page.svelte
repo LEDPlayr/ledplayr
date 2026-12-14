@@ -3,6 +3,9 @@
   import type { Layout, Mesh, Scene } from "#lib/client/index.js";
   import type { SequenceProject } from "#lib/sequenceProject.js";
 
+  import PhPlugsDuotone from "~icons/ph/plugs-duotone";
+  import PhXDuotone from "~icons/ph/x-duotone";
+
   import { Canvas } from "@threlte/core";
   import { onDestroy, onMount, untrack } from "svelte";
 
@@ -13,7 +16,7 @@
   import { indexLayout, loadLayout } from "#lib/layout.js";
   import { loadProjectPatterns } from "#lib/patterns.js";
   import { loadProjectPictures, picturesLoaded } from "#lib/pictureEffect.js";
-  import { HEARTBEAT_MS, popoutChannel } from "#lib/popout.js";
+  import { HEARTBEAT_MS, isOpen, popoutChannel } from "#lib/popout.js";
   import { composite } from "#lib/sequenceCompositor.js";
   import { normalizeProject, totalFrames } from "#lib/sequenceProject.js";
   import { createPreviewChannel, patterns } from "#lib/stores.js";
@@ -39,7 +42,15 @@
   const editor = popoutChannel(page.params.name ?? "");
   /** Set once the editor's sent the project, which is newer than the saved one */
   let fromEditor = false;
+  /** When the editor was last heard from, on this window's clock. It's given until its
+   * first heartbeat to be heard from, as this window opens. */
+  let editorHeard: number | undefined = $state(Date.now());
+  let editorClock = $state(Date.now());
+  const editorOpen = $derived(isOpen(editorHeard, editorClock));
   editor.listen((message) => {
+    if (message.type === "editorClosed") editorHeard = undefined;
+    else editorHeard = editorClock = Date.now();
+
     if (message.type === "hello") editor.send({ type: "open" });
     else if (message.type === "close") window.close();
     else if (message.type === "project") {
@@ -49,7 +60,10 @@
   });
   onMount(() => {
     editor.send({ type: "open" });
-    const beating = setInterval(() => editor.send({ type: "open" }), HEARTBEAT_MS);
+    const beating = setInterval(() => {
+      editorClock = Date.now();
+      editor.send({ type: "open" });
+    }, HEARTBEAT_MS);
     const closing = () => editor.send({ type: "closed" });
     window.addEventListener("pagehide", closing);
     return () => {
@@ -192,5 +206,24 @@
     <Canvas>
       <VirtualDisplay {index} {colors} {meshes} bind:this={sceneRef} />
     </Canvas>
+  {/if}
+
+  {#if !editorOpen}
+    <div
+      class="absolute inset-0 z-20 flex items-center justify-center bg-black/60 p-4"
+      data-testid="editor-gone">
+      <div role="alert" class="alert alert-vertical max-w-sm text-center">
+        <PhPlugsDuotone class="size-8" />
+        <div>
+          <h3 class="font-bold">The editor isn't open any more</h3>
+          <p class="text-sm opacity-70">
+            Open {projectName} in the editor again to carry on, or close this window.
+          </p>
+        </div>
+        <button class="btn btn-sm" onclick={() => window.close()}>
+          <PhXDuotone /> Close
+        </button>
+      </div>
+    </div>
   {/if}
 </div>
