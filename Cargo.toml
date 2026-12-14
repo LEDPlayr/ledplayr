@@ -62,7 +62,7 @@ parking_lot = "0.13.0"
 rodio = "0.23.0"
 rust-embed = "8.14.0"
 rust-ini = "0.21.3"
-rustix = { version = "1.1.6", features = ["system"] }
+rustix = { version = "1.1.6", features = ["process", "system", "time"] }
 serde = "1.0.229"
 serde_json = "1.0.154"
 systemstat = "0.2.8"

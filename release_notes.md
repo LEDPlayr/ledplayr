@@ -11,6 +11,9 @@ Draft
 - The phone layout's title bar shows LEDPlayr's icon.
 - If a show's audio can't play, the log says why.
 
+- Setting the time on the Settings page sets the right time. It was out by the time
+  zone's difference from UTC, such as an hour in British Summer Time.
+
 ### Security
 
 - Uploaded files can't run script in the browser. A picture's original is always

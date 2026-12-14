@@ -8,45 +8,9 @@ use axum::{
 use chrono;
 use parking_lot::Mutex;
 
-use crate::{audio, bluetooth, db, models::*, state::State};
+use crate::{audio, bluetooth, clock, db, models::*, state::State};
 
 use super::error::APIError;
-
-fn get_zoneinfo_base() -> Option<String> {
-    let possible_dirs = [
-        "/usr/share/zoneinfo",
-        "/usr/share/lib/zoneinfo",
-        "/usr/lib/zoneinfo",
-        "/usr/local/etc/zoneinfo",
-        "/etc/zoneinfo",
-    ];
-
-    for dir in possible_dirs {
-        if std::path::Path::new(dir).exists() {
-            return Some(dir.to_string());
-        }
-    }
-    None
-}
-
-/// Whether a name could be a timezone, such as `Europe/London` or `Etc/GMT+1`. Real
-/// ones never have a dot, which also leaves out the folder's other files, such as
-/// `zone.tab`, and can't climb out of the folder with `..`.
-fn is_zone_name(name: &str) -> bool {
-    !name.is_empty()
-        && name.split('/').all(|part| {
-            !part.is_empty()
-                && part
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '+'))
-        })
-}
-
-/// The file for a timezone in the zoneinfo folder, if it's a timezone that's there
-fn zone_file(base: &std::path::Path, name: &str) -> Option<std::path::PathBuf> {
-    let path = base.join(name);
-    (is_zone_name(name) && path.is_file()).then_some(path)
-}
 
 /// List available timezones
 ///
@@ -60,37 +24,11 @@ fn zone_file(base: &std::path::Path, name: &str) -> Option<std::path::PathBuf> {
     ),
     tag = "Config"
 )]
-pub async fn list_timezones(extract::State(_state): extract::State<Arc<Mutex<State>>>) -> Response {
-    fn collect_timezones(dir: &std::path::Path, prefix: &str, timezones: &mut Vec<String>) {
-        if let Ok(entries) = std::fs::read_dir(dir) {
-            for entry in entries.flatten() {
-                if let Ok(name) = entry.file_name().into_string() {
-                    let full_name = if prefix.is_empty() {
-                        name.clone()
-                    } else {
-                        format!("{}/{}", prefix, name)
-                    };
-                    if entry.file_type().map(|ft| ft.is_file()).unwrap_or(false) {
-                        if is_zone_name(&full_name) {
-                            timezones.push(full_name);
-                        }
-                    } else if entry.file_type().map(|ft| ft.is_dir()).unwrap_or(false) {
-                        collect_timezones(&entry.path(), &full_name, timezones);
-                    }
-                }
-            }
-        }
+pub async fn list_timezones() -> Response {
+    match clock::zoneinfo() {
+        Some(base) => Json(clock::zones(base)).into_response(),
+        None => APIError::UnexpectedError(clock::ClockError::NoZoneinfo.into()).into_response(),
     }
-
-    if let Some(base) = get_zoneinfo_base() {
-        let path = std::path::Path::new(&base);
-        let mut timezones = Vec::new();
-        collect_timezones(path, "", &mut timezones);
-        timezones.sort();
-        return Json(timezones).into_response();
-    }
-
-    APIError::UnexpectedError(anyhow::anyhow!("No timezone directory found")).into_response()
 }
 
 /// Set system time and timezone
@@ -109,67 +47,19 @@ pub async fn list_timezones(extract::State(_state): extract::State<Arc<Mutex<Sta
     tag = "Config"
 )]
 pub async fn set_timezone(Json(config): Json<TimeAndTimezone>) -> Response {
-    // Check privileges
-    let has_cap = caps::has_cap(
-        None,
-        caps::CapSet::Effective,
-        caps::Capability::CAP_SYS_TIME,
-    )
-    .unwrap_or(false);
-    let is_root = std::process::Command::new("id")
-        .arg("-u")
-        .output()
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim() == "0")
-        .unwrap_or(false);
-
-    if !has_cap && !is_root {
-        return APIError::Forbidden("Insufficient privileges to set system time".into())
-            .into_response();
-    }
-
-    // Validate timezone
-    let Some(base) = get_zoneinfo_base() else {
-        return APIError::Forbidden("Unable to find zoneinfo".into()).into_response();
-    };
-    let Some(tz_path) = zone_file(std::path::Path::new(&base), &config.timezone) else {
-        return APIError::BadRequest("Invalid timezone".into()).into_response();
-    };
-
-    // Parse time
     let time = match chrono::DateTime::parse_from_rfc3339(&config.time) {
-        Ok(dt) => dt.with_timezone(&chrono::Utc),
+        Ok(time) => time.with_timezone(&chrono::Utc),
         Err(_) => return APIError::BadRequest("Invalid time format".into()).into_response(),
     };
-
-    // Set time
-    let time_cmd = std::process::Command::new("date")
-        .arg("-s")
-        .arg(time.format("%Y-%m-%d %H:%M:%S").to_string())
-        .output();
-
-    match time_cmd {
-        Ok(output) if output.status.success() => {}
-        _ => {
-            return APIError::UnexpectedError(anyhow::anyhow!("Failed to set time")).into_response()
+    match clock::set(time, &config.timezone) {
+        Ok(()) => APIError::Ok.into_response(),
+        Err(e) => match e.downcast_ref::<clock::ClockError>() {
+            Some(clock::ClockError::NotAllowed) => APIError::Forbidden(e.to_string()),
+            Some(clock::ClockError::NotAZone(_)) => APIError::BadRequest(e.to_string()),
+            _ => APIError::UnexpectedError(e),
         }
+        .into_response(),
     }
-
-    // Set timezone
-    let tz_cmd = std::process::Command::new("ln")
-        .arg("-sf")
-        .arg(tz_path)
-        .arg("/etc/localtime")
-        .output();
-
-    match tz_cmd {
-        Ok(output) if output.status.success() => {}
-        _ => {
-            return APIError::UnexpectedError(anyhow::anyhow!("Failed to set timezone"))
-                .into_response()
-        }
-    }
-
-    APIError::Ok.into_response()
 }
 
 /// Get current server time and timezone
@@ -188,19 +78,7 @@ pub async fn get_current_time_and_timezone() -> Response {
     let now = chrono::Local::now();
     let time = now.to_rfc3339();
 
-    let timezone = if let Ok(link) = std::fs::read_link("/etc/localtime") {
-        if let Some(base) = get_zoneinfo_base() {
-            if let Ok(relative) = link.strip_prefix(&base) {
-                relative.to_string_lossy().to_string()
-            } else {
-                "Unknown".to_string()
-            }
-        } else {
-            "Unknown".to_string()
-        }
-    } else {
-        "Unknown".to_string()
-    };
+    let timezone = clock::current_zone().unwrap_or_else(|| "Unknown".into());
 
     Json(TimeAndTimezone { time, timezone }).into_response()
 }
@@ -408,41 +286,5 @@ pub async fn set_volume(
     match volume(&state, Some(request)).await {
         Ok(volume) => Json(volume).into_response(),
         Err(e) => e.into_response(),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_timezones_are_accepted() {
-        let base = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(base.path().join("America/Argentina")).unwrap();
-        std::fs::create_dir_all(base.path().join("Etc")).unwrap();
-        for zone in [
-            "UTC",
-            "America/Argentina/Buenos_Aires",
-            "Etc/GMT+1",
-            "zone.tab",
-        ] {
-            std::fs::write(base.path().join(zone), "TZif").unwrap();
-        }
-
-        for zone in ["UTC", "America/Argentina/Buenos_Aires", "Etc/GMT+1"] {
-            assert_eq!(zone_file(base.path(), zone), Some(base.path().join(zone)));
-        }
-        for bad in [
-            "../../etc/passwd",
-            "/etc/passwd",
-            "America/../../etc/passwd",
-            "America//Argentina",
-            "zone.tab",
-            "America",
-            "Europe/London",
-            "",
-        ] {
-            assert_eq!(zone_file(base.path(), bad), None, "{bad}");
-        }
     }
 }

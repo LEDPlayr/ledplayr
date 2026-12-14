@@ -6,6 +6,7 @@ pub mod attention;
 pub mod audio;
 pub mod bluetooth;
 pub mod button;
+pub mod clock;
 pub mod config;
 pub mod db;
 pub mod error;
