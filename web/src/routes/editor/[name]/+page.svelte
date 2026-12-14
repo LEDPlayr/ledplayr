@@ -170,7 +170,12 @@
   let mediaFiles: string[] = $state([]);
 
   let currentFrame = $state(0);
-  let rulerUnits: RulerUnits = $state("frames");
+  // Snap and the ruler's units are remembered in the browser, as they were last left
+  const SNAP_KEY = "editor-snap";
+  const UNITS_KEY = "editor-ruler-units";
+  let rulerUnits: RulerUnits = $state(
+    globalThis.localStorage?.getItem(UNITS_KEY) === "seconds" ? "seconds" : "frames",
+  );
 
   const usualRate = $derived(FRAME_RATES.some((r) => r.stepTimeMs === project?.step_time_ms));
 
@@ -232,7 +237,11 @@
   // Timeline view preferences - not persisted to the project document.
   let tool: Tool = $state("select");
   let pxPerFrame = $state(4);
-  let snapEnabled = $state(false);
+  let snapEnabled = $state(globalThis.localStorage?.getItem(SNAP_KEY) === "on");
+  $effect(() => {
+    localStorage.setItem(SNAP_KEY, snapEnabled ? "on" : "off");
+    localStorage.setItem(UNITS_KEY, rulerUnits);
+  });
 
   const fps = $derived(project ? 1000 / project.step_time_ms : 40);
 

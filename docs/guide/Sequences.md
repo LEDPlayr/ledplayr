@@ -38,7 +38,8 @@ wheel scrolls up and down, Shift and the wheel from side to side, and dragging w
 middle button moves it about. So does the **Pan** tool, with any button: nothing is
 changed or selected with it, so it's handy on a touch screen. **Select** goes back to
 editing. Its toolbar edits clips, and sets the zoom, **Snap**, and
-whether the ruler counts in frames or seconds.
+whether the ruler counts in frames or seconds. Snap and the ruler stay as they were last
+left, in that browser.
 
 ### Editing clips
 
