@@ -445,7 +445,7 @@
           "Config"
         ],
         "summary": "Set default audio device",
-        "description": "Set the specified audio device as the default output device",
+        "description": "Choose the audio device shows play on. It's kept until it's changed.",
         "operationId": "set_default_audio_device",
         "requestBody": {
           "content": {
@@ -497,7 +497,7 @@
           "Config"
         ],
         "summary": "List available audio devices",
-        "description": "Returns a list of available audio output devices",
+        "description": "Returns a list of available audio output devices, with the one shows play on marked",
         "operationId": "list_audio_devices",
         "responses": {
           "200": {
@@ -509,6 +509,102 @@
                   "items": {
                     "$ref": "#/components/schemas/AudioDevice"
                   }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/config/audio/volume": {
+      "get": {
+        "tags": [
+          "Config"
+        ],
+        "summary": "Get the volume",
+        "description": "The system volume of the device shows play on, or null if it hasn't one LEDPlayr can set",
+        "operationId": "get_volume",
+        "responses": {
+          "200": {
+            "description": "The volume",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Volume"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Config"
+        ],
+        "summary": "Set the volume",
+        "description": "Set the system volume of the device shows play on, or mute or unmute it",
+        "operationId": "set_volume",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetVolume"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The volume it's now at",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Volume"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The level isn't from 0 to 1",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
                 }
               }
             }
@@ -4124,7 +4220,7 @@
         "properties": {
           "is_default": {
             "type": "boolean",
-            "description": "Whether this is the default device"
+            "description": "Whether shows play on this device"
           },
           "name": {
             "type": "string",
@@ -6055,7 +6151,28 @@
         "properties": {
           "device_name": {
             "type": "string",
-            "description": "Name of device to set as default"
+            "description": "Name of the device shows play on"
+          }
+        }
+      },
+      "SetVolume": {
+        "type": "object",
+        "properties": {
+          "level": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "From 0 to 1, or left as it is if it's not given",
+            "example": 0.8
+          },
+          "muted": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether to mute it, or left as it is if it's not given"
           }
         }
       },
@@ -6421,6 +6538,35 @@
             ],
             "description": "Associated audio track filename, or null for none",
             "example": "music.mp3"
+          }
+        }
+      },
+      "Volume": {
+        "type": "object",
+        "description": "The system volume of the device shows play on, as `alsamixer` shows it",
+        "required": [
+          "level",
+          "control"
+        ],
+        "properties": {
+          "control": {
+            "type": "string",
+            "description": "The mixer control it's set with",
+            "example": "Master"
+          },
+          "level": {
+            "type": "number",
+            "format": "double",
+            "description": "From 0 to 1",
+            "example": 0.8
+          },
+          "muted": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether it's muted, or null if it can't be",
+            "example": false
           }
         }
       },

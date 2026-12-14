@@ -43,7 +43,7 @@ export type Action = (typeof Action)[keyof typeof Action];
 
 export type AudioDevice = {
   /**
-   * Whether this is the default device
+   * Whether shows play on this device
    */
   is_default: boolean;
   /**
@@ -861,9 +861,20 @@ export type SequenceSync = {
 
 export type SetDefaultAudio = {
   /**
-   * Name of device to set as default
+   * Name of the device shows play on
    */
   device_name: string;
+};
+
+export type SetVolume = {
+  /**
+   * From 0 to 1, or left as it is if it's not given
+   */
+  level?: number | null;
+  /**
+   * Whether to mute it, or left as it is if it's not given
+   */
+  muted?: boolean | null;
 };
 
 export type Status = {
@@ -1040,6 +1051,24 @@ export type UpdateSequence = {
    * Associated audio track filename, or null for none
    */
   audio_track?: string | null;
+};
+
+/**
+ * The system volume of the device shows play on, as `alsamixer` shows it
+ */
+export type Volume = {
+  /**
+   * The mixer control it's set with
+   */
+  control: string;
+  /**
+   * From 0 to 1
+   */
+  level: number;
+  /**
+   * Whether it's muted, or null if it can't be
+   */
+  muted?: boolean | null;
 };
 
 export type WiringEntry =
@@ -1373,6 +1402,60 @@ export type ListAudioDevicesResponses = {
 
 export type ListAudioDevicesResponse =
   ListAudioDevicesResponses[keyof ListAudioDevicesResponses];
+
+export type GetVolumeData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/config/audio/volume";
+};
+
+export type GetVolumeErrors = {
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type GetVolumeError = GetVolumeErrors[keyof GetVolumeErrors];
+
+export type GetVolumeResponses = {
+  /**
+   * The volume
+   */
+  200: Volume | null;
+};
+
+export type GetVolumeResponse = GetVolumeResponses[keyof GetVolumeResponses];
+
+export type SetVolumeData = {
+  body: SetVolume;
+  path?: never;
+  query?: never;
+  url: "/api/config/audio/volume";
+};
+
+export type SetVolumeErrors = {
+  /**
+   * The level isn't from 0 to 1
+   */
+  400: Status;
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type SetVolumeError = SetVolumeErrors[keyof SetVolumeErrors];
+
+export type SetVolumeResponses = {
+  /**
+   * The volume it's now at
+   */
+  200: Volume | null;
+};
+
+export type SetVolumeResponse = SetVolumeResponses[keyof SetVolumeResponses];
 
 export type ConnectBluetoothDeviceData = {
   body: BluetoothConnect;

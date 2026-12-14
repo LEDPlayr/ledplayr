@@ -220,6 +220,10 @@ pub async fn run_server(state: Arc<Mutex<State>>, cancel: CancellationToken) {
             "/api/config/audio/default",
             post(config::set_default_audio_device),
         )
+        .route(
+            "/api/config/audio/volume",
+            get(config::get_volume).put(config::set_volume),
+        )
         .fallback(files::static_handler)
         .layer(DefaultBodyLimit::max(MAX_DOCUMENT))
         .layer(

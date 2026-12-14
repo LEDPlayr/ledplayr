@@ -46,7 +46,6 @@ pub struct Config {
     /// Replaced by `receivers`. Only read to say so.
     pub buttons: Option<toml::Value>,
     pub bluetooth: Option<BluetoothConfig>,
-    pub audio: Option<AudioConfig>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -81,9 +80,4 @@ pub struct ReceiverConfig {
 pub struct BluetoothConfig {
     pub enabled: Option<bool>,
     pub auto_connect: Option<Vec<String>>, // MAC addresses
-}
-
-#[derive(Debug, Deserialize)]
-pub struct AudioConfig {
-    pub default_device: Option<String>,
 }

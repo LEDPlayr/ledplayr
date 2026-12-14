@@ -34,6 +34,7 @@ strip = true
 debug = "none"
 
 [dependencies]
+alsa = "0.11.0"
 anyhow = "1.0.105"
 axum = { version = "0.8.9", features = ["multipart"] }
 bluer = { version = "0.17", features = ["bluetoothd"] }

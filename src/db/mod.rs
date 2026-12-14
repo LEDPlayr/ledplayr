@@ -631,6 +631,30 @@ pub fn del_mesh(conn: &mut SqliteConnection, mesh: String) -> Result<Option<()>>
     }
 }
 
+/// The audio output chosen on the Settings page, which is kept as a setting
+pub const AUDIO_DEVICE: &str = "audio_device";
+
+/// A setting chosen in the web interface, if it's been chosen
+pub fn get_setting(conn: &mut SqliteConnection, name: &str) -> Result<Option<String>> {
+    settings::table
+        .find(name)
+        .select(settings::value)
+        .first(conn)
+        .optional()
+        .map_err(|e| anyhow!(e))
+}
+
+/// Keep a setting, or forget it with `None`
+pub fn set_setting(conn: &mut SqliteConnection, name: &str, value: Option<&str>) -> Result<()> {
+    match value {
+        Some(value) => diesel::replace_into(settings::table)
+            .values((settings::name.eq(name), settings::value.eq(value)))
+            .execute(conn)?,
+        None => diesel::delete(settings::table.find(name)).execute(conn)?,
+    };
+    Ok(())
+}
+
 pub fn get_buttons(conn: &mut SqliteConnection) -> Result<Vec<Button>> {
     buttons::table
         .order(buttons::id)
@@ -763,6 +787,20 @@ mod tests {
         let mut conn = SqliteConnection::establish(":memory:").unwrap();
         run_migrations(&mut conn).unwrap();
         conn
+    }
+
+    #[test]
+    fn settings_are_kept_changed_and_forgotten() {
+        let conn = &mut conn();
+        assert_eq!(get_setting(conn, AUDIO_DEVICE).unwrap(), None);
+        set_setting(conn, AUDIO_DEVICE, Some("USB Audio")).unwrap();
+        set_setting(conn, AUDIO_DEVICE, Some("pipewire")).unwrap();
+        assert_eq!(
+            get_setting(conn, AUDIO_DEVICE).unwrap().as_deref(),
+            Some("pipewire")
+        );
+        set_setting(conn, AUDIO_DEVICE, None).unwrap();
+        assert_eq!(get_setting(conn, AUDIO_DEVICE).unwrap(), None);
     }
 
     fn playlist(conn: &mut SqliteConnection, name: &str) -> i32 {

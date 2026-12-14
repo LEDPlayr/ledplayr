@@ -8,7 +8,7 @@ use axum::{
 use chrono;
 use parking_lot::Mutex;
 
-use crate::{audio, bluetooth, config, models::*, state::State};
+use crate::{audio, bluetooth, db, models::*, state::State};
 
 use super::error::APIError;
 
@@ -262,9 +262,14 @@ pub async fn disconnect_bluetooth_device(
     }
 }
 
+/// The device shows play on
+fn chosen_device(state: &Mutex<State>) -> anyhow::Result<Option<String>> {
+    db::get_setting(&mut state.lock().db_conn, db::AUDIO_DEVICE)
+}
+
 /// List available audio devices
 ///
-/// Returns a list of available audio output devices
+/// Returns a list of available audio output devices, with the one shows play on marked
 #[utoipa::path(
     get,
     path = "/api/config/audio/devices",
@@ -277,18 +282,12 @@ pub async fn disconnect_bluetooth_device(
 pub async fn list_audio_devices(
     extract::State(state): extract::State<Arc<Mutex<State>>>,
 ) -> Response {
-    match audio::list_devices().await {
-        Ok(mut devices) => {
-            let state = state.lock();
-            if let Some(audio) = &state.cfg.audio {
-                if let Some(default_name) = &audio.default_device {
-                    for device in &mut devices {
-                        device.is_default = device.name == *default_name;
-                    }
-                }
-            }
-            Json(devices).into_response()
-        }
+    let chosen = match chosen_device(&state) {
+        Ok(chosen) => chosen,
+        Err(e) => return APIError::UnexpectedError(e).into_response(),
+    };
+    match audio::list_devices(chosen.as_deref()).await {
+        Ok(devices) => Json(devices).into_response(),
         Err(e) => APIError::UnexpectedError(anyhow::anyhow!("Failed to list audio devices: {}", e))
             .into_response(),
     }
@@ -296,7 +295,7 @@ pub async fn list_audio_devices(
 
 /// Set default audio device
 ///
-/// Set the specified audio device as the default output device
+/// Choose the audio device shows play on. It's kept until it's changed.
 #[utoipa::path(
     post,
     path = "/api/config/audio/default",
@@ -312,25 +311,83 @@ pub async fn set_default_audio_device(
     extract::State(state): extract::State<Arc<Mutex<State>>>,
     Json(request): Json<SetDefaultAudio>,
 ) -> Response {
-    match audio::list_devices().await {
-        Ok(devices) => {
-            if devices.iter().any(|d| d.name == request.device_name) {
-                let mut state = state.lock();
-                if let Some(audio) = &mut state.cfg.audio {
-                    audio.default_device = Some(request.device_name);
-                } else {
-                    state.cfg.audio = Some(config::AudioConfig {
-                        default_device: Some(request.device_name),
-                    });
-                }
-                APIError::Ok.into_response()
-            } else {
-                APIError::BadRequest("Audio device not found".into()).into_response()
-            }
-        }
+    let devices = match audio::list_devices(None).await {
+        Ok(devices) => devices,
         Err(e) => {
-            APIError::UnexpectedError(anyhow::anyhow!("Failed to validate audio devices: {}", e))
-                .into_response()
+            return APIError::UnexpectedError(anyhow::anyhow!(
+                "Failed to validate audio devices: {}",
+                e
+            ))
+            .into_response()
         }
+    };
+    if !devices.iter().any(|d| d.name == request.device_name) {
+        return APIError::BadRequest("Audio device not found".into()).into_response();
+    }
+    // The system's own output is what plays when nothing's chosen
+    let device = Some(request.device_name.as_str()).filter(|d| *d != audio::SYSTEM_DEFAULT);
+    match db::set_setting(&mut state.lock().db_conn, db::AUDIO_DEVICE, device) {
+        Ok(()) => APIError::Ok.into_response(),
+        Err(e) => APIError::UnexpectedError(e).into_response(),
+    }
+}
+
+/// Read or set the volume of the device shows play on, off the async runtime
+async fn volume(state: &Mutex<State>, set: Option<SetVolume>) -> Result<Option<Volume>, APIError> {
+    let device = chosen_device(state)
+        .map_err(APIError::UnexpectedError)?
+        .unwrap_or_else(|| audio::SYSTEM_DEFAULT.into());
+    tokio::task::spawn_blocking(move || match set {
+        Some(set) => audio::set_volume(&device, set.level, set.muted),
+        None => audio::get_volume(&device),
+    })
+    .await
+    .map_err(|e| APIError::UnexpectedError(e.into()))?
+    .map_err(|e| APIError::UnexpectedError(e.context("Can't reach the sound card's mixer")))
+}
+
+/// Get the volume
+///
+/// The system volume of the device shows play on, or null if it hasn't one LEDPlayr can set
+#[utoipa::path(
+    get,
+    path = "/api/config/audio/volume",
+    responses(
+        (status = 200, description = "The volume", body = Option<Volume>),
+        (status = 500, description = "Something went wrong", body = Status)
+    ),
+    tag = "Config"
+)]
+pub async fn get_volume(extract::State(state): extract::State<Arc<Mutex<State>>>) -> Response {
+    match volume(&state, None).await {
+        Ok(volume) => Json(volume).into_response(),
+        Err(e) => e.into_response(),
+    }
+}
+
+/// Set the volume
+///
+/// Set the system volume of the device shows play on, or mute or unmute it
+#[utoipa::path(
+    put,
+    path = "/api/config/audio/volume",
+    request_body(content = SetVolume),
+    responses(
+        (status = 200, description = "The volume it's now at", body = Option<Volume>),
+        (status = 400, description = "The level isn't from 0 to 1", body = Status),
+        (status = 500, description = "Something went wrong", body = Status)
+    ),
+    tag = "Config"
+)]
+pub async fn set_volume(
+    extract::State(state): extract::State<Arc<Mutex<State>>>,
+    Json(request): Json<SetVolume>,
+) -> Response {
+    if request.level.is_some_and(|l| !(0.0..=1.0).contains(&l)) {
+        return APIError::BadRequest("The volume must be from 0 to 1".into()).into_response();
+    }
+    match volume(&state, Some(request)).await {
+        Ok(volume) => Json(volume).into_response(),
+        Err(e) => e.into_response(),
     }
 }

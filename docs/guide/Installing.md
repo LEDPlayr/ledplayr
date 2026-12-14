@@ -52,11 +52,6 @@ prefix = "ledplayr." # Defaults to ""
 period = "day"       # A new file each "minute", "hour", "day" or "never". Defaults to never.
 max_files = 7        # Older files are deleted. Defaults to keeping them all.
 
-[audio]
-# The output for sequences' audio, by name. Choosing one on the Settings page also sets
-# this, but only until LEDPlayr restarts, so put it here to keep it.
-default_device = "Speakers"
-
 # A serial port that buttons are heard through, such as a radio receiver. One section
 # for each. See Buttons.
 [[receivers]]

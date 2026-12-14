@@ -214,7 +214,6 @@ mod tests {
             receivers: None,
             bluetooth: None,
             log: None,
-            audio: None,
         };
 
         init(&cfg).expect("init should succeed");

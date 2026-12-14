@@ -248,7 +248,6 @@ mod tests {
             receivers: None,
             bluetooth: None,
             log: None,
-            audio: None,
         };
         storage::init(&cfg).unwrap();
         cfg

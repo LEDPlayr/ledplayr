@@ -386,14 +386,37 @@ pub struct BluetoothConnect {
 pub struct AudioDevice {
     /// Device name
     pub name: String,
-    /// Whether this is the default device
+    /// Whether shows play on this device
     pub is_default: bool,
 }
 
 #[derive(Serialize, Deserialize, utoipa::ToSchema)]
 pub struct SetDefaultAudio {
-    /// Name of device to set as default
+    /// Name of the device shows play on
     pub device_name: String,
+}
+
+/// The system volume of the device shows play on, as `alsamixer` shows it
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct Volume {
+    /// From 0 to 1
+    #[schema(example = 0.8)]
+    pub level: f64,
+    /// Whether it's muted, or null if it can't be
+    #[schema(example = false)]
+    pub muted: Option<bool>,
+    /// The mixer control it's set with
+    #[schema(example = "Master")]
+    pub control: String,
+}
+
+#[derive(Serialize, Deserialize, utoipa::ToSchema)]
+pub struct SetVolume {
+    /// From 0 to 1, or left as it is if it's not given
+    #[schema(example = 0.8)]
+    pub level: Option<f64>,
+    /// Whether to mute it, or left as it is if it's not given
+    pub muted: Option<bool>,
 }
 
 impl TryFrom<db::models::Schedule> for Schedule {

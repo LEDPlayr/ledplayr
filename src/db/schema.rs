@@ -122,6 +122,13 @@ diesel::table! {
 }
 
 diesel::table! {
+    settings (name) {
+        name -> Text,
+        value -> Text,
+    }
+}
+
+diesel::table! {
     variables (id) {
         id -> Integer,
         sequence_id -> Integer,
@@ -145,5 +152,6 @@ diesel::allow_tables_to_appear_in_same_query!(
     scenes,
     schedules,
     sequences,
+    settings,
     variables,
 );

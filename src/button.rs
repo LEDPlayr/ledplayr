@@ -460,7 +460,6 @@ mod tests {
             receivers: None,
             buttons: None,
             bluetooth: None,
-            audio: None,
         };
         let state = State {
             cfg,

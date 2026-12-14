@@ -121,6 +121,9 @@ import type {
   GetTestPatternData,
   GetTestPatternErrors,
   GetTestPatternResponses,
+  GetVolumeData,
+  GetVolumeErrors,
+  GetVolumeResponses,
   ListAudioDevicesData,
   ListAudioDevicesErrors,
   ListAudioDevicesResponses,
@@ -222,6 +225,9 @@ import type {
   SetTimezoneData,
   SetTimezoneErrors,
   SetTimezoneResponses,
+  SetVolumeData,
+  SetVolumeErrors,
+  SetVolumeResponses,
   StartSchedulerData,
   StartSchedulerErrors,
   StartSchedulerResponses,
@@ -405,7 +411,7 @@ export const listReceivers = <ThrowOnError extends boolean = false>(
 /**
  * Set default audio device
  *
- * Set the specified audio device as the default output device
+ * Choose the audio device shows play on. It's kept until it's changed.
  */
 export const setDefaultAudioDevice = <ThrowOnError extends boolean = false>(
   options: Options<SetDefaultAudioDeviceData, ThrowOnError>,
@@ -426,7 +432,7 @@ export const setDefaultAudioDevice = <ThrowOnError extends boolean = false>(
 /**
  * List available audio devices
  *
- * Returns a list of available audio output devices
+ * Returns a list of available audio output devices, with the one shows play on marked
  */
 export const listAudioDevices = <ThrowOnError extends boolean = false>(
   options?: Options<ListAudioDevicesData, ThrowOnError>,
@@ -436,6 +442,36 @@ export const listAudioDevices = <ThrowOnError extends boolean = false>(
     ListAudioDevicesErrors,
     ThrowOnError
   >({ url: "/api/config/audio/devices", ...options });
+
+/**
+ * Get the volume
+ *
+ * The system volume of the device shows play on, or null if it hasn't one LEDPlayr can set
+ */
+export const getVolume = <ThrowOnError extends boolean = false>(
+  options?: Options<GetVolumeData, ThrowOnError>,
+): RequestResult<GetVolumeResponses, GetVolumeErrors, ThrowOnError> =>
+  (options?.client ?? client).get<GetVolumeResponses, GetVolumeErrors, ThrowOnError>({
+    url: "/api/config/audio/volume",
+    ...options,
+  });
+
+/**
+ * Set the volume
+ *
+ * Set the system volume of the device shows play on, or mute or unmute it
+ */
+export const setVolume = <ThrowOnError extends boolean = false>(
+  options: Options<SetVolumeData, ThrowOnError>,
+): RequestResult<SetVolumeResponses, SetVolumeErrors, ThrowOnError> =>
+  (options.client ?? client).put<SetVolumeResponses, SetVolumeErrors, ThrowOnError>({
+    url: "/api/config/audio/volume",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
 
 /**
  * Connect to a Bluetooth device

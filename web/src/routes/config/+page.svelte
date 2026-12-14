@@ -1,5 +1,8 @@
 <script lang="ts">
-  import type { AudioDevice, BluetoothDevice } from "#lib/client/index.js";
+  import type { AudioDevice, BluetoothDevice, Volume } from "#lib/client/index.js";
+
+  import PhSpeakerHigh from "~icons/ph/speaker-high";
+  import PhSpeakerSlash from "~icons/ph/speaker-slash";
 
   import { onDestroy, onMount } from "svelte";
 
@@ -7,11 +10,13 @@
     connectBluetoothDevice,
     disconnectBluetoothDevice,
     getCurrentTimeAndTimezone,
+    getVolume,
     listAudioDevices,
     listBluetoothDevices,
     listTimezones,
     setDefaultAudioDevice,
     setTimezone,
+    setVolume,
   } from "#lib/client/index.js";
   import Panel from "#lib/components/Panel.svelte";
   import { sysInfo } from "#lib/stores.js";
@@ -31,6 +36,12 @@
   let bluetoothDevices: BluetoothDevice[] = $state([]);
   let audioDevices: AudioDevice[] = $state([]);
   let selectedAudioDevice = $state("");
+  /** The chosen output's system volume, null if it can't be set from here */
+  let volume: Volume | null | undefined = $state();
+  let volumeError = $state("");
+  /** The level being sent, and the one to send after it, so dragging sends the latest */
+  let sendingVolume = false;
+  let nextVolume: number | null = null;
   let scanningBluetooth = $state(false);
 
   let pollInterval: ReturnType<typeof setInterval>;
@@ -139,29 +150,65 @@
     const { data, error } = await listAudioDevices();
     if (data) {
       audioDevices = data;
-      const defaultDevice = data.find((d) => d.is_default);
-      if (defaultDevice) {
-        selectedAudioDevice = defaultDevice.name;
-      }
+      selectedAudioDevice = data.find((d) => d.is_default)?.name ?? data[0]?.name ?? "";
     } else if (error) {
       notify(`Error loading audio devices: ${error.error || "Unknown error"}`, "error");
     }
+    await loadVolume();
   }
 
-  async function setDefaultAudio() {
-    if (!selectedAudioDevice) {
-      notify("Please select an audio device first", "error");
-      return;
-    }
-
+  async function chooseAudioDevice() {
     const { error } = await setDefaultAudioDevice({
       body: { device_name: selectedAudioDevice },
     });
     if (error) {
-      notify(`Error setting default audio device: ${error.error}`, "error");
+      notify(`Error choosing the audio device: ${error.error}`, "error");
     } else {
-      notify("Default audio device updated successfully", "success");
-      await scanAudioDevices();
+      notify(`Shows play on ${selectedAudioDevice}`, "success");
+    }
+    await scanAudioDevices();
+  }
+
+  async function loadVolume() {
+    const { data, error } = await getVolume();
+    if (error) {
+      volume = null;
+      volumeError = error.error ?? "";
+    } else {
+      volume = data;
+      volumeError = "";
+    }
+  }
+
+  async function sendVolume(level: number) {
+    if (sendingVolume) {
+      nextVolume = level;
+      return;
+    }
+    sendingVolume = true;
+    const { data, error } = await setVolume({ body: { level } });
+    sendingVolume = false;
+    if (error) {
+      notify(`Error setting the volume: ${error.error}`, "error");
+      nextVolume = null;
+      await loadVolume();
+    } else if (nextVolume !== null) {
+      const next = nextVolume;
+      nextVolume = null;
+      await sendVolume(next);
+    } else if (data) {
+      volume = data;
+    }
+  }
+
+  async function toggleMute() {
+    if (!volume || volume.muted == null) return;
+    const { data, error } = await setVolume({ body: { muted: !volume.muted } });
+    if (error) {
+      notify(`Error muting: ${error.error}`, "error");
+      await loadVolume();
+    } else {
+      volume = data;
     }
   }
 </script>
@@ -298,28 +345,66 @@
     </div>
   </Panel>
 
-  <Panel title="Audio Devices" collapsible>
-    <div class="mb-4 w-full max-w-xs">
-      <button class="btn btn-outline" onclick={scanAudioDevices}>Refresh Devices</button>
-    </div>
+  <Panel title="Audio" collapsible>
+    <div class="flex w-full max-w-xs flex-col gap-4">
+      <div class="flex flex-col gap-1">
+        <label for="audio-device-select">Shows play on</label>
+        <div class="flex gap-2">
+          <select
+            id="audio-device-select"
+            class="select grow"
+            bind:value={selectedAudioDevice}
+            onchange={chooseAudioDevice}>
+            {#each audioDevices as device (device.name)}
+              <option value={device.name}>{device.name}</option>
+            {/each}
+          </select>
+          <button class="btn btn-outline" onclick={scanAudioDevices}>Refresh</button>
+        </div>
+      </div>
 
-    <div class="w-full max-w-xs">
-      <label class="label" for="audio-device-select">
-        <span>Default Audio Device</span>
-      </label>
-      <select
-        id="audio-device-select"
-        class="select w-full max-w-xs"
-        bind:value={selectedAudioDevice}>
-        {#each audioDevices as device (device.name)}
-          <option value={device.name}>
-            {device.name}
-            {device.is_default ? "(Default)" : ""}
-          </option>
-        {/each}
-      </select>
+      {#if volume}
+        <div class="flex flex-col gap-1">
+          <span class="flex justify-between">
+            <label for="volume">Volume</label>
+            <span class="opacity-70">
+              {volume.muted ? "Muted" : `${Math.round(volume.level * 100)}%`}
+            </span>
+          </span>
+          <div class="flex items-center gap-2">
+            {#if volume.muted != null}
+              <button
+                class="btn btn-square btn-sm"
+                class:btn-error={volume.muted}
+                title={volume.muted ? "Unmute" : "Mute"}
+                aria-label={volume.muted ? "Unmute" : "Mute"}
+                aria-pressed={volume.muted}
+                onclick={toggleMute}>
+                {#if volume.muted}<PhSpeakerSlash />{:else}<PhSpeakerHigh />{/if}
+              </button>
+            {/if}
+            <input
+              id="volume"
+              type="range"
+              min="0"
+              max="1"
+              step="0.01"
+              value={volume.level}
+              oninput={(e) => {
+                const level = e.currentTarget.valueAsNumber;
+                if (volume) volume.level = level;
+                void sendVolume(level);
+              }}
+              class="range range-sm grow"
+              class:opacity-50={volume.muted} />
+          </div>
+          <span class="text-xs opacity-70">The system's "{volume.control}" volume</span>
+        </div>
+      {:else if volume === null}
+        <p class="text-sm opacity-70">
+          {volumeError || "This device's volume can't be set from here."}
+        </p>
+      {/if}
     </div>
-
-    <button class="btn btn-primary mt-4" onclick={setDefaultAudio}>Set as Default</button>
   </Panel>
 </div>

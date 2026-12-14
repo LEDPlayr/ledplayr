@@ -455,11 +455,8 @@ impl LoadedSequence {
         let audio = match &sequence.audio_track {
             Some(file) => {
                 let path = storage::file_path(&state.cfg, file, storage::StorageType::Media)?;
-                let device = state.cfg.audio.as_ref();
-                Some((
-                    path.to_string_lossy().to_string(),
-                    device.and_then(|a| a.default_device.clone()),
-                ))
+                let device = db::get_setting(&mut state.db_conn, db::AUDIO_DEVICE)?;
+                Some((path.to_string_lossy().to_string(), device))
             }
             None => None,
         };
