@@ -189,6 +189,9 @@ import type {
   NewScheduleData,
   NewScheduleErrors,
   NewScheduleResponses,
+  PicturesUsedData,
+  PicturesUsedErrors,
+  PicturesUsedResponses,
   RenameMediaData,
   RenameMediaErrors,
   RenameMediaResponses,
@@ -825,6 +828,20 @@ export const listPictures = <ThrowOnError extends boolean = false>(
 ): RequestResult<ListPicturesResponses, ListPicturesErrors, ThrowOnError> =>
   (options?.client ?? client).get<ListPicturesResponses, ListPicturesErrors, ThrowOnError>({
     url: "/api/pictures",
+    ...options,
+  });
+
+/**
+ * Where pictures are used
+ *
+ * The projects that show each picture, in a Picture or Face clip. Pictures no project
+ * shows are left out.
+ */
+export const picturesUsed = <ThrowOnError extends boolean = false>(
+  options?: Options<PicturesUsedData, ThrowOnError>,
+): RequestResult<PicturesUsedResponses, PicturesUsedErrors, ThrowOnError> =>
+  (options?.client ?? client).get<PicturesUsedResponses, PicturesUsedErrors, ThrowOnError>({
+    url: "/api/pictures/used",
     ...options,
   });
 

@@ -33,6 +33,54 @@ pub async fn list_pictures(extract::State(state): extract::State<Arc<Mutex<State
     }
 }
 
+/// Where pictures are used
+///
+/// The projects that show each picture, in a Picture or Face clip. Pictures no project
+/// shows are left out.
+#[utoipa::path(
+    get,
+    path = "/api/pictures/used",
+    responses(
+        (status = 200, description = "Each picture's projects", body = HashMap<String, Vec<String>>),
+        (status = 500, description = "Something went wrong", body = Status)
+    ),
+    tag = "Pictures"
+)]
+pub async fn pictures_used(extract::State(state): extract::State<Arc<Mutex<State>>>) -> Response {
+    let projects = super::projects::read_projects(&state.lock().cfg);
+    match projects {
+        Ok(projects) => {
+            let mut used: HashMap<String, Vec<String>> = HashMap::new();
+            for (project, value) in projects {
+                for picture in project_pictures(&value) {
+                    used.entry(picture).or_default().push(project.clone());
+                }
+            }
+            Json(used).into_response()
+        }
+        Err(e) => APIError::UnexpectedError(e).into_response(),
+    }
+}
+
+/// The pictures a project shows, each once
+fn project_pictures(project: &serde_json::Value) -> Vec<String> {
+    let clips = project
+        .get("layers")
+        .and_then(|l| l.as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|layer| layer.get("clips")?.as_array())
+        .flatten();
+    let mut pictures: Vec<String> = clips
+        .filter_map(|clip| clip.pointer("/effect/params/picture")?.as_str())
+        .filter(|name| !name.is_empty())
+        .map(String::from)
+        .collect();
+    pictures.sort();
+    pictures.dedup();
+    pictures
+}
+
 /// Get a picture
 ///
 /// What a picture's frames are
@@ -210,5 +258,28 @@ fn error(e: anyhow::Error) -> APIError {
             APIError::BadRequest(e.to_string())
         }
         None => APIError::UnexpectedError(e),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn finds_the_pictures_a_project_shows() {
+        let project = json!({"layers": [
+            {"clips": [
+                {"effect": {"effect": "picture", "params": {"picture": "star"}}},
+                {"effect": {"effect": "solid", "params": {}}},
+            ]},
+            {"clips": [
+                {"effect": {"effect": "face", "params": {"picture": "santa"}}},
+                {"effect": {"effect": "picture", "params": {"picture": "star"}}},
+                {"effect": {"kind": "imported", "sequence": "x.fseq"}},
+            ]},
+        ]});
+        assert_eq!(project_pictures(&project), ["santa", "star"]);
+        assert!(project_pictures(&json!({})).is_empty());
     }
 }

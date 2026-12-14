@@ -2147,6 +2147,33 @@ export type ListPicturesResponses = {
 
 export type ListPicturesResponse = ListPicturesResponses[keyof ListPicturesResponses];
 
+export type PicturesUsedData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/pictures/used";
+};
+
+export type PicturesUsedErrors = {
+  /**
+   * Something went wrong
+   */
+  500: Status;
+};
+
+export type PicturesUsedError = PicturesUsedErrors[keyof PicturesUsedErrors];
+
+export type PicturesUsedResponses = {
+  /**
+   * Each picture's projects
+   */
+  200: {
+    [key: string]: Array<string>;
+  };
+};
+
+export type PicturesUsedResponse = PicturesUsedResponses[keyof PicturesUsedResponses];
+
 export type GetStatusData = {
   body?: never;
   path?: never;

@@ -21,6 +21,20 @@ use crate::{
 /// (defaults to an otherwise-empty summary) - a listing page showing "no
 /// audio track, 0 layers" for one malformed file beats the whole listing
 /// erroring out.
+/// Every project, as its saved JSON, by name. Ones that can't be read are left out.
+pub fn read_projects(cfg: &Config) -> anyhow::Result<Vec<(String, serde_json::Value)>> {
+    let mut projects: Vec<_> = storage::list_files(cfg, StorageType::Projects)?
+        .into_iter()
+        .filter_map(|name| {
+            let bytes = storage::read_file(cfg, &name, StorageType::Projects).ok()??;
+            let value = serde_json::from_slice(&bytes).ok()?;
+            Some((name, value))
+        })
+        .collect();
+    projects.sort_by_key(|(name, _)| name.to_lowercase());
+    Ok(projects)
+}
+
 fn summarize_project(cfg: &Config, name: &str) -> ProjectSummary {
     let value = storage::read_file(cfg, name, StorageType::Projects)
         .ok()

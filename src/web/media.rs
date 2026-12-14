@@ -133,19 +133,10 @@ fn media_details(state: &Mutex<State>) -> anyhow::Result<Vec<MediaDetails>> {
                 .collect::<anyhow::Result<_>>()?;
         files.sort_by_key(|(name, _)| name.to_lowercase());
         let sequences = db::get_sequences(&mut state.db_conn)?;
-        let projects: Vec<(String, Vec<String>)> =
-            storage::list_files(&state.cfg, StorageType::Projects)?
-                .into_iter()
-                .map(|name| {
-                    let audio = storage::read_file(&state.cfg, &name, StorageType::Projects)
-                        .ok()
-                        .flatten()
-                        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
-                        .map(|value| project_audio(&value))
-                        .unwrap_or_default();
-                    (name, audio)
-                })
-                .collect();
+        let projects: Vec<(String, Vec<String>)> = super::projects::read_projects(&state.cfg)?
+            .into_iter()
+            .map(|(name, value)| (name, project_audio(&value)))
+            .collect();
         (files, sequences, projects)
     };
 
@@ -162,12 +153,11 @@ fn media_details(state: &Mutex<State>) -> anyhow::Result<Vec<MediaDetails>> {
                 .ends_with(".mixdown.wav")
                 .then(|| playing.iter().find_map(|s| s.source_project.clone()))
                 .flatten();
-            let mut on_lanes: Vec<String> = projects
+            let on_lanes: Vec<String> = projects
                 .iter()
                 .filter(|(_, audio)| audio.contains(&name))
                 .map(|(project, _)| project.clone())
                 .collect();
-            on_lanes.sort_by_key(|p| p.to_lowercase());
             MediaDetails {
                 bytes: std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0),
                 seconds: seconds(&path),

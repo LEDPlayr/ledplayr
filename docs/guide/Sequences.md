@@ -183,6 +183,9 @@ taken at up to 25 frames a second, and long ones are made smaller to fit. The or
 is kept, so a picture can be converted again at another size without uploading it
 again.
 
+Each picture says which projects show it. Deleting one that's shown warns which projects
+will show nothing where it was, and then deletes it anyway if asked.
+
 The Picture effect's settings say how it's drawn:
 
 - **Shape:** fit, so all of it shows; fill, so it covers every light; or stretch.

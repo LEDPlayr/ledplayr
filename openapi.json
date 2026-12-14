@@ -1779,6 +1779,47 @@
         }
       }
     },
+    "/api/pictures/used": {
+      "get": {
+        "tags": [
+          "Pictures"
+        ],
+        "summary": "Where pictures are used",
+        "description": "The projects that show each picture, in a Picture or Face clip. Pictures no project\nshows are left out.",
+        "operationId": "pictures_used",
+        "responses": {
+          "200": {
+            "description": "Each picture's projects",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "propertyNames": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/player": {
       "get": {
         "tags": [

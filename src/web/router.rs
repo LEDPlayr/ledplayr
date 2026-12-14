@@ -143,6 +143,7 @@ pub async fn run_server(state: Arc<Mutex<State>>, cancel: CancellationToken) {
         .route("/api/media/details", get(media::list_media_details))
         .route("/api/media/{filename}/rename", post(media::rename_media))
         .route("/api/pictures", get(pictures::list_pictures))
+        .route("/api/pictures/used", get(pictures::pictures_used))
         .route(
             "/api/picture/{name}",
             get(pictures::get_picture)

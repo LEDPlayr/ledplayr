@@ -3,11 +3,13 @@
 
   import PhArrowsClockwise from "~icons/ph/arrows-clockwise";
   import PhDownloadSimple from "~icons/ph/download-simple";
+  import PhTrashDuotone from "~icons/ph/trash-duotone";
   import PhUploadSimple from "~icons/ph/upload-simple";
+  import PhWarningDuotone from "~icons/ph/warning-duotone";
 
   import { onMount } from "svelte";
 
-  import { delPicture, listPictures } from "#lib/client/index.js";
+  import { delPicture, listPictures, picturesUsed } from "#lib/client/index.js";
   import Delete from "#lib/components/Delete.svelte";
   import Panel from "#lib/components/Panel.svelte";
   import PicturePreview from "#lib/components/PicturePreview.svelte";
@@ -21,6 +23,7 @@
     uploadPicture,
   } from "#lib/pictures.js";
   import { notify } from "#lib/utils.js";
+  import { resolve } from "$app/paths";
 
   const SIZES = [64, 128, DEFAULT_SIZE, 512, MAX_SIZE];
 
@@ -49,10 +52,22 @@
 
   onMount(load);
 
+  /** The projects that show each picture */
+  let usedBy: Record<string, string[]> = $state({});
+  /** The picture whose deletion is waiting to be confirmed, as projects show it */
+  let confirming: string | undefined = $state();
+
   async function load() {
-    const { data } = await listPictures();
+    const [{ data }, { data: used }] = await Promise.all([listPictures(), picturesUsed()]);
     pictures = data ?? [];
+    usedBy = used ?? {};
   }
+
+  const projectsOf = (picture: Picture) => usedBy[picture.name] ?? [];
+  const list = (names: string[]) =>
+    names.length <= 1
+      ? names.join("")
+      : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 
   const seconds = (picture: Picture) => picture.durations_ms.reduce((a, b) => a + b, 0) / 1000;
 
@@ -110,6 +125,7 @@
   }
 
   async function remove(picture: Picture) {
+    confirming = undefined;
     const { error } = await delPicture({ path: { name: picture.name } });
     if (error) notify(`Couldn't delete ${picture.name}: ${error.error}`, "error");
     else forgetPicture(picture.name);
@@ -193,6 +209,19 @@
                   From {picture.original_name}, {picture.original_width} × {picture.original_height}
                 {/if}
               </span>
+              <span class="text-base-content/70" data-testid="used-by">
+                {#if projectsOf(picture).length > 0}
+                  Shown in
+                  {#each projectsOf(picture) as project, i (project)}
+                    {i === 0 ? "" : i === projectsOf(picture).length - 1 ? " and " : ", "}<a
+                      class="link"
+                      href={resolve("/editor/[name]", { name: project })}>
+                      {project}
+                    </a>{/each}.
+                {:else}
+                  No project shows it.
+                {/if}
+              </span>
               {#if faceOf(picture)}
                 {@const face = faceOf(picture)!}
                 {@const closed = Object.keys(face.closed).length > 0}
@@ -246,11 +275,41 @@
                     <PhArrowsClockwise /> Convert again
                   </button>
                 </div>
-                <Delete
-                  showText={false}
-                  callback={() => remove(picture)}
-                  aria-label="Delete {picture.name}" />
+                {#if projectsOf(picture).length > 0}
+                  <button
+                    class="btn btn-ghost btn-xs btn-square"
+                    title="Delete"
+                    aria-label="Delete {picture.name}"
+                    onclick={() => (confirming = picture.name)}>
+                    <PhTrashDuotone />
+                  </button>
+                {:else}
+                  <Delete
+                    showText={false}
+                    class="btn-xs btn-ghost"
+                    callback={() => remove(picture)}
+                    aria-label="Delete {picture.name}" />
+                {/if}
               </div>
+              {#if confirming === picture.name}
+                <div
+                  class="alert alert-warning alert-soft alert-vertical items-start text-sm"
+                  role="alert">
+                  <PhWarningDuotone class="size-5 shrink-0" />
+                  <span>
+                    {list(projectsOf(picture))} will show nothing where it was, until a picture called
+                    {picture.name} is uploaded again.
+                  </span>
+                  <div class="flex gap-2">
+                    <button class="btn btn-sm" onclick={() => (confirming = undefined)}>
+                      Keep it
+                    </button>
+                    <button class="btn btn-sm btn-error" onclick={() => remove(picture)}>
+                      Delete anyway
+                    </button>
+                  </div>
+                </div>
+              {/if}
             </div>
           </li>
         {/each}
