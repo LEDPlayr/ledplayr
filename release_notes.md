@@ -80,6 +80,9 @@ Draft
 - A sequence that was in a baked playlist twice, and is dropped from it, is named once
   in the message about it.
 - The Dashboard says "1 of Tree's 10 lights isn't wired", rather than "aren't".
+- The Logs page opens a large log at once. It shows the last 256 KB, then fetches only
+  the lines added, and nothing while the tab is hidden. It used to fetch the whole log
+  every second. The whole log can be downloaded.
 - Scanning for Bluetooth speakers finishes after 5 seconds. With none nearby, it never
   finished, and Bluetooth kept looking.
 

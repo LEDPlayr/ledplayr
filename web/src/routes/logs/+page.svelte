@@ -1,31 +1,46 @@
 <script lang="ts">
   import PhArrowsClockwise from "~icons/ph/arrows-clockwise";
+  import PhDownloadSimple from "~icons/ph/download-simple";
 
   import { AnsiUp } from "ansi_up";
   import { onMount, tick } from "svelte";
 
-  import { getLog, listLogs } from "#lib/client/index.js";
+  import { listLogs } from "#lib/client/index.js";
   import Panel from "#lib/components/Panel.svelte";
+  import { LogTail, MAX_LINES } from "#lib/logTail.js";
   import { notify } from "#lib/utils.js";
 
   let logfiles: string[] = $state([]);
   /** Whether the log is written to files; undefined until known */
   let enabled: boolean | undefined = $state();
   let selectedLogfile: string | undefined = $state();
-  let log = $state("");
-  let lastRefresh = $state("");
+  /** Each line, as HTML with its colours */
+  let html: string[] = $state([]);
+  let earlier = $state(false);
   let logDiv: HTMLDivElement | undefined = $state();
   let scrollBottom = $state(true);
+
+  let tail: LogTail | undefined;
+  let ansi = new AnsiUp();
+  let reading = false;
+
+  const url = (name: string) => `/api/log/${encodeURIComponent(name)}`;
 
   onMount(() => {
     loadLogfiles();
 
-    const invtl = setInterval(() => {
-      loadLog();
+    // Only what's been added is fetched, and nothing while the tab is hidden
+    const interval = setInterval(() => {
+      if (document.visibilityState === "visible") void readMore();
     }, 1000);
+    const shown = () => {
+      if (document.visibilityState === "visible") void readMore();
+    };
+    document.addEventListener("visibilitychange", shown);
 
     return () => {
-      clearInterval(invtl);
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", shown);
     };
   });
 
@@ -38,36 +53,48 @@
     }
   };
 
-  const loadLog = async () => {
-    if (!selectedLogfile) return;
+  async function readMore() {
+    if (!tail || reading) return;
+    const reading_ = tail;
+    reading = true;
+    try {
+      const { added, replaced } = await reading_.more();
+      // Another log was chosen meanwhile
+      if (reading_ !== tail) return;
+      if (replaced) {
+        ansi = new AnsiUp();
+        html = [];
+      }
+      if (added.length === 0 && !replaced) return;
+      const next = [...html, ...added.map((line) => ansi.ansi_to_html(line))];
+      html = next.length > MAX_LINES ? next.slice(next.length - MAX_LINES) : next;
+      earlier = reading_.earlier;
 
-    const { data, error } = await getLog({ path: { name: selectedLogfile } });
-
-    const text = data || "";
-    const ansi = new AnsiUp();
-    log = ansi.ansi_to_html(text);
-    lastRefresh = new Date().toISOString();
-
-    if (error) {
-      notify(`${error.error}`, "error");
+      await tick();
+      if (scrollBottom && logDiv) {
+        logDiv.scrollTop = logDiv.scrollHeight - logDiv.clientHeight;
+      }
+    } catch (e) {
+      notify(`Couldn't read the log: ${e}`, "error");
+    } finally {
+      reading = false;
     }
-
-    await tick();
-
-    if (scrollBottom && logDiv) {
-      logDiv.scrollTop = logDiv.scrollHeight - logDiv.clientHeight;
-    }
-  };
+  }
 
   $effect(() => {
-    if (selectedLogfile) {
-      loadLog();
-    }
+    if (!selectedLogfile) return;
+    tail = new LogTail(url(selectedLogfile));
+    ansi = new AnsiUp();
+    html = [];
+    earlier = false;
+    scrollBottom = true;
+    reading = false;
+    void readMore();
   });
 
   const scrolled = () => {
     if (!logDiv) return;
-    scrollBottom = logDiv.scrollTop === logDiv.scrollHeight - logDiv.clientHeight;
+    scrollBottom = logDiv.scrollTop >= logDiv.scrollHeight - logDiv.clientHeight - 1;
   };
 </script>
 
@@ -102,12 +129,27 @@
       </div>
 
       {#if selectedLogfile}
-        <p class="my-4">Refreshed at: {lastRefresh}</p>
+        <div class="my-4 flex flex-wrap items-center gap-2">
+          <p class="text-base-content/70 grow text-sm">
+            {#if earlier}
+              The latest lines, as they're written. Earlier ones are in the download.
+            {:else}
+              The whole log, as it's written.
+            {/if}
+          </p>
+          <a
+            class="btn btn-sm"
+            rel="external"
+            href="/api/log/{encodeURIComponent(selectedLogfile)}"
+            download={selectedLogfile}>
+            <PhDownloadSimple /> Download the whole log
+          </a>
+        </div>
         <div
           class="max-h-96 overflow-y-auto rounded-sm border p-4"
           onscroll={scrolled}
           bind:this={logDiv}>
-          <pre>{@html log}</pre>
+          <pre>{@html html.join("\n")}</pre>
         </div>
       {/if}
     {/if}

@@ -129,5 +129,6 @@ journalctl -u ledplayr -f
 ```
 
 With a `[log]` section in the config, it's also written to files, which the Logs page
-shows. `RUST_LOG=debug` logs much more, such as the scheduler checking for shows every
+shows. It shows the end of the chosen file, and new lines as they're written; the whole
+file is in its download. `RUST_LOG=debug` logs much more, such as the scheduler checking for shows every
 10 seconds. See [Installing](Installing.md).
