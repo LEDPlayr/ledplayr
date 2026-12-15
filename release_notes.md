@@ -79,6 +79,7 @@ Draft
   error each time it opens. `GET /api/logs` answers with `enabled` and `files`.
 - A sequence that was in a baked playlist twice, and is dropped from it, is named once
   in the message about it.
+- The Dashboard says "1 of Tree's 10 lights isn't wired", rather than "aren't".
 - Scanning for Bluetooth speakers finishes after 5 seconds. With none nearby, it never
   finished, and Bluetooth kept looking.
 

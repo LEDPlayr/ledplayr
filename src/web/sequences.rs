@@ -124,11 +124,7 @@ pub async fn del_sequence(
         if !playlists.is_empty() {
             return Err(APIError::Conflict(format!(
                 "'{filename}' is in {} {}. Take it out first.",
-                if playlists.len() == 1 {
-                    "the playlist"
-                } else {
-                    "the playlists"
-                },
+                text::plural(playlists.len(), "the playlist", "the playlists"),
                 text::quoted_list(&playlists)
             )));
         }

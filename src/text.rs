@@ -16,6 +16,16 @@ pub fn quoted_list(names: &[impl AsRef<str>]) -> String {
     list(&quoted)
 }
 
+/// `one` if there's one of something, or `many` if there are any other number, such as
+/// `plural(n, "is", "are")`
+pub fn plural<'a>(n: usize, one: &'a str, many: &'a str) -> &'a str {
+    if n == 1 {
+        one
+    } else {
+        many
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -30,5 +40,12 @@ mod tests {
         assert_eq!(quoted_list(&none), "");
         assert_eq!(quoted_list(&["a"]), "'a'");
         assert_eq!(quoted_list(&["a", "b", "c"]), "'a', 'b' and 'c'");
+    }
+
+    #[test]
+    fn one_or_many() {
+        assert_eq!(plural(1, "is", "are"), "is");
+        assert_eq!(plural(2, "is", "are"), "are");
+        assert_eq!(plural(0, "is", "are"), "are");
     }
 }

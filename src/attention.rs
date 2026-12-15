@@ -15,7 +15,7 @@ use crate::{
     models::PlayerStatus,
     schedule,
     state::Unreachable,
-    text::list,
+    text::{list, plural},
 };
 
 /// What's wrong, so the page can offer the right way to put it right
@@ -177,15 +177,15 @@ fn check_buttons(facts: &Facts, problems: &mut Vec<Problem>) {
         }
     }
     for (receiver, names) in gone {
-        let one = names.len() == 1;
+        let n = names.len();
         problems.push(problem(
             ProblemKind::ReceiverGone,
             format!(
                 "{} {} on receiver {receiver}, which isn't in the config, so {} refused. Move {} to another receiver, or add {receiver} back to the config.",
                 list(&names),
-                if one { "is" } else { "are" },
-                if one { "it's" } else { "they're" },
-                if one { "it" } else { "them" },
+                plural(n, "is", "are"),
+                plural(n, "it's", "they're"),
+                plural(n, "it", "them"),
             ),
             Some("/buttons"),
         ));
@@ -212,17 +212,9 @@ fn check_buttons(facts: &Facts, problems: &mut Vec<Problem>) {
             format!(
                 "{} {} been heard from for a while: {} battery may be flat, or {} out of range.",
                 list(&quiet),
-                if quiet.len() == 1 {
-                    "hasn't"
-                } else {
-                    "haven't"
-                },
-                if quiet.len() == 1 { "its" } else { "their" },
-                if quiet.len() == 1 {
-                    "it may be"
-                } else {
-                    "they may be"
-                },
+                plural(quiet.len(), "hasn't", "haven't"),
+                plural(quiet.len(), "its", "their"),
+                plural(quiet.len(), "it may be", "they may be"),
             ),
             Some("/buttons"),
         ));
@@ -242,7 +234,7 @@ fn check_buttons(facts: &Facts, problems: &mut Vec<Problem>) {
             format!(
                 "{} {} low on battery.",
                 list(&low),
-                if low.len() == 1 { "is" } else { "are" }
+                plural(low.len(), "is", "are")
             ),
             Some("/buttons"),
         ));
@@ -320,15 +312,17 @@ fn check_layout(facts: &Facts, layout: &Layout, problems: &mut Vec<Problem>) {
             *light = true;
         }
     }
-    let unwired: Vec<String> = layout
+    // Each with how many things it is, to say "isn't" or "aren't": a model is one, and
+    // "2 of the tree's 10 lights" is two
+    let (unwired, things): (Vec<String>, Vec<usize>) = layout
         .models
         .iter()
         .filter_map(|m| {
             let lights = &wired[m.id.as_str()];
             match lights.iter().filter(|w| !**w).count() {
                 0 => None,
-                n if n == lights.len() => Some(m.name.clone()),
-                n => Some(format!("{n} of {}'s {} lights", m.name, lights.len())),
+                n if n == lights.len() => Some((m.name.clone(), 1)),
+                n => Some((format!("{n} of {}'s {} lights", m.name, lights.len()), n)),
             }
         })
         .collect();
@@ -338,11 +332,7 @@ fn check_layout(facts: &Facts, layout: &Layout, problems: &mut Vec<Problem>) {
             format!(
                 "{} {} wired to a controller, so won't light.",
                 list(&unwired),
-                if unwired.len() == 1 && !unwired[0].contains(" lights") {
-                    "isn't"
-                } else {
-                    "aren't"
-                }
+                plural(things.iter().sum(), "isn't", "aren't")
             ),
             Some("/controllers"),
         ));
@@ -363,11 +353,7 @@ fn check_layout(facts: &Facts, layout: &Layout, problems: &mut Vec<Problem>) {
             format!(
                 "{} {} baked before the layout last changed, so might not look right.",
                 list(&out_of_date),
-                if out_of_date.len() == 1 {
-                    "was"
-                } else {
-                    "were"
-                }
+                plural(out_of_date.len(), "was", "were")
             ),
             Some("/sequences"),
         ));
@@ -438,17 +424,9 @@ fn check_playlists(facts: &Facts, now: NaiveDateTime, problems: &mut Vec<Problem
             format!(
                 "{} {} changed since {} baked, so the show plays {} from before.",
                 list(&changed),
-                if changed.len() == 1 { "has" } else { "have" },
-                if changed.len() == 1 {
-                    "it was"
-                } else {
-                    "they were"
-                },
-                if changed.len() == 1 {
-                    "the version"
-                } else {
-                    "the versions"
-                },
+                plural(changed.len(), "has", "have"),
+                plural(changed.len(), "it was", "they were"),
+                plural(changed.len(), "the version", "the versions"),
             ),
             Some("/editor"),
         ));

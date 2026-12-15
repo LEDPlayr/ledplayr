@@ -193,11 +193,11 @@ pub async fn del_playlist(
 
     let schedules = db::schedules_with_playlist(conn, &playlist_name)?;
     if !schedules.is_empty() {
-        let one = schedules.len() == 1;
-        let them = if one { "it" } else { "them" };
+        let n = schedules.len();
+        let them = text::plural(n, "it", "them");
         return Err(APIError::Conflict(format!(
             "'{playlist_name}' is played by {} {}. Delete {them} or give {them} another playlist first.",
-            if one { "the schedule" } else { "the schedules" },
+            text::plural(n, "the schedule", "the schedules"),
             text::quoted_list(&schedules),
         )));
     }
