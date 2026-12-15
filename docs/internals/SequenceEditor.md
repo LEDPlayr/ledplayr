@@ -56,7 +56,8 @@ The editor page is put together from parts in `web/src/lib`, each with its own t
 - `EditorDocument`: the project, its history, loading and saving
 - `Transport`: playing, the playhead, and the audio kept in time with it
 - `EditorSelection`: what's selected, where pasted things go, and the clipboard
-- `PopoutLink`: the editor's side of the pop-out preview
+- `ProjectPreview`: what the preview draws, shared with the pop-out
+- `PopoutLink`: the editor's side of the pop-out preview, and `EditorLink` the pop-out's
 - `PreviewSize`: the height the preview's given when the editor fills the window
 - `TimelinePointer`: what the pointer does on the timeline, such as dragging and
   resizing clips, drawing a box to select, and panning
@@ -179,7 +180,8 @@ is never more than one playing.
   filters with an RMS over each frame's samples, and a beat is a rise in energy well above
   the average rise around it. The Music effects read the envelope, so they don't analyse
   audio themselves, and it's worked out once, not every frame. The editor and the pop-out
-  each keep theirs with `loadAudioEnvelope` (`previewLoaders.svelte.ts`). It's worked out
+  each keep theirs in their `ProjectPreview`, with `loadAudioEnvelope`
+  (`previewLoaders.svelte.ts`). It's worked out
   again when the audio clips or frame rate change, and only the latest run's result is
   kept, so a slow analysis of an old trim can't replace a newer one.
 - **Mixing down:** the player plays one audio file per sequence, so baking renders every
@@ -269,14 +271,18 @@ While playing, the playhead moves on by the time since the last animation frame,
 audio element follows it. The audio is only moved when it's more than 0.75 s out, as
 seeking it on every frame is worse to listen to than a little drift.
 
-The pop-out preview is the same view in its own window. The editor and the pop-out talk
-over `BroadcastChannel`s named for the project: one for the playhead, and one for
-everything else, such as changes to the project, saved or not. Each says it's there
+The pop-out preview is the same view in its own window. Both draw with a
+`ProjectPreview` (`projectPreview.svelte.ts`), which loads the layout, 3D models and
+camera views, keeps the audio envelope, and gives the colours of each light, so a change
+to how the preview draws is made once. The editor and the pop-out talk over
+`BroadcastChannel`s named for the project: one for the playhead, and one for everything
+else, such as changes to the project, saved or not, through `PopoutLink` and
+`EditorLink`. Each says it's there
 every second, so the other knows when it's gone, even if its window crashed: the editor
 shows its own preview again, and the pop-out says the editor isn't open, until an editor
 for the project opens and finds it.
 
-Both previews fetch what a project shows before drawing it, with `loadPreviewData`
+`ProjectPreview` fetches what a project shows before drawing it, with `loadPreviewData`
 (`previewLoaders.svelte.ts`): its patterns, the frames of its imported clips, and its
 pictures. Each is fetched again only when what it needs changes. For an imported clip,
 that's its sequence, offset, speed and length, not where it starts, so dragging clips

@@ -9,12 +9,12 @@ import type { SequenceProject } from "#lib/sequenceProject.js";
 
 import { untrack } from "svelte";
 
+import { failed } from "#lib/api.js";
 import { emptyAudioEnvelope, loadProjectAudioEnvelope } from "#lib/audioEnvelope.js";
 import { importedSpans, loadSpans } from "#lib/importedFrames.js";
 import { loadPatterns, patternsWanted } from "#lib/patterns.js";
 import { loadPictures, picturesIn } from "#lib/pictureEffect.js";
 import { totalFrames } from "#lib/sequenceProject.js";
-import { notify } from "#lib/utils.js";
 
 /** What each loader needs, as strings that only change when that does */
 export function previewKeys(project: SequenceProject, index: LayoutIndex) {
@@ -98,7 +98,7 @@ export class AudioEnvelopeLoader {
       if (run === this.#latest) this.current = envelope;
     } catch (err) {
       if (run !== this.#latest) return;
-      notify(`Failed to analyse audio: ${err}`, "error");
+      failed("analyse the audio", err);
       this.current = emptyAudioEnvelope(frames);
     }
   }

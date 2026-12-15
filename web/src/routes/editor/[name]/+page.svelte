@@ -1,5 +1,4 @@
 <script lang="ts">
-  import type { Layout, Mesh, Scene } from "#lib/client/index.js";
   import type { ClipModalTarget } from "#lib/components/sequence/ClipModal.svelte";
   import type { Tool } from "#lib/components/sequence/Timeline.svelte";
   import type { Clip } from "#lib/sequenceProject.js";
@@ -11,10 +10,11 @@
   import { Canvas } from "@threlte/core";
   import { onMount } from "svelte";
 
-  import { loadAudio, loadLayout, loadMeshes, loadScenes } from "#lib/api.js";
+  import { loadAudio } from "#lib/api.js";
   import { guardLeaving } from "#lib/ask.svelte.js";
   import { chapters, frameDifference, LOOP_JUMP } from "#lib/chapters.js";
   import Panel from "#lib/components/Panel.svelte";
+  import CameraSelect from "#lib/components/sequence/CameraSelect.svelte";
   import ClipModal from "#lib/components/sequence/ClipModal.svelte";
   import ProjectBar from "#lib/components/sequence/ProjectBar.svelte";
   import Timeline from "#lib/components/sequence/Timeline.svelte";
@@ -23,16 +23,12 @@
   import { EditorDocument } from "#lib/editorDocument.svelte.js";
   import { EditorSelection } from "#lib/editorSelection.svelte.js";
   import { Transport } from "#lib/editorTransport.svelte.js";
-  import { importedFrames } from "#lib/importedFrames.js";
-  import { indexLayout } from "#lib/layout.js";
-  import { picturesLoaded } from "#lib/pictureEffect.js";
   import { PopoutLink } from "#lib/popoutLink.svelte.js";
   import * as prefs from "#lib/prefs.svelte.js";
-  import { loadAudioEnvelope, loadPreviewData } from "#lib/previewLoaders.svelte.js";
   import { MIN_PREVIEW_PX, PreviewSize } from "#lib/previewSize.svelte.js";
-  import { composite } from "#lib/sequenceCompositor.js";
+  import { ProjectPreview } from "#lib/projectPreview.svelte.js";
   import { historyKey, isPlayKey, isTyping } from "#lib/shortcuts.js";
-  import { createPreviewChannel, patterns } from "#lib/stores.js";
+  import { createPreviewChannel } from "#lib/stores.js";
   import { newId } from "#lib/utils.js";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
@@ -129,32 +125,18 @@
 
   guardLeaving(() => doc.dirty, "Leave without saving your changes to the sequence?");
 
-  let layout: Layout | undefined = $state.raw();
-  const index = $derived(layout && indexLayout(layout));
-  let meshes: Mesh[] = $state([]);
-  let scenes: Scene[] = $state([]);
+  // The same preview as the pop-out shows
+  const shown = new ProjectPreview(
+    () => doc.project,
+    () => transport.currentFrame,
+  );
+  const index = $derived(shown.index);
   let mediaFiles: string[] = $state([]);
 
-  let selectedSceneName = $state("");
   let sceneRef: ReturnType<typeof VirtualDisplay> | undefined = $state();
-
-  const scenesByName = $derived(
-    Object.fromEntries(scenes.map((s) => [s.name, s])) as Record<string, Scene>,
-  );
-  const selectedScene = $derived(
-    selectedSceneName ? scenesByName[selectedSceneName] : undefined,
-  );
   $effect(() => {
-    if (sceneRef && selectedScene) sceneRef.restoreCamera(selectedScene);
+    if (sceneRef && shown.scene) sceneRef.restoreCamera(shown.scene);
   });
-
-  // How loud the audio is on each frame, for the audio-reactive effects
-  const audio = loadAudioEnvelope(() => doc.project);
-
-  loadPreviewData(
-    () => doc.project,
-    () => index,
-  );
 
   onMount(async () => {
     await Promise.all([
@@ -162,15 +144,7 @@
         // A pop-out opened already would otherwise wait for the playhead to move
         if (loaded) syncPopout();
       }),
-      loadLayout().then((l) => {
-        layout = l;
-      }),
-      loadMeshes().then((m) => {
-        if (m) meshes = m;
-      }),
-      loadScenes().then((s) => {
-        if (s) scenes = s;
-      }),
+      shown.load(),
       loadAudio().then((a) => {
         if (a) mediaFiles = a.map((m) => m.name);
       }),
@@ -178,10 +152,8 @@
   });
 
   // Groups are edited on the layout page, in another tab, so pick up changes from there
-  async function reloadLayout() {
-    if (document.visibilityState !== "visible" || !layout) return;
-    const latest = await loadLayout();
-    if (latest && latest.revision !== layout.revision) layout = latest;
+  function reloadLayout() {
+    if (document.visibilityState === "visible") void shown.reloadLayout();
   }
 
   let clipModalTarget: ClipModalTarget | undefined = $state();
@@ -229,33 +201,13 @@
   // Chapters whose last frame doesn't look like their first, which would jump if they
   // repeat. Every chapter's checked, so changing one to repeat warns straight away.
   const loopJumps = $derived.by(() => {
-    void $importedFrames;
-    void $picturesLoaded;
     const project = doc.project;
     if (!project || !index) return [];
-    const at = (frame: number) =>
-      composite(project, index, scenesByName, $patterns, frame, audio.current);
+    const at = (frame: number) => shown.colorsAt(frame);
     return chapters(project)
       .filter((c) => c.markerId && c.end - c.start > 1)
       .filter((c) => frameDifference(at(c.start), at(c.end - 1)) > LOOP_JUMP)
       .map((c) => c.markerId!);
-  });
-
-  const colors = $derived.by(() => {
-    // Imported frames arrive a few at a time
-    void $importedFrames;
-    void $picturesLoaded;
-    const project = doc.project;
-    return project && index
-      ? composite(
-          project,
-          index,
-          scenesByName,
-          $patterns,
-          transport.currentFrame,
-          audio.current,
-        )
-      : [];
   });
 </script>
 
@@ -290,7 +242,7 @@
     </div>
 
     {#if doc.project && index}
-      <ProjectBar {doc} {transport} {popout} {index} {scenesByName} />
+      <ProjectBar {doc} {transport} {popout} {index} scenesByName={shown.scenesByName} />
     {/if}
   </div>
 
@@ -299,7 +251,7 @@
       target={clipModalTarget}
       layer={clipModalLayer}
       {index}
-      {scenes}
+      scenes={shown.scenes}
       currentFrame={transport.currentFrame}
       stepTimeMs={doc.project.step_time_ms}
       projectName={doc.project.name}
@@ -318,15 +270,7 @@
     <Panel title="Preview" class="shrink-0">
       {#snippet headerRight()}
         {#if !popout.poppedOut}
-          <label class="select select-sm">
-            <span class="label">Camera</span>
-            <select bind:value={selectedSceneName}>
-              <option value="">Default view</option>
-              {#each scenes as s (s.name)}
-                <option value={s.name}>{s.name}</option>
-              {/each}
-            </select>
-          </label>
+          <CameraSelect scenes={shown.scenes} bind:value={shown.sceneName} />
         {/if}
       {/snippet}
       {#if popout.poppedOut}
@@ -349,7 +293,11 @@
           style:height={isLarge ? `${preview.height}px` : undefined}
           data-testid="preview">
           <Canvas>
-            <VirtualDisplay {index} {colors} {meshes} bind:this={sceneRef} />
+            <VirtualDisplay
+              {index}
+              colors={shown.colors}
+              meshes={shown.meshes}
+              bind:this={sceneRef} />
           </Canvas>
         </div>
       {/if}

@@ -1,5 +1,4 @@
 <script lang="ts">
-  import type { Layout, Mesh, Scene } from "#lib/client/index.js";
   import type { SequenceProject } from "#lib/sequenceProject.js";
 
   import PhPlugsDuotone from "~icons/ph/plugs-duotone";
@@ -8,122 +7,46 @@
   import { Canvas } from "@threlte/core";
   import { onDestroy, onMount } from "svelte";
 
-  import { got, loadLayout, loadMeshes, loadScenes } from "#lib/api.js";
+  import { got } from "#lib/api.js";
   import { getProject } from "#lib/client/index.js";
+  import CameraSelect from "#lib/components/sequence/CameraSelect.svelte";
   import VirtualDisplay from "#lib/components/VirtualDisplay.svelte";
-  import { importedFrames } from "#lib/importedFrames.js";
-  import { indexLayout } from "#lib/layout.js";
-  import { picturesLoaded } from "#lib/pictureEffect.js";
-  import { HEARTBEAT_MS, isOpen, popoutChannel } from "#lib/popout.js";
-  import { loadAudioEnvelope, loadPreviewData } from "#lib/previewLoaders.svelte.js";
-  import { composite } from "#lib/sequenceCompositor.js";
+  import { EditorLink } from "#lib/editorLink.svelte.js";
+  import { ProjectPreview } from "#lib/projectPreview.svelte.js";
   import { normalizeProject } from "#lib/sequenceProject.js";
-  import { createPreviewChannel, patterns } from "#lib/stores.js";
+  import { createPreviewChannel } from "#lib/stores.js";
   import { page } from "$app/state";
 
-  const projectName = $derived(page.params.name ?? "");
+  const projectName = page.params.name ?? "";
 
   let project: SequenceProject | undefined = $state();
-  let layout: Layout | undefined = $state.raw();
-  const index = $derived(layout && indexLayout(layout));
-  let meshes: Mesh[] = $state([]);
-  let scenes: Scene[] = $state([]);
-  let selectedSceneName = $state("");
 
-  let sceneRef: ReturnType<typeof VirtualDisplay> | undefined = $state();
-
-  const channel = createPreviewChannel(page.params.name ?? "");
+  // Where the editor's playhead is
+  const channel = createPreviewChannel(projectName);
   onDestroy(() => channel.close());
 
-  // Tells the editor this window's open, so it can hide its own preview, and takes the
-  // project from it as it's edited, saved or not
-  const editor = popoutChannel(page.params.name ?? "");
-  /** Set once the editor's sent the project, which is newer than the saved one */
-  let fromEditor = false;
-  /** When the editor was last heard from, on this window's clock. It's given until its
-   * first heartbeat to be heard from, as this window opens. */
-  let editorHeard: number | undefined = $state(Date.now());
-  let editorClock = $state(Date.now());
-  const editorOpen = $derived(isOpen(editorHeard, editorClock));
-  editor.listen((message) => {
-    if (message.type === "editorClosed") editorHeard = undefined;
-    else editorHeard = editorClock = Date.now();
+  // The project as it's edited, saved or not. Tells the editor this window's open, so
+  // it can hide its own preview.
+  const editor = new EditorLink(projectName, (p) => (project = normalizeProject(p)));
+  onMount(() => editor.start());
 
-    if (message.type === "hello") editor.send({ type: "open" });
-    else if (message.type === "close") window.close();
-    else if (message.type === "project") {
-      fromEditor = true;
-      project = normalizeProject(message.project);
-    }
-  });
-  onMount(() => {
-    editor.send({ type: "open" });
-    const beating = setInterval(() => {
-      editorClock = Date.now();
-      editor.send({ type: "open" });
-    }, HEARTBEAT_MS);
-    const closing = () => editor.send({ type: "closed" });
-    window.addEventListener("pagehide", closing);
-    return () => {
-      clearInterval(beating);
-      window.removeEventListener("pagehide", closing);
-      closing();
-      editor.close();
-    };
-  });
-
-  const scenesByName = $derived(
-    Object.fromEntries(scenes.map((s) => [s.name, s])) as Record<string, Scene>,
+  const preview = new ProjectPreview(
+    () => project,
+    () => $channel.frame,
   );
 
-  // How loud the audio is on each frame, worked out in this window as in the editor's,
-  // so audio-reactive effects look the same in both
-  const audio = loadAudioEnvelope(() => project);
-
-  const selectedScene = $derived(
-    selectedSceneName ? scenesByName[selectedSceneName] : undefined,
-  );
-
+  let sceneRef: ReturnType<typeof VirtualDisplay> | undefined = $state();
   $effect(() => {
-    if (sceneRef && selectedScene) {
-      sceneRef.restoreCamera(selectedScene);
-    }
+    if (sceneRef && preview.scene) sceneRef.restoreCamera(preview.scene);
   });
 
   onMount(async () => {
-    await Promise.all([
-      loadProject(),
-      loadLayout().then((l) => {
-        layout = l;
-      }),
-      loadMeshes().then((m) => {
-        if (m) meshes = m;
-      }),
-      loadScenes().then((s) => {
-        if (s) scenes = s;
-      }),
+    const [saved] = await Promise.all([
+      getProject({ path: { name: projectName } }),
+      preview.load(),
     ]);
-  });
-
-  const loadProject = async () => {
-    const data = got(await getProject({ path: { name: projectName } }), `open ${projectName}`);
-    if (data && !fromEditor) {
-      project = normalizeProject(data);
-    }
-  };
-
-  loadPreviewData(
-    () => project,
-    () => index,
-  );
-
-  let colors = $derived.by(() => {
-    // Imported frames arrive a few at a time
-    void $importedFrames;
-    void $picturesLoaded;
-    return project && index
-      ? composite(project, index, scenesByName, $patterns, $channel.frame, audio.current)
-      : [];
+    const data = got(saved, `open ${projectName}`);
+    if (data && !editor.fromEditor) project = normalizeProject(data);
   });
 </script>
 
@@ -132,23 +55,22 @@
 </svelte:head>
 
 <div class="fixed inset-0 overflow-hidden bg-neutral-900">
-  <label class="select select-sm absolute top-2 left-2 z-10">
-    <span class="label">Camera</span>
-    <select bind:value={selectedSceneName}>
-      <option value="">Default view</option>
-      {#each scenes as s (s.name)}
-        <option value={s.name}>{s.name}</option>
-      {/each}
-    </select>
-  </label>
+  <CameraSelect
+    class="absolute top-2 left-2 z-10"
+    scenes={preview.scenes}
+    bind:value={preview.sceneName} />
 
-  {#if project && index}
+  {#if project && preview.index}
     <Canvas>
-      <VirtualDisplay {index} {colors} {meshes} bind:this={sceneRef} />
+      <VirtualDisplay
+        index={preview.index}
+        colors={preview.colors}
+        meshes={preview.meshes}
+        bind:this={sceneRef} />
     </Canvas>
   {/if}
 
-  {#if !editorOpen}
+  {#if !editor.editorOpen}
     <div
       class="absolute inset-0 z-20 flex items-center justify-center bg-black/60 p-4"
       data-testid="editor-gone">
