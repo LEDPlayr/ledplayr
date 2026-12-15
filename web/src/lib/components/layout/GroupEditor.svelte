@@ -1,12 +1,13 @@
 <script lang="ts">
   import type { Group, GroupMember, Layout } from "#lib/client/index.js";
 
-  import PhArrowDown from "~icons/ph/arrow-down";
-  import PhArrowUp from "~icons/ph/arrow-up";
+  import PhArrowFatDownDuotone from "~icons/ph/arrow-fat-down-duotone";
+  import PhArrowFatUpDuotone from "~icons/ph/arrow-fat-up-duotone";
   import PhDotsSixVertical from "~icons/ph/dots-six-vertical";
-  import PhTrashDuotone from "~icons/ph/trash-duotone";
-  import PhX from "~icons/ph/x";
+  import PhXBold from "~icons/ph/x-bold";
 
+  import Delete from "#lib/components/Delete.svelte";
+  import Empty from "#lib/components/Empty.svelte";
   import { memberName, submodelNodes } from "#lib/layout.js";
 
   /** Changes a group in a layout being edited. Nothing is saved here. */
@@ -103,26 +104,26 @@
             aria-label="Move up"
             disabled={i === 0}
             onclick={() => onMembers(moved(group.members, i, i - 1))}>
-            <PhArrowUp />
+            <PhArrowFatUpDuotone />
           </button>
           <button
             class="btn btn-ghost btn-xs btn-square"
             aria-label="Move down"
             disabled={i === members.length - 1}
             onclick={() => onMembers(moved(group.members, i, i + 1))}>
-            <PhArrowDown />
+            <PhArrowFatDownDuotone />
           </button>
           <button
             class="btn btn-ghost btn-xs btn-square"
             aria-label={`Take ${memberName(layout, member)} out`}
             onclick={() => onMembers(group.members.filter((m) => key(m) !== key(member)))}>
-            <PhX />
+            <PhXBold />
           </button>
         </li>
       {/each}
     </ol>
   {:else}
-    <p class="text-sm text-gray-500">Nothing in it yet.</p>
+    <Empty>Nothing in it yet. Choose models in the Models list to put them in.</Empty>
   {/if}
 
   <label class="select select-sm w-full">
@@ -149,8 +150,6 @@
     </select>
   </label>
 
-  <button class="btn btn-sm btn-error btn-outline" onclick={onDelete}>
-    <PhTrashDuotone />
-    Delete group
-  </button>
+  <!-- Nothing's final until the layout is saved, so it doesn't ask -->
+  <Delete confirm={false} text="Delete group" ondelete={onDelete} />
 </div>

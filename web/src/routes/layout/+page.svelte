@@ -4,26 +4,29 @@
   import type { Shape } from "#lib/shapes/shape.js";
 
   import PhArrowsOutCardinal from "~icons/ph/arrows-out-cardinal";
-  import PhBackspace from "~icons/ph/backspace";
-  import PhCheck from "~icons/ph/check";
-  import PhCheckCircleFill from "~icons/ph/check-circle-fill";
+  import PhBackspaceDuotone from "~icons/ph/backspace-duotone";
+  import PhCheckFatDuotone from "~icons/ph/check-fat-duotone";
+  import PhCheckSquareDuotone from "~icons/ph/check-square-duotone";
   import PhCopyDuotone from "~icons/ph/copy-duotone";
   import PhCornersOut from "~icons/ph/corners-out";
   import PhFloppyDiskDuotone from "~icons/ph/floppy-disk-duotone";
-  import PhHouseLine from "~icons/ph/house-line";
-  import PhMagnetStraight from "~icons/ph/magnet-straight";
-  import PhPath from "~icons/ph/path";
-  import PhPencilLine from "~icons/ph/pencil-line";
-  import PhPlus from "~icons/ph/plus";
-  import PhRepeat from "~icons/ph/repeat";
-  import PhShapes from "~icons/ph/shapes";
-  import PhX from "~icons/ph/x";
+  import PhHouseLineDuotone from "~icons/ph/house-line-duotone";
+  import PhMagnetDuotone from "~icons/ph/magnet-duotone";
+  import PhPathDuotone from "~icons/ph/path-duotone";
+  import PhPencilLineDuotone from "~icons/ph/pencil-line-duotone";
+  import PhPlusCircleDuotone from "~icons/ph/plus-circle-duotone";
+  import PhRepeatDuotone from "~icons/ph/repeat-duotone";
+  import PhShapesDuotone from "~icons/ph/shapes-duotone";
+  import PhSquareDuotone from "~icons/ph/square-duotone";
+  import PhXBold from "~icons/ph/x-bold";
 
   import { Canvas } from "@threlte/core";
   import { onMount, tick } from "svelte";
   import { Euler, MathUtils, Matrix4, Quaternion, Vector3 } from "three";
 
+  import { ask, guardLeaving } from "#lib/ask.svelte.js";
   import { listMeshes } from "#lib/client/index.js";
+  import Empty from "#lib/components/Empty.svelte";
   import DeleteModel from "#lib/components/layout/DeleteModel.svelte";
   import DrawingEditor from "#lib/components/layout/DrawingEditor.svelte";
   import GroupEditor from "#lib/components/layout/GroupEditor.svelte";
@@ -41,7 +44,6 @@
   import { countForSpacing } from "#lib/shapes/wire.js";
   import { historyKey, isTyping } from "#lib/shortcuts.js";
   import { notify } from "#lib/utils.js";
-  import { beforeNavigate } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
 
@@ -147,13 +149,7 @@
     }
   });
 
-  beforeNavigate((navigation) => {
-    if (!editor?.dirty) return;
-    // The browser asks for itself when leaving the app completely
-    if (navigation.willUnload || !confirm("Leave without saving your changes to the layout?")) {
-      navigation.cancel();
-    }
-  });
+  guardLeaving(() => !!editor?.dirty, "Leave without saving your changes to the layout?");
 
   async function save() {
     if (!editor || saving) return;
@@ -226,7 +222,7 @@
     if (!modelId) selectedId = undefined;
   }
 
-  function finishTracing() {
+  async function finishTracing() {
     if (!editor || !tracing) return;
     const { modelId, points } = tracing;
     const model = editor.model(modelId);
@@ -238,7 +234,7 @@
       const gap = old.lights > 1 ? before.length / (old.lights - 1) : TRACE_SPACING;
       const next = { ...old, points: [...old.points, ...points.map((p) => toModel(model, p))] };
       const lights = countForSpacing(measure(next)[0].length, next.closed, gap);
-      if (reshape({ ...next, lights: Math.min(MAX_LIGHTS, lights) })) {
+      if (await reshape({ ...next, lights: Math.min(MAX_LIGHTS, lights) })) {
         tracing = undefined;
         stick = true;
       }
@@ -325,7 +321,7 @@
   }
 
   /** Returns whether it was changed, as the user may be asked first */
-  function reshape(next: Shape): boolean {
+  async function reshape(next: Shape): Promise<boolean> {
     if (!editor || !selected) return false;
     const { submodels, controllers: split } = editor.effectsOf(selected.id, next);
     const warnings = [
@@ -334,7 +330,14 @@
       split.length > 0 &&
         `This model is wired in parts, so check its wiring on ${split.join(", ")} afterwards.`,
     ].filter((w) => w !== false);
-    if (warnings.length > 0 && !confirm([...warnings, "Change it anyway?"].join("\n\n")))
+    if (
+      warnings.length > 0 &&
+      !(await ask({
+        message: "Change it anyway?",
+        detail: warnings.join(" "),
+        yes: "Change it",
+      }))
+    )
       return false;
     editor.reshape(selected.id, next);
     return true;
@@ -378,14 +381,15 @@
     {#if editor}
       <div class="flex flex-wrap items-center gap-2">
         {#if editor.dirty}
-          <span class="badge badge-warning">Not saved</span>
+          <span class="badge badge-warning badge-sm">Not saved</span>
         {/if}
         <div class="dropdown dropdown-end">
           <button class="btn btn-sm">
-            <PhPlus />
+            <PhPlusCircleDuotone />
             Add
           </button>
-          <ul class="dropdown-content menu menu-sm bg-base-200 rounded-box z-10 w-40 shadow-lg">
+          <ul
+            class="dropdown-content menu menu-sm bg-base-200 rounded-box z-10 w-40 gap-1 shadow-lg">
             {#each PRESETS as preset (preset.name)}
               <li>
                 <button
@@ -416,7 +420,7 @@
   </div>
 
   {#if outOfDate > 0}
-    <div role="alert" class="alert alert-info">
+    <div role="alert" class="alert alert-info alert-soft">
       <span>
         {outOfDate === 1 ? "1 sequence was" : `${outOfDate} sequences were`} baked with an older layout.
         <a class="link" href={resolve("/sequences")}>Bake again</a>
@@ -425,10 +429,13 @@
   {/if}
 
   {#if editor}
-    <div class="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_20rem]">
+    <div class="grid grid-cols-1 gap-4 @7xl:grid-cols-[1fr_20rem]">
       <!-- Stays in view while scrolling through the settings -->
       <div
-        class={["flex min-w-0 flex-col gap-4", !drawing && "xl:sticky xl:top-4 xl:self-start"]}>
+        class={[
+          "flex min-w-0 flex-col gap-4",
+          !drawing && "@7xl:sticky @7xl:top-4 @7xl:self-start",
+        ]}>
         <Panel title="View">
           {#snippet headerRight()}
             {#if tracing}
@@ -437,18 +444,18 @@
                   class="btn btn-xs"
                   disabled={tracing.points.length === 0}
                   onclick={removeTraced}>
-                  <PhBackspace />
+                  <PhBackspaceDuotone />
                   Remove last point
                 </button>
                 <button class="btn btn-xs" onclick={() => (tracing = undefined)}>
-                  <PhX />
+                  <PhXBold />
                   Cancel
                 </button>
                 <button
                   class="btn btn-primary btn-xs"
                   disabled={!canFinish}
                   onclick={finishTracing}>
-                  <PhCheck />
+                  <PhCheckFatDuotone />
                   Finish
                 </button>
               </div>
@@ -459,7 +466,7 @@
                     class="btn btn-xs"
                     title="Make a line by clicking along the house"
                     onclick={() => startTracing()}>
-                    <PhPencilLine />
+                    <PhPencilLineDuotone />
                     Trace
                   </button>
                 {/if}
@@ -477,7 +484,7 @@
                     class:btn-active={mode === "rotate"}
                     aria-pressed={mode === "rotate"}
                     onclick={() => (chosenMode = "rotate")}>
-                    <PhRepeat />
+                    <PhRepeatDuotone />
                     Turn
                   </button>
                   {#if shape}
@@ -486,7 +493,7 @@
                       class:btn-active={mode === "shape"}
                       aria-pressed={mode === "shape"}
                       onclick={() => (chosenMode = "shape")}>
-                      <PhShapes />
+                      <PhShapesDuotone />
                       Shape
                     </button>
                   {/if}
@@ -497,7 +504,7 @@
                   aria-pressed={snap}
                   title="Move in steps of 5cm and turn in steps of 15°"
                   onclick={() => (snap = !snap)}>
-                  <PhMagnetStraight />
+                  <PhMagnetDuotone />
                   Snap
                 </button>
                 <button
@@ -506,7 +513,7 @@
                   aria-pressed={showOrder}
                   title="Show which way the data runs along each model"
                   onclick={() => (showOrder = !showOrder)}>
-                  <PhPath />
+                  <PhPathDuotone />
                   Data order
                 </button>
                 <button class="btn btn-xs" onclick={() => view?.focus(selectedId)}>
@@ -520,7 +527,7 @@
                     aria-pressed={stick}
                     title="Dragging a point puts it on the house"
                     onclick={() => (stick = !stick)}>
-                    <PhHouseLine />
+                    <PhHouseLineDuotone />
                     Stick to house
                   </button>
                 {/if}
@@ -640,8 +647,8 @@
                     title="Replace its lights with a shape you can change"
                     disabled={rebuilding}
                     onclick={rebuild}>
-                    <PhShapes />
-                    {rebuilding ? "Working it out..." : "Rebuild as a shape"}
+                    <PhShapesDuotone />
+                    {rebuilding ? "Working it out…" : "Rebuild as a shape"}
                   </button>
                 {/if}
 
@@ -706,7 +713,7 @@
           <Panel title="Group">
             {#snippet headerRight()}
               <button class="btn btn-xs" onclick={() => chooseGroup(undefined)}>
-                <PhCheck />
+                <PhCheckFatDuotone />
                 Done
               </button>
             {/snippet}
@@ -725,7 +732,9 @@
         {#if shape}
           <Panel title="Shape">
             {#if comparison}
-              <div role="alert" class="alert mb-4 flex flex-col items-start gap-2 text-sm">
+              <div
+                role="alert"
+                class="alert alert-soft mb-4 flex flex-col items-start gap-2 text-sm">
                 <p>
                   The old lights are shown in pink. The new ones are {comparison.average.toFixed(
                     1,
@@ -756,7 +765,7 @@
                 class="btn btn-sm mb-3 w-full"
                 disabled={!!tracing}
                 onclick={() => startTracing(selected?.id)}>
-                <PhPencilLine />
+                <PhPencilLineDuotone />
                 Trace more from the last point
               </button>
             {/if}
@@ -768,7 +777,7 @@
 
         <Panel title="Models">
           {#if editor.current.models.length > 0}
-            <ul class="menu menu-sm w-full p-0">
+            <ul class="menu menu-sm w-full gap-1 p-0">
               {#each editor.current.models as model (model.id)}
                 {@const member = members[model.id]}
                 <li>
@@ -781,9 +790,11 @@
                       else selectedId = model.id === selectedId ? undefined : model.id;
                     }}>
                     {#if group}
-                      <PhCheckCircleFill
-                        class={member === "all" ? "text-info" : "opacity-15"}
-                        aria-hidden="true" />
+                      {#if member === "all"}
+                        <PhCheckSquareDuotone class="text-info" aria-hidden="true" />
+                      {:else}
+                        <PhSquareDuotone class="opacity-40" aria-hidden="true" />
+                      {/if}
                     {/if}
                     <span class="grow">{model.name}</span>
                     {#if !wiredIds.includes(model.id)}
@@ -795,11 +806,11 @@
               {/each}
             </ul>
           {:else}
-            <p class="text-gray-500">
+            <Empty>
               No models yet. Add a shape to make one. If you used an earlier version of
               LEDPlayr, your data needs converting first: see "Moving from xLights" in the
               README.
-            </p>
+            </Empty>
           {/if}
         </Panel>
 
@@ -813,7 +824,7 @@
                   : [];
                 chooseGroup(editor?.addGroup(first));
               }}>
-              <PhPlus />
+              <PhPlusCircleDuotone />
               New group
             </button>
           {/snippet}
@@ -821,7 +832,7 @@
             The sequence editor can run one effect across all the models in a group.
           </p>
           {#if editor.current.groups.length > 0}
-            <ul class="menu menu-sm w-full p-0">
+            <ul class="menu menu-sm w-full gap-1 p-0">
               {#each editor.current.groups as g (g.id)}
                 <li>
                   <button

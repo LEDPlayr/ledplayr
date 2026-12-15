@@ -7,7 +7,7 @@ to where it's put right.
 
 | Message | What to do |
 |---|---|
-| The scheduler isn't running, but *schedule* should be on until *time*. | A sequence or test was played by hand, or the scheduler was stopped. Press **Start Scheduler**. |
+| The scheduler isn't running, but *schedule* should be on until *time*. | A sequence or test was played by hand, or the scheduler was stopped. Press **Start the scheduler**. |
 | There's no layout, so nothing can be played. | Make one on the Layout & Groups page, or import one. See [The layout](Layout.md). |
 | *Controller* couldn't be sent to, since *time*: *error* | See [The lights don't light](#the-lights-dont-light). |
 | *Controller* is turned off, so *models* won't light. | Turn it on, on the Controllers page, or wire the models to another. |

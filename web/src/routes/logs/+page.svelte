@@ -91,7 +91,7 @@
         </select>
       </label>
 
-      <button class="btn join-item" onclick={loadLogfiles}>
+      <button class="btn btn-square join-item" onclick={loadLogfiles} aria-label="Refresh">
         <PhArrowsClockwise />
       </button>
     </div>

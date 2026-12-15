@@ -6,13 +6,15 @@
   import PhFilmSlateDuotone from "~icons/ph/film-slate-duotone";
   import PhFireDuotone from "~icons/ph/fire-duotone";
   import PhMusicNotesDuotone from "~icons/ph/music-notes-duotone";
-  import PhPlusDuotone from "~icons/ph/plus-duotone";
+  import PhPlusCircleDuotone from "~icons/ph/plus-circle-duotone";
+  import PhSpinner from "~icons/ph/spinner";
   import PhStackDuotone from "~icons/ph/stack-duotone";
 
   import { onMount } from "svelte";
 
   import { delProject, getProject, listProjects, saveProject } from "#lib/client/index.js";
   import Delete from "#lib/components/Delete.svelte";
+  import Empty from "#lib/components/Empty.svelte";
   import FormDialog from "#lib/components/FormDialog.svelte";
   import { copyName, duplicateProject, projectNameProblem } from "#lib/projectName.js";
   import { bakeSaved } from "#lib/rebake.js";
@@ -190,18 +192,18 @@
           type="submit"
           class="btn btn-primary btn-sm join-item"
           disabled={!newProjectName.trim()}>
-          <PhPlusDuotone />
+          <PhPlusCircleDuotone />
           Create
         </button>
       </form>
-      <button class="btn btn-ghost btn-sm" onclick={loadProjects} aria-label="Refresh">
+      <button class="btn btn-sm btn-square" onclick={loadProjects} aria-label="Refresh">
         <PhArrowsClockwise />
       </button>
     </div>
   </div>
 
   {#if projects.length > 0}
-    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+    <div class="grid grid-cols-1 gap-3 @2xl:grid-cols-2 @5xl:grid-cols-3 @7xl:grid-cols-4">
       {#each projects as p (p.name)}
         <div class="border-base-300 bg-base-100 flex flex-col gap-2 rounded-lg border p-3">
           <div class="flex items-start justify-between gap-2">
@@ -222,7 +224,7 @@
                   onclick={() => bake(p.name)}
                   data-testid="needs-baking">
                   {#if baking?.name === p.name}
-                    <span class="loading loading-spinner loading-xs"></span>
+                    <PhSpinner class="animate-spin" aria-hidden="true" />
                   {:else}
                     <PhFireDuotone />
                   {/if}
@@ -237,8 +239,8 @@
               </button>
               <Delete
                 showText={false}
-                class="btn-sm btn-ghost"
-                callback={() => deleteProject(p.name)}
+                dense
+                ondelete={() => deleteProject(p.name)}
                 aria-label="Delete {p.name}" />
             </div>
           </div>
@@ -268,7 +270,7 @@
       {/each}
     </div>
   {:else}
-    <p class="text-gray-500">No sequence-editor projects yet.</p>
+    <Empty>No projects yet. Name one above and press Create.</Empty>
   {/if}
 </div>
 

@@ -1,6 +1,7 @@
 <script lang="ts">
   import ArrowSquareOut from "~icons/ph/arrow-square-out";
 
+  import { dev } from "$app/env";
   import { asset, resolve } from "$app/paths";
   import { page } from "$app/state";
   import Stats from "./Stats.svelte";
@@ -46,6 +47,13 @@
     },
   ] as const;
 
+  // Only in a dev build, for people changing LEDPlayr
+  const DEVELOPER = {
+    title: "Developer",
+    links: [{ route: "/styleguide", label: "Style Guide" }],
+  } as const;
+  const groups = dev ? [...GROUPS, DEVELOPER] : GROUPS;
+
   /** Whether `href` is the page that's open, or the section it's in, such as a project
    * open in the Sequence Editor. The Dashboard is only its own page. */
   function isCurrent(route: string): boolean {
@@ -59,14 +67,14 @@
 <div class="flex max-h-full min-h-full flex-col">
   <div class="bg-base-200 text-base-content w-80 p-4 text-center">
     <a href={resolve("/")}>
-      <img src={asset("logo.png")} alt="LEDplayr Logo" class="m-auto w-32 md:w-64" />
+      <img src={asset("logo.png")} alt="LEDPlayr logo" class="m-auto w-32 md:w-64" />
     </a>
   </div>
-  <ul class="menu bg-base-200 text-base-content w-80 grow flex-nowrap overflow-auto p-4">
-    {#each GROUPS as group (group.title)}
+  <ul class="menu bg-base-200 text-base-content w-80 grow flex-nowrap gap-1 overflow-auto p-4">
+    {#each groups as group (group.title)}
       <li>
         <h2 class="menu-title">{group.title}</h2>
-        <ul>
+        <ul class="flex flex-col gap-1">
           {#each group.links as link (link.route)}
             {@const current = isCurrent(link.route)}
             <li>
@@ -82,7 +90,7 @@
             <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
             <li>
               <a rel="external" target="_blank" href="/rapidoc">
-                API docs
+                API Docs
                 <ArrowSquareOut class="opacity-60" aria-label="Opens in a new tab" />
               </a>
             </li>

@@ -2,10 +2,10 @@
   import type { Phrase, Timed } from "#lib/lipSync.js";
 
   import PhFloppyDiskDuotone from "~icons/ph/floppy-disk-duotone";
-  import PhTrashDuotone from "~icons/ph/trash-duotone";
 
   import { onMount } from "svelte";
 
+  import Delete from "#lib/components/Delete.svelte";
   import { wordsIn } from "#lib/lipSync.js";
 
   /** Add a phrase of lyrics, or change or delete one. Needs a new one each time it's opened. */
@@ -90,10 +90,8 @@
 
     <div class="flex items-center gap-2">
       {#if phrase}
-        <button class="btn btn-sm btn-error btn-outline" onclick={onDelete}>
-          <PhTrashDuotone />
-          Delete
-        </button>
+        <!-- Undo brings it back, so it doesn't ask -->
+        <Delete confirm={false} ondelete={onDelete} />
       {/if}
       <button class="btn btn-sm ml-auto" onclick={() => dialog?.close()}>Cancel</button>
       <button

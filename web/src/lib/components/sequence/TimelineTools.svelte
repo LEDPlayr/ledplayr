@@ -13,7 +13,7 @@
   import PhHandDuotone from "~icons/ph/hand-duotone";
   import PhMagnetDuotone from "~icons/ph/magnet-duotone";
   import PhMagnifyingGlassDuotone from "~icons/ph/magnifying-glass-duotone";
-  import PhNotePencilDuotone from "~icons/ph/note-pencil-duotone";
+  import PhPencilSimpleDuotone from "~icons/ph/pencil-simple-duotone";
   import PhStackPlusDuotone from "~icons/ph/stack-plus-duotone";
   import PhTimerDuotone from "~icons/ph/timer-duotone";
   import PhTrashDuotone from "~icons/ph/trash-duotone";
@@ -53,7 +53,7 @@
     {#if selection.ids.length === 1}
       <div class="join">
         <ToolButton
-          icon={PhNotePencilDuotone}
+          icon={PhPencilSimpleDuotone}
           label="Edit"
           keys="Enter, or double-click"
           onclick={onOpen} />

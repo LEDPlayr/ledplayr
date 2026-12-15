@@ -55,7 +55,6 @@
     bind:this={canvas}
     width={picture.width}
     height={picture.height}
-    class="bg-base-300 aspect-auto object-contain {cls}"
-    style="image-rendering: pixelated"
+    class="bg-base-300 aspect-auto object-contain [image-rendering:pixelated] {cls}"
     aria-label={picture.name}></canvas>
 {/if}

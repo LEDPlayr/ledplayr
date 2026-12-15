@@ -2,13 +2,13 @@
   import type { Layout } from "#lib/client/index.js";
   import type { BlendMode, Layer, LayerTarget } from "#lib/sequenceProject.js";
 
-  import PhArrowDown from "~icons/ph/arrow-down";
-  import PhArrowUp from "~icons/ph/arrow-up";
+  import PhArrowFatDownDuotone from "~icons/ph/arrow-fat-down-duotone";
+  import PhArrowFatUpDuotone from "~icons/ph/arrow-fat-up-duotone";
   import PhGearDuotone from "~icons/ph/gear-duotone";
-  import PhPlusDuotone from "~icons/ph/plus-duotone";
+  import PhPlusCircleDuotone from "~icons/ph/plus-circle-duotone";
   import PhStackPlusDuotone from "~icons/ph/stack-plus-duotone";
-  import PhTrashDuotone from "~icons/ph/trash-duotone";
 
+  import Delete from "#lib/components/Delete.svelte";
   import { ROW_HEIGHT_PX } from "#lib/timelinePointer.svelte.js";
 
   /** A layer's row in the timeline's left column, with its settings in a popover */
@@ -101,36 +101,39 @@
   <button
     popovertarget="layer-popover-{layer.id}"
     style="anchor-name:--layer-anchor-{layer.id}"
-    class="btn btn-ghost btn-xs"
+    class="btn btn-ghost btn-xs btn-square"
     aria-label="Edit layer">
     <PhGearDuotone />
   </button>
   <button
-    class="btn btn-ghost btn-xs"
+    class="btn btn-ghost btn-xs btn-square"
     aria-label="Add clip ({layer.clips.length} so far)"
     onclick={() => onAddClip()}>
-    <PhPlusDuotone />
+    <PhPlusCircleDuotone />
   </button>
   <button
-    class="btn btn-ghost btn-xs max-sm:hidden"
+    class="btn btn-ghost btn-xs btn-square max-sm:hidden"
     aria-label="Move layer up"
     disabled={index === 0}
     onclick={() => onMove(-1)}>
-    <PhArrowUp />
+    <PhArrowFatUpDuotone />
   </button>
   <button
-    class="btn btn-ghost btn-xs max-sm:hidden"
+    class="btn btn-ghost btn-xs btn-square max-sm:hidden"
     aria-label="Move layer down"
     disabled={index === count - 1}
     onclick={() => onMove(1)}>
-    <PhArrowDown />
+    <PhArrowFatDownDuotone />
   </button>
-  <button
-    class="btn btn-ghost btn-xs max-sm:hidden"
-    aria-label="Remove layer"
-    onclick={() => onRemove()}>
-    <PhTrashDuotone />
-  </button>
+  <!-- Undo brings it back, so it doesn't ask -->
+  <Delete
+    confirm={false}
+    dense
+    size="xs"
+    showText={false}
+    aria-label="Delete layer"
+    class="max-sm:hidden"
+    ondelete={() => onRemove()} />
 </div>
 
 <!-- Anchored to the gear button above via CSS anchor positioning (the
@@ -144,7 +147,7 @@
      utility class of equal specificity loaded later in the cascade
      can win that fight, leaving the "closed" popover still laid out
      in-flow (and able to intercept clicks on whatever's below it,
-     e.g. the Add Layer button) even though it's invisible. All
+     e.g. the Add layer button) even though it's invisible. All
      layout classes live on the inner wrapper instead, which is only
      ever rendered while its ancestor popover is actually open. -->
 <div
@@ -227,14 +230,12 @@
     <!-- On phones, the row only has room for the gear and adding a clip -->
     <div class="flex gap-1 sm:hidden">
       <button class="btn btn-sm grow" disabled={index === 0} onclick={() => onMove(-1)}>
-        <PhArrowUp /> Up
+        <PhArrowFatUpDuotone /> Up
       </button>
       <button class="btn btn-sm grow" disabled={index === count - 1} onclick={() => onMove(1)}>
-        <PhArrowDown /> Down
+        <PhArrowFatDownDuotone /> Down
       </button>
-      <button class="btn btn-sm btn-error btn-soft grow" onclick={() => onRemove()}>
-        <PhTrashDuotone /> Remove
-      </button>
+      <Delete confirm={false} text="Delete layer" class="grow" ondelete={() => onRemove()} />
     </div>
   </div>
 </div>

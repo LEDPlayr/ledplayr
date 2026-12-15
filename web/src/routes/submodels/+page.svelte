@@ -5,6 +5,8 @@
   import { Canvas } from "@threlte/core";
   import { onMount } from "svelte";
 
+  import Delete from "#lib/components/Delete.svelte";
+  import Empty from "#lib/components/Empty.svelte";
   import Panel from "#lib/components/Panel.svelte";
   import SubmodelPicker from "#lib/components/SubmodelPicker.svelte";
   import {
@@ -15,6 +17,7 @@
     updateLayout,
   } from "#lib/layout.js";
   import { shapeOf, strandName } from "#lib/shapes/shape.js";
+  import { STAGE } from "#lib/stage.js";
   import { newId, notify } from "#lib/utils.js";
   import { page } from "$app/state";
 
@@ -186,7 +189,7 @@
 <div class="flex flex-col gap-4 p-5">
   <h1 class="text-2xl">Submodels</h1>
 
-  <div class="grid grid-cols-1 gap-4 lg:grid-cols-[20rem_1fr]">
+  <div class="grid grid-cols-1 gap-4 @5xl:grid-cols-[20rem_1fr]">
     <Panel title="Submodels">
       <div class="flex flex-col gap-3">
         <label class="select select-sm">
@@ -207,7 +210,7 @@
           <div class="flex flex-col gap-1">
             <span class="text-sm opacity-70">Submodels of {selectedModel.name}</span>
             {#if selectedModel.submodels.length === 0}
-              <span class="text-sm opacity-50">None yet</span>
+              <Empty>No submodels yet. Name one and press Start selecting.</Empty>
             {/if}
             {#each selectedModel.submodels as s (s.id)}
               <div class="flex items-center gap-2">
@@ -221,7 +224,12 @@
                   onclick={() => edit(s)}>
                   {s.name} ({submodelNodes(selectedModel, s).length} lights)
                 </button>
-                <button class="btn btn-ghost btn-xs" onclick={() => remove(s)}>Delete</button>
+                <Delete
+                  size="xs"
+                  dense
+                  showText={false}
+                  aria-label="Delete {s.name}"
+                  ondelete={() => remove(s)} />
               </div>
             {/each}
           </div>
@@ -296,7 +304,7 @@
                 {/if}
               </p>
               <button class="btn btn-ghost btn-sm" onclick={() => (editingNodes = new Set())}>
-                Clear Selection
+                Clear selection
               </button>
               <div class="flex gap-2">
                 <button class="btn btn-primary btn-sm" onclick={save}>Save</button>
@@ -311,7 +319,7 @@
                 bind:value={newSubmodelName}
                 onkeydown={(e) => e.key === "Enter" && startNew()} />
             </label>
-            <button class="btn btn-sm" onclick={startNew}>Start Selecting</button>
+            <button class="btn btn-sm" onclick={startNew}>Start selecting</button>
           {/if}
         {/if}
       </div>
@@ -348,13 +356,13 @@
           <div
             class="pointer-events-none absolute bottom-2 left-2 flex flex-wrap gap-3 rounded-sm bg-neutral-900/70 px-2 py-1 text-xs text-neutral-200">
             {#if editing}
-              <span><span class="text-[#00ff99]">●</span> {editing.name}</span>
+              <span><span style:color={STAGE.selected}>●</span> {editing.name}</span>
             {/if}
             <span>
-              <span class="text-[#ff8c00]">●</span> In {editing ? "another" : "a"} submodel
+              <span style:color={STAGE.other}>●</span> In {editing ? "another" : "a"} submodel
             </span>
-            <span><span class="text-[#4088ff]">●</span> Pointed at</span>
-            <span><span class="text-neutral-400">●</span> In none</span>
+            <span><span style:color={STAGE.pointedAt}>●</span> Pointed at</span>
+            <span><span style:color={STAGE.none}>●</span> In none</span>
           </div>
         {:else}
           <div class="flex h-full items-center justify-center text-neutral-400">

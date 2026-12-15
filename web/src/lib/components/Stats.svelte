@@ -1,23 +1,5 @@
 <script lang="ts">
-  import PhPlayDuotone from "~icons/ph/play-duotone";
-  import PhSpinner from "~icons/ph/spinner";
-  import PhStopDutone from "~icons/ph/stop-duotone";
-
-  import { startScheduler, stop } from "#lib/client/index.js";
   import { playerStatus, sysInfo } from "#lib/stores.js";
-  import { isPlaying, updateStatus } from "#lib/utils.js";
-
-  const toggleScheduler = async () => {
-    const playing = isPlaying($playerStatus);
-
-    if (playing === true) {
-      await stop();
-      await updateStatus();
-    } else if (playing === false) {
-      await startScheduler();
-      await updateStatus();
-    }
-  };
 </script>
 
 <div class="w-full">
@@ -37,13 +19,4 @@
     <span class="grow font-semibold">Status:</span>
     <span class="capitalize">{$playerStatus}</span>
   </div>
-  <button type="button" class="btn btn-neutral btn-sm m-2" onclick={toggleScheduler}>
-    {#if isPlaying($playerStatus) === true}
-      <PhStopDutone /> Stop Scheduler
-    {:else if isPlaying($playerStatus) === false}
-      <PhPlayDuotone /> Start Scheduler
-    {:else}
-      <PhSpinner class="animate-spin" /> Pending
-    {/if}
-  </button>
 </div>

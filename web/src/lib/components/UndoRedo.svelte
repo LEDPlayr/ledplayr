@@ -1,6 +1,6 @@
 <script lang="ts">
-  import PhArrowClockwise from "~icons/ph/arrow-clockwise";
-  import PhArrowCounterClockwise from "~icons/ph/arrow-counter-clockwise";
+  import PhArrowArcLeftDuotone from "~icons/ph/arrow-arc-left-duotone";
+  import PhArrowArcRightDuotone from "~icons/ph/arrow-arc-right-duotone";
 
   interface Props {
     canUndo: boolean;
@@ -12,10 +12,10 @@
 </script>
 
 <button class="btn btn-sm" disabled={!canUndo} onclick={onUndo} title="Ctrl+Z">
-  <PhArrowCounterClockwise />
+  <PhArrowArcLeftDuotone />
   Undo
 </button>
 <button class="btn btn-sm" disabled={!canRedo} onclick={onRedo} title="Ctrl+Shift+Z">
-  <PhArrowClockwise />
+  <PhArrowArcRightDuotone />
   Redo
 </button>

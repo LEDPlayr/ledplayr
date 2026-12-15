@@ -3,14 +3,15 @@
 
   import PhArrowsClockwise from "~icons/ph/arrows-clockwise";
   import PhDownloadSimple from "~icons/ph/download-simple";
-  import PhTrashDuotone from "~icons/ph/trash-duotone";
   import PhUploadSimple from "~icons/ph/upload-simple";
   import PhWarningDuotone from "~icons/ph/warning-duotone";
 
   import { onMount } from "svelte";
 
+  import { ask } from "#lib/ask.svelte.js";
   import { delPicture, listPictures, picturesUsed } from "#lib/client/index.js";
   import Delete from "#lib/components/Delete.svelte";
+  import Empty from "#lib/components/Empty.svelte";
   import Panel from "#lib/components/Panel.svelte";
   import PicturePreview from "#lib/components/PicturePreview.svelte";
   import { commonName, faceOf, frameShape, MOUTH_SHAPES } from "#lib/faces.js";
@@ -86,15 +87,19 @@
     }
   }
 
-  const replacing = (name: string) =>
+  /** Whether to go ahead with a picture called `name`, asking first if there's one already */
+  const replacing = async (name: string) =>
     !pictures.some((p) => p.name === name) ||
-    confirm(`There's already a picture called ${name}. Replace it?`);
+    (await ask({
+      message: `There's already a picture called ${name}. Replace it?`,
+      yes: "Replace it",
+    }));
 
   async function upload(event: Event) {
     event.preventDefault();
     if (canPutTogether && together) {
       const name = pictureName(togetherName);
-      if (replacing(name)) await convert(name, files, size);
+      if (await replacing(name)) await convert(name, files, size);
       files = [];
       if (input) input.value = "";
       await load();
@@ -102,11 +107,7 @@
     }
     for (const file of files) {
       const name = pictureName(file.name);
-      if (
-        pictures.some((p) => p.name === name) &&
-        !confirm(`There's already a picture called ${name}. Replace it?`)
-      )
-        continue;
+      if (!(await replacing(name))) continue;
       await convert(name, file, size);
     }
     files = [];
@@ -179,7 +180,10 @@
         <progress class="progress progress-primary w-full" value={working.fraction} max="1"
         ></progress>
       {:else}
-        <button type="submit" class="btn btn-primary w-fit" disabled={files.length === 0}>
+        <button
+          type="submit"
+          class="btn btn-primary btn-sm w-fit"
+          disabled={files.length === 0}>
           <PhUploadSimple /> Upload
         </button>
       {/if}
@@ -188,9 +192,9 @@
 
   <Panel title="Pictures">
     {#if pictures.length === 0}
-      <p class="text-base-content/70">No pictures yet.</p>
+      <Empty>No pictures yet. Choose some files above and press Upload.</Empty>
     {:else}
-      <ul class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <ul class="grid grid-cols-1 gap-4 @3xl:grid-cols-2 @7xl:grid-cols-3">
         {#each pictures as picture (picture.name)}
           <li class="bg-base-200 rounded-box flex gap-3 p-3">
             <PicturePreview {picture} class="size-32 shrink-0" />
@@ -230,9 +234,7 @@
                     ? `, missing ${face.missing.join(", ")}`
                     : ""}
                 </span>
-                <span
-                  class="flex flex-wrap gap-0.5"
-                  aria-label="Mouth shapes of {picture.name}">
+                <span class="flex flex-wrap gap-1" aria-label="Mouth shapes of {picture.name}">
                   {#each MOUTH_SHAPES as shape (shape)}
                     <span
                       class={[
@@ -276,18 +278,18 @@
                   </button>
                 </div>
                 {#if projectsOf(picture).length > 0}
-                  <button
-                    class="btn btn-error btn-xs btn-square"
-                    title="Delete"
-                    aria-label="Delete {picture.name}"
-                    onclick={() => (confirming = picture.name)}>
-                    <PhTrashDuotone />
-                  </button>
+                  <!-- Asks below, saying which projects use it -->
+                  <Delete
+                    confirm={false}
+                    showText={false}
+                    size="xs"
+                    ondelete={() => (confirming = picture.name)}
+                    aria-label="Delete {picture.name}" />
                 {:else}
                   <Delete
                     showText={false}
-                    class="btn-xs btn-square"
-                    callback={() => remove(picture)}
+                    size="xs"
+                    ondelete={() => remove(picture)}
                     aria-label="Delete {picture.name}" />
                 {/if}
               </div>
@@ -304,9 +306,7 @@
                     <button class="btn btn-sm" onclick={() => (confirming = undefined)}>
                       Keep it
                     </button>
-                    <button class="btn btn-sm btn-error" onclick={() => remove(picture)}>
-                      Delete anyway
-                    </button>
+                    <Delete yes text="Delete anyway" ondelete={() => remove(picture)} />
                   </div>
                 </div>
               {/if}

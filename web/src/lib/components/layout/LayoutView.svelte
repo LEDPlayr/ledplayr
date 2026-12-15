@@ -13,6 +13,7 @@
   import { indexLayout, modelOfNode } from "#lib/layout.js";
   import { LightMarkerMaterial, LightMaterial } from "#lib/lightMaterial.js";
   import { shapeOf } from "#lib/shapes/shape.js";
+  import { STAGE } from "#lib/stage.js";
 
   interface Props {
     layout: Layout;
@@ -72,11 +73,6 @@
       : undefined,
   );
 
-  const SELECTED = "#00ff99";
-  const UNSELECTED = "#ffd9a0";
-  const MEMBER = "#38bdf8";
-
-  const GHOST = "#e879f9";
   /** How far out from the house traced points are, in metres */
   const STAND_OFF = 0.02;
 
@@ -84,8 +80,8 @@
     tracing && new BufferGeometry().setFromPoints(tracing.map((p) => new Vector3(...p))),
   );
 
-  const FIRST = new Color("#3b82f6");
-  const LAST = new Color("#facc15");
+  const FIRST = new Color(STAGE.first);
+  const LAST = new Color(STAGE.last);
 
   // Nodes are only replaced when a model changes shape, so moving a model
   // doesn't upload its lights to the graphics card again
@@ -191,7 +187,7 @@
           <T
             is={LightMarkerMaterial}
             size={0.14}
-            color="#ffffff"
+            color={STAGE.bright}
             depthWrite={false}
             toneMapped={false} />
         </T.Points>
@@ -202,10 +198,10 @@
             is={LightMaterial}
             size={model.id === selectedId ? 0.08 : 0.06}
             color={model.id === selectedId
-              ? SELECTED
+              ? STAGE.selected
               : members[model.id] === "all"
-                ? MEMBER
-                : UNSELECTED} />
+                ? STAGE.member
+                : STAGE.unselected} />
         </T.Points>
       {/if}
 
@@ -213,14 +209,14 @@
       {#if Array.isArray(part)}
         <T.Points renderOrder={3}>
           <T is={geometry(part.map((i) => nodes[i]).filter((n) => n !== undefined))} />
-          <T is={LightMaterial} size={0.07} color={MEMBER} />
+          <T is={LightMaterial} size={0.07} color={STAGE.member} />
         </T.Points>
       {/if}
 
       {#if model.id === selectedId && highlighted.length > 0}
         <T.Points renderOrder={3}>
           <T is={geometry(highlighted.map((i) => nodes[i]).filter((n) => n !== undefined))} />
-          <T is={LightMaterial} size={0.11} color="#ffffff" toneMapped={false} />
+          <T is={LightMaterial} size={0.11} color={STAGE.bright} toneMapped={false} />
         </T.Points>
       {/if}
 
@@ -243,21 +239,25 @@
       rotation={ghost.placement.rotation}
       renderOrder={1}>
       <T is={geometry(ghost.nodes)} />
-      <T is={LightMaterial} size={0.06} color={GHOST} toneMapped={false} />
+      <T is={LightMaterial} size={0.06} color={STAGE.ghost} toneMapped={false} />
     </T.Points>
   {/if}
 
   {#if traced}
     <T.Line renderOrder={3}>
       <T is={traced} />
-      <T.LineBasicMaterial color="#ffffff" depthTest={false} transparent toneMapped={false} />
+      <T.LineBasicMaterial
+        color={STAGE.bright}
+        depthTest={false}
+        transparent
+        toneMapped={false} />
     </T.Line>
     <T.Points renderOrder={4}>
       <T is={traced} />
       <T
         is={LightMarkerMaterial}
         size={1}
-        color="#38bdf8"
+        color={STAGE.member}
         depthTest={false}
         transparent
         toneMapped={false} />
@@ -267,7 +267,7 @@
   {#if showOrder}
     <T.LineSegments>
       <T is={links} />
-      <T.LineBasicMaterial color="#ffffff" toneMapped={false} />
+      <T.LineBasicMaterial color={STAGE.bright} toneMapped={false} />
     </T.LineSegments>
   {/if}
 

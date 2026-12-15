@@ -94,8 +94,8 @@
 <div class="flex flex-col gap-4 p-5">
   <h1 class="text-2xl">Dashboard</h1>
 
-  <div class="grid gap-4 lg:grid-cols-2">
-    <div class="lg:col-span-2">
+  <div class="grid gap-4 @5xl:grid-cols-2">
+    <div class="@5xl:col-span-2">
       <Panel title="Needs Attention">
         {#if !problems}
           <p class="opacity-60">Checking…</p>
@@ -116,10 +116,10 @@
                 </span>
                 {#if problem.kind === "scheduler_stopped"}
                   <button
-                    class="btn btn-primary btn-xs"
+                    class="btn btn-secondary btn-xs"
                     disabled={busy}
                     onclick={() => act(() => startScheduler())}>
-                    <PhPlayDuotone /> Start Scheduler
+                    <PhPlayDuotone /> Start the scheduler
                   </button>
                 {:else if problem.link}
                   <a class="link text-sm" href={resolve(problem.link as "/")}>
@@ -161,16 +161,19 @@
 
           <div class="flex flex-wrap gap-2">
             {#if now.status !== "stopped"}
-              <button class="btn btn-sm" disabled={busy} onclick={() => act(() => stop())}>
+              <button
+                class="btn btn-secondary btn-sm"
+                disabled={busy}
+                onclick={() => act(() => stop())}>
                 <PhStopDuotone /> Stop
               </button>
             {/if}
             {#if now.status !== "scheduler"}
               <button
-                class="btn btn-primary btn-sm"
+                class="btn btn-secondary btn-sm"
                 disabled={busy}
                 onclick={() => act(() => startScheduler())}>
-                <PhPlayDuotone /> Start Scheduler
+                <PhPlayDuotone /> Start the scheduler
               </button>
             {/if}
           </div>

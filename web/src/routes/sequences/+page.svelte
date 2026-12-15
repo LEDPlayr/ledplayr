@@ -6,7 +6,7 @@
   import PhCheckFatDuotone from "~icons/ph/check-fat-duotone";
   import PhClockCountdownDuotone from "~icons/ph/clock-countdown-duotone";
   import PhFireDuotone from "~icons/ph/fire-duotone";
-  import PhNotePencilDuotone from "~icons/ph/note-pencil-duotone";
+  import PhPencilSimpleDuotone from "~icons/ph/pencil-simple-duotone";
   import PhPlayDuotone from "~icons/ph/play-duotone";
   import PhUploadSimple from "~icons/ph/upload-simple";
   import PhWarningDuotone from "~icons/ph/warning-duotone";
@@ -22,6 +22,7 @@
     runSequence,
     updateSequence,
   } from "#lib/client/index.js";
+  import Empty from "#lib/components/Empty.svelte";
   import FormDialog from "#lib/components/FormDialog.svelte";
   import Panel from "#lib/components/Panel.svelte";
   import { formatDuration, sequenceName } from "#lib/nowPlaying.js";
@@ -170,7 +171,7 @@
   <h1 class="text-2xl">Sequences</h1>
 
   {#if outOfDate.length > 0}
-    <Panel title="Out of date">
+    <Panel title="Out of Date">
       <p class="mb-3 text-sm">
         The layout may have changed since these were baked:
         <b>{outOfDate.map((s) => sequenceName(s.name)).join(", ")}</b>
@@ -193,7 +194,7 @@
   <Panel title="Sequences">
     {#snippet headerRight()}
       <div class="flex gap-2">
-        <button class="btn btn-sm" onclick={loadSequences} aria-label="Refresh">
+        <button class="btn btn-sm btn-square" onclick={loadSequences} aria-label="Refresh">
           <PhArrowsClockwise />
         </button>
         <button class="btn btn-primary btn-sm" onclick={openUpload}>
@@ -241,7 +242,7 @@
               </td>
               <td class="grid grid-cols-2 gap-2 sm:table-cell sm:w-28 sm:whitespace-nowrap">
                 <button
-                  class="btn btn-sm"
+                  class="btn btn-secondary btn-sm"
                   onclick={() => playSequence(row.name)}
                   aria-label="Play {sequenceName(row.name)}">
                   <PhPlayDuotone /> <span class="sm:hidden">Play</span>
@@ -250,7 +251,7 @@
                   class="btn btn-sm"
                   onclick={() => editSequence(row)}
                   aria-label="Edit {sequenceName(row.name)}">
-                  <PhNotePencilDuotone /> <span class="sm:hidden">Edit</span>
+                  <PhPencilSimpleDuotone /> <span class="sm:hidden">Edit</span>
                 </button>
               </td>
             </tr>
@@ -258,13 +259,13 @@
         </tbody>
       </table>
     {:else}
-      <p class="italic">
+      <Empty>
         No sequences yet. Upload one, or bake one in the <a
           class="link"
           href={resolve("/editor")}>
           Sequence Editor
         </a>.
-      </p>
+      </Empty>
     {/if}
   </Panel>
 </div>
@@ -311,7 +312,7 @@
   onDelete={deleteSequence}>
   {#if editing}
     {#if editing.out_of_date}
-      <div role="alert" class="alert alert-warning">
+      <div role="alert" class="alert alert-warning alert-soft">
         <span>
           The layout may have changed since this was baked from <b>{editing.source_project}</b>.
         </span>

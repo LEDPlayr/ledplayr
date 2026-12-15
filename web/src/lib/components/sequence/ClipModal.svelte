@@ -4,8 +4,8 @@
   import type { Clip, Layer } from "#lib/sequenceProject.js";
 
   import PhFloppyDiskDuotone from "~icons/ph/floppy-disk-duotone";
-  import PhTrashDuotone from "~icons/ph/trash-duotone";
 
+  import Delete from "#lib/components/Delete.svelte";
   import ClipForm from "#lib/components/sequence/ClipForm.svelte";
   import { resolveTarget, targetNodeSets } from "#lib/sequenceCompositor.js";
 
@@ -109,10 +109,8 @@
 
     <div class="border-base-300 flex items-center gap-2 border-t px-6 py-4">
       {#if target?.clip}
-        <button class="btn btn-sm btn-error btn-outline" onclick={onDelete}>
-          <PhTrashDuotone />
-          Delete
-        </button>
+        <!-- Undo brings it back, so it doesn't ask -->
+        <Delete confirm={false} ondelete={onDelete} />
       {/if}
       <button class="btn btn-sm ml-auto" onclick={() => dialogEl?.close()}>Cancel</button>
       <button

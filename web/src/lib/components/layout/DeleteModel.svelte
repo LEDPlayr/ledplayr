@@ -1,9 +1,8 @@
 <script lang="ts">
   import type { Layout, Model } from "#lib/client/index.js";
 
-  import PhTrashDuotone from "~icons/ph/trash-duotone";
-
   import { getProject, listProjects } from "#lib/client/index.js";
+  import Delete from "#lib/components/Delete.svelte";
   import { normalizeProject } from "#lib/sequenceProject.js";
 
   /** A delete button that first shows what uses the model. */
@@ -47,10 +46,8 @@
   }
 </script>
 
-<button class="btn btn-sm btn-error btn-outline" onclick={open}>
-  <PhTrashDuotone />
-  Delete
-</button>
+<!-- Asks in its own dialog, which says what uses it -->
+<Delete confirm={false} ondelete={open} />
 
 <dialog bind:this={dialog} class="modal">
   <div class="modal-box">
@@ -67,7 +64,7 @@
         <li>It will be removed from these groups: {groups.map((g) => g.name).join(", ")}.</li>
       {/if}
       {#if projects === undefined}
-        <li class="opacity-60">Checking your projects...</li>
+        <li class="opacity-60">Checking your projects…</li>
       {:else if projects.length > 0}
         <li>
           These projects have layers for it, which will stop working: {projects.join(", ")}.
@@ -81,14 +78,12 @@
 
     <div class="modal-action">
       <button class="btn btn-sm" onclick={() => dialog?.close()}>Cancel</button>
-      <button
-        class="btn btn-sm btn-error"
-        onclick={() => {
+      <Delete
+        yes
+        ondelete={() => {
           dialog?.close();
           onDelete();
-        }}>
-        Delete
-      </button>
+        }} />
     </div>
   </div>
 </dialog>

@@ -1,18 +1,19 @@
 <script lang="ts">
   import type { Playlist } from "#lib/client/index.js";
 
-  import PhArrowFatDown from "~icons/ph/arrow-fat-down";
-  import PhArrowFatUp from "~icons/ph/arrow-fat-up";
+  import PhArrowFatDownDuotone from "~icons/ph/arrow-fat-down-duotone";
+  import PhArrowFatUpDuotone from "~icons/ph/arrow-fat-up-duotone";
   import PhArrowsClockwise from "~icons/ph/arrows-clockwise";
-  import PhLinkBreakDuotone from "~icons/ph/link-break-duotone";
-  import PhLinkDuotone from "~icons/ph/link-duotone";
-  import PhNotePencilDuotone from "~icons/ph/note-pencil-duotone";
+  import PhLink from "~icons/ph/link";
+  import PhLinkBreak from "~icons/ph/link-break";
+  import PhPencilSimpleDuotone from "~icons/ph/pencil-simple-duotone";
   import PhPlayDuotone from "~icons/ph/play-duotone";
-  import PhPlusDuotone from "~icons/ph/plus-duotone";
+  import PhPlusCircleDuotone from "~icons/ph/plus-circle-duotone";
   import PhXBold from "~icons/ph/x-bold";
 
   import { onMount } from "svelte";
 
+  import { ask } from "#lib/ask.svelte.js";
   import {
     delPlaylist,
     detachPlaylist,
@@ -22,6 +23,7 @@
     runPlaylist,
     updatePlaylist,
   } from "#lib/client/index.js";
+  import Empty from "#lib/components/Empty.svelte";
   import FormDialog from "#lib/components/FormDialog.svelte";
   import Panel from "#lib/components/Panel.svelte";
   import { formatDuration, sequenceName } from "#lib/nowPlaying.js";
@@ -160,9 +162,11 @@
     if (editingName === undefined || !editing.source_project) return;
     const project = editing.source_project;
     if (
-      !confirm(
-        `Baking ${project} won't change ${editingName} any more, and makes a new playlist instead. Detach it?`,
-      )
+      !(await ask({
+        message: `Detach ${editingName} from ${project}?`,
+        detail: `Baking ${project} won't change ${editingName} any more, and makes a new playlist instead.`,
+        yes: "Detach it",
+      }))
     )
       return;
     const { error } = await detachPlaylist({ path: { playlist: editingName } });
@@ -209,11 +213,11 @@
   <Panel title="Playlists">
     {#snippet headerRight()}
       <div class="flex gap-2">
-        <button class="btn btn-sm" onclick={loadPlaylists} aria-label="Refresh">
+        <button class="btn btn-sm btn-square" onclick={loadPlaylists} aria-label="Refresh">
           <PhArrowsClockwise />
         </button>
         <button class="btn btn-primary btn-sm" onclick={addPlaylist}>
-          <PhPlusDuotone /> New playlist
+          <PhPlusCircleDuotone /> New playlist
         </button>
       </div>
     {/snippet}
@@ -239,11 +243,12 @@
                 <span>
                   {row.name}
                   {#if row.source_project}
+                    <!-- A long name is cut short; the title has all of it -->
                     <span
-                      class="badge badge-sm badge-ghost ml-1"
+                      class="badge badge-sm badge-ghost ml-1 max-w-48"
                       title="Made from the project {row.source_project}">
-                      <PhLinkDuotone />
-                      {row.source_project}
+                      <PhLink class="shrink-0" />
+                      <span class="truncate">{row.source_project}</span>
                     </span>
                   {/if}
                   {#if row.description}
@@ -265,7 +270,7 @@
               </td>
               <td class="grid grid-cols-2 gap-2 sm:table-cell sm:w-28 sm:whitespace-nowrap">
                 <button
-                  class="btn btn-sm"
+                  class="btn btn-secondary btn-sm"
                   onclick={() => playPlaylist(row.name)}
                   aria-label="Play {row.name}">
                   <PhPlayDuotone /> <span class="sm:hidden">Play</span>
@@ -274,7 +279,7 @@
                   class="btn btn-sm"
                   onclick={() => editPlaylist(row)}
                   aria-label="Edit {row.name}">
-                  <PhNotePencilDuotone /> <span class="sm:hidden">Edit</span>
+                  <PhPencilSimpleDuotone /> <span class="sm:hidden">Edit</span>
                 </button>
               </td>
             </tr>
@@ -282,7 +287,7 @@
         </tbody>
       </table>
     {:else}
-      <p class="italic">No playlists yet. Press New playlist to make one.</p>
+      <Empty>No playlists yet. Press New playlist to make one.</Empty>
     {/if}
   </Panel>
 </div>
@@ -322,7 +327,7 @@
 
   {#if linked}
     <div class="alert alert-info alert-soft text-sm" data-testid="linked">
-      <PhLinkDuotone class="size-5 shrink-0" />
+      <PhLink class="size-5 shrink-0" />
       <span class="grow">
         Made from <b>{editing.source_project}</b>, from its markers, so its sequences change in
         the editor, and baking it updates them.
@@ -334,7 +339,7 @@
           Open {editing.source_project}
         </a>
         <button type="button" class="btn btn-sm" onclick={detach}>
-          <PhLinkBreakDuotone /> Detach
+          <PhLinkBreak /> Detach
         </button>
       </div>
     </div>
@@ -398,7 +403,7 @@
                 disabled={i === 0}
                 onclick={() => move(i, i - 1)}
                 aria-label="Move {sequenceName(entry.sequence)} up">
-                <PhArrowFatUp />
+                <PhArrowFatUpDuotone />
               </button>
               <button
                 type="button"
@@ -406,7 +411,7 @@
                 disabled={i === editing.entries.length - 1}
                 onclick={() => move(i, i + 1)}
                 aria-label="Move {sequenceName(entry.sequence)} down">
-                <PhArrowFatDown />
+                <PhArrowFatDownDuotone />
               </button>
               <button
                 type="button"
@@ -420,7 +425,7 @@
         {/each}
       </ul>
     {:else}
-      <p class="text-sm italic opacity-70">Nothing in it yet.</p>
+      <Empty>Nothing in it yet. Choose a sequence below and press Add.</Empty>
     {/if}
 
     {#if !linked}
@@ -439,7 +444,7 @@
           class="btn btn-sm join-item"
           disabled={!sequenceToAdd}
           onclick={addSequence}>
-          <PhPlusDuotone /> Add
+          <PhPlusCircleDuotone /> Add
         </button>
       </div>
     {/if}

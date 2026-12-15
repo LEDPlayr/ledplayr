@@ -4,12 +4,13 @@
   import PhArrowsClockwise from "~icons/ph/arrows-clockwise";
   import PhCopyDuotone from "~icons/ph/copy-duotone";
   import PhKeyDuotone from "~icons/ph/key-duotone";
-  import PhNotePencilDuotone from "~icons/ph/note-pencil-duotone";
+  import PhPencilSimpleDuotone from "~icons/ph/pencil-simple-duotone";
   import PhPlayDuotone from "~icons/ph/play-duotone";
-  import PhPlusDuotone from "~icons/ph/plus-duotone";
+  import PhPlusCircleDuotone from "~icons/ph/plus-circle-duotone";
 
   import { onMount } from "svelte";
 
+  import { ask } from "#lib/ask.svelte.js";
   import {
     ago,
     choiceOf,
@@ -32,6 +33,7 @@
     tryPress,
     updateButton,
   } from "#lib/client/index.js";
+  import Empty from "#lib/components/Empty.svelte";
   import FormDialog from "#lib/components/FormDialog.svelte";
   import Panel from "#lib/components/Panel.svelte";
   import { notify } from "#lib/utils.js";
@@ -140,8 +142,12 @@
 
   async function replaceKey() {
     if (!editingButton) return;
-    if (!confirm(`Give ${nameOf(editingButton)} a new key? The old one stops working at once.`))
-      return;
+    const yes = await ask({
+      message: `Give ${nameOf(editingButton)} a new key?`,
+      detail: "The old one stops working at once.",
+      yes: "New key",
+    });
+    if (!yes || !editingButton) return;
     const { data, error } = await newButtonKey({ path: { button: editingButton.id } });
     if (error || !data) {
       notify(`${error?.error ?? "The key wasn't replaced"}`, "error");
@@ -197,7 +203,7 @@
 <div class="flex flex-col gap-4 p-5">
   <div class="flex items-center gap-2">
     <h1 class="grow text-2xl">Buttons</h1>
-    <button class="btn btn-sm" onclick={refresh} aria-label="Refresh">
+    <button class="btn btn-sm btn-square" onclick={refresh} aria-label="Refresh">
       <PhArrowsClockwise />
     </button>
   </div>
@@ -227,7 +233,7 @@
               class="btn btn-primary btn-sm"
               onclick={() => add(group.receiver)}
               aria-label="Add a button to {whereOf(group.receiver)}">
-              <PhPlusDuotone /> Add button
+              <PhPlusCircleDuotone /> Add button
             </button>
           {/if}
         </div>
@@ -301,7 +307,7 @@
                     onclick={() => edit(row)}
                     class="btn btn-sm w-full sm:w-auto"
                     aria-label="Edit {nameOf(row)}">
-                    <PhNotePencilDuotone /> <span class="sm:hidden">Edit</span>
+                    <PhPencilSimpleDuotone /> <span class="sm:hidden">Edit</span>
                   </button>
                 </td>
               </tr>
@@ -309,7 +315,7 @@
           </tbody>
         </table>
       {:else if !group.gone}
-        <p class="italic">No buttons yet.</p>
+        <Empty>No buttons yet. Press Add button to make one.</Empty>
       {/if}
     </Panel>
   {/each}
@@ -410,7 +416,7 @@
       {#if editingButton}
         <button
           type="button"
-          class="btn btn-square"
+          class="btn btn-secondary btn-square"
           onclick={() => tryIt(kind)}
           title="Try it: saves, then does what a {label.toLowerCase()} does"
           aria-label="Try a {label.toLowerCase()}">

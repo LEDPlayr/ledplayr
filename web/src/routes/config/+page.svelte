@@ -1,8 +1,10 @@
 <script lang="ts">
   import type { AudioDevice, BluetoothDevice, Volume } from "#lib/client/index.js";
 
-  import PhSpeakerHigh from "~icons/ph/speaker-high";
-  import PhSpeakerSlash from "~icons/ph/speaker-slash";
+  import PhArrowsClockwise from "~icons/ph/arrows-clockwise";
+  import PhSpeakerHighDuotone from "~icons/ph/speaker-high-duotone";
+  import PhSpeakerSlashDuotone from "~icons/ph/speaker-slash-duotone";
+  import PhSpinner from "~icons/ph/spinner";
 
   import { onDestroy, onMount } from "svelte";
 
@@ -221,7 +223,7 @@
   <h1 class="text-2xl">Settings</h1>
 
   <Panel title="System">
-    <dl class="grid w-fit grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm" data-testid="system">
+    <dl class="grid w-fit grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm" data-testid="system">
       <dt class="font-semibold">LEDPlayr</dt>
       <dd>
         {$sysInfo?.version ?? "Unknown"} ·
@@ -240,11 +242,13 @@
 
   <Panel title="Time & Timezone">
     <div class="mb-4">
-      <p class="text-sm text-gray-600">Server Time: {serverTime} ({serverTimezone})</p>
+      <p class="text-base-content/70 text-sm">Server Time: {serverTime} ({serverTimezone})</p>
     </div>
 
     <div class="mb-4">
-      <p class="text-sm text-gray-600">Browser Time: {browserTime} ({browserTimezone})</p>
+      <p class="text-base-content/70 text-sm">
+        Browser Time: {browserTime} ({browserTimezone})
+      </p>
     </div>
 
     <div class="mt-2 w-full max-w-xs">
@@ -285,20 +289,22 @@
       </select>
     </div>
 
-    <button class="btn btn-primary mt-4" onclick={handleSubmit}> Set Time and Timezone </button>
+    <button class="btn btn-primary btn-sm mt-4" onclick={handleSubmit}>
+      Set time and timezone
+    </button>
   </Panel>
 
   <Panel title="Bluetooth Devices" collapsible>
     <div class="mb-4 w-full max-w-xs">
       <button
-        class="btn btn-outline"
+        class="btn btn-outline btn-sm"
         onclick={scanBluetoothDevices}
         disabled={scanningBluetooth}>
         {#if scanningBluetooth}
-          <span class="loading loading-spinner loading-sm"></span>
-          Scanning...
+          <PhSpinner class="animate-spin" aria-hidden="true" />
+          Scanning…
         {:else}
-          Scan for Devices
+          Scan for devices
         {/if}
       </button>
     </div>
@@ -319,15 +325,14 @@
               <td>{device.name || "Unknown"}</td>
               <td>{device.mac_address}</td>
               <td>
-                <span class="badge {device.connected ? 'badge-success' : 'badge-neutral'}">
+                <span
+                  class="badge badge-sm {device.connected ? 'badge-success' : 'badge-neutral'}">
                   {device.connected ? "Connected" : "Disconnected"}
                 </span>
               </td>
               <td>
                 {#if device.connected}
-                  <button
-                    class="btn btn-sm btn-error"
-                    onclick={() => disconnectBT(device.mac_address)}>
+                  <button class="btn btn-sm" onclick={() => disconnectBT(device.mac_address)}>
                     Disconnect
                   </button>
                 {:else}
@@ -359,7 +364,13 @@
               <option value={device.name}>{device.name}</option>
             {/each}
           </select>
-          <button class="btn btn-outline" onclick={scanAudioDevices}>Refresh</button>
+          <button
+            class="btn btn-square"
+            onclick={scanAudioDevices}
+            aria-label="Refresh the audio outputs"
+            title="Refresh">
+            <PhArrowsClockwise />
+          </button>
         </div>
       </div>
 
@@ -375,12 +386,12 @@
             {#if volume.muted != null}
               <button
                 class="btn btn-square btn-sm"
-                class:btn-error={volume.muted}
+                class:btn-warning={volume.muted}
                 title={volume.muted ? "Unmute" : "Mute"}
                 aria-label={volume.muted ? "Unmute" : "Mute"}
                 aria-pressed={volume.muted}
                 onclick={toggleMute}>
-                {#if volume.muted}<PhSpeakerSlash />{:else}<PhSpeakerHigh />{/if}
+                {#if volume.muted}<PhSpeakerSlashDuotone />{:else}<PhSpeakerHighDuotone />{/if}
               </button>
             {/if}
             <input

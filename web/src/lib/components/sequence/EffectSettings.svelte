@@ -3,7 +3,8 @@
   import type { Setting } from "#lib/effects.js";
   import type { Palette } from "#lib/effects2d.js";
 
-  import PhX from "~icons/ph/x";
+  import PhPlusCircleDuotone from "~icons/ph/plus-circle-duotone";
+  import PhXBold from "~icons/ph/x-bold";
 
   import PaletteEditor from "#lib/components/sequence/PaletteEditor.svelte";
   import PicturePicker from "#lib/components/sequence/PicturePicker.svelte";
@@ -128,7 +129,7 @@
                   aria-label={`Remove colour ${i + 1}`}
                   disabled={list.length <= 1}
                   onclick={() => set(setting.key, list.toSpliced(i, 1))}>
-                  <PhX />
+                  <PhXBold />
                 </button>
               </div>
             {/each}
@@ -139,7 +140,7 @@
                   ...list,
                   { color: list.at(-1)?.color ?? { r: 255, g: 255, b: 255 } },
                 ])}>
-              Add colour
+              <PhPlusCircleDuotone /> Add colour
             </button>
           </div>
         </div>

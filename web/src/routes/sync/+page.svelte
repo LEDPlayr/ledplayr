@@ -4,9 +4,10 @@
 
   import PhArrowLeftBold from "~icons/ph/arrow-left-bold";
   import PhArrowRightBold from "~icons/ph/arrow-right-bold";
-  import PhArrowsLeftRightDuotone from "~icons/ph/arrows-left-right-duotone";
+  import PhArrowsLeftRight from "~icons/ph/arrows-left-right";
   import PhCheckCircleDuotone from "~icons/ph/check-circle-duotone";
   import PhCopyDuotone from "~icons/ph/copy-duotone";
+  import PhSpinner from "~icons/ph/spinner";
 
   import { onMount } from "svelte";
 
@@ -166,7 +167,7 @@
 <div class="flex flex-col gap-4 p-5">
   <h1 class="text-2xl">Sync</h1>
 
-  <Panel title="Compare with another LEDPlayr">
+  <Panel title="Compare with Another LEDPlayr">
     <p class="mb-3 text-sm">
       See what's different between this LEDPlayr and another, such as the one in the house and
       the one on your laptop, and copy things either way. Nothing is changed until you choose to
@@ -194,9 +195,9 @@
       </datalist>
       <button class="btn btn-primary" type="submit" disabled={!address.trim() || comparing}>
         {#if comparing}
-          <span class="loading loading-spinner loading-sm"></span> Comparing
+          <PhSpinner class="animate-spin" aria-hidden="true" /> Comparing
         {:else}
-          <PhArrowsLeftRightDuotone /> Compare
+          <PhArrowsLeftRight /> Compare
         {/if}
       </button>
     </form>
@@ -221,18 +222,20 @@
   </Panel>
 
   {#if error}
-    <div role="alert" class="alert alert-error" data-testid="sync-error">{error}</div>
+    <div role="alert" class="alert alert-error alert-soft" data-testid="sync-error">
+      {error}
+    </div>
   {/if}
 
   {#if comparison}
     {@const there = comparison.address}
     {#if differences === 0}
-      <div role="status" class="alert alert-success" data-testid="sync-summary">
+      <div role="status" class="alert alert-success alert-soft" data-testid="sync-summary">
         <PhCheckCircleDuotone />
         Everything's the same as on {there}.
       </div>
     {:else}
-      <div role="status" class="alert" data-testid="sync-summary">
+      <div role="status" class="alert alert-soft" data-testid="sync-summary">
         {differences === 1 ? "1 thing is" : `${differences} things are`} different from {there}.
       </div>
     {/if}
@@ -275,7 +278,7 @@
                     </label>
                     <span
                       class={[
-                        "badge badge-soft h-auto",
+                        "badge badge-soft badge-sm h-auto",
                         item.difference === "different" ? "badge-warning" : "badge-info",
                       ]}>
                       {describeDifference(item, there)}
@@ -336,7 +339,7 @@
     {/if}
 
     {#if same.length > 0}
-      <Panel title="The same on both">
+      <Panel title="The Same on Both">
         <p class="text-sm" data-testid="sync-same">
           {same.map((g) => countOf(g.kind, g.same)).join(", ")}
         </p>
@@ -413,7 +416,7 @@
         </p>
       {/if}
       {#if failures.length > 0}
-        <div role="alert" class="alert alert-error" data-testid="copy-failures">
+        <div role="alert" class="alert alert-error alert-soft" data-testid="copy-failures">
           <ul>
             {#each failures as f (keyOf(f))}<li><b>{f.name}</b>: {f.error}</li>{/each}
           </ul>

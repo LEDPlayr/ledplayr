@@ -57,7 +57,7 @@
         closed={shape.closed}
         unlit={shape.unlit ?? []}
         onChange={(points, unlit) => onChange({ ...shape, points, unlit })} />
-      <div class="flex flex-wrap gap-x-6 gap-y-2">
+      <div class="flex flex-wrap gap-x-4 gap-y-2">
         <Checkbox
           label="Join the ends"
           checked={shape.closed}

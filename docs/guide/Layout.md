@@ -89,7 +89,7 @@ both show at once.
 
 On the Submodels page, choose a model to see it, with the lights already in a submodel in
 orange. Point at a submodel in the list to show its lights in blue. The page says how
-many lights aren't in any submodel. Name a new submodel and **Start Selecting**. In
+many lights aren't in any submodel. Name a new submodel and **Start selecting**. In
 **Select**, click lights or drag a rectangle over them, and **Orbit** to look around.
 Hold Alt as you drag, or Ctrl, to take the lights in the rectangle away instead. On a Mac,
 hold Option or Cmd.
@@ -152,7 +152,7 @@ every model, or one model, submodel or group, and what it shows:
 
 A group's members are tested as one string of lights, in the group's order. Where
 tests overlap, the last one changed shows. The preview shows them on the layout, and
-**Start Test** sends them to the real lights. The step sets how fast they move.
+**Start test** sends them to the real lights. The step sets how fast they move.
 
 ### Cameras
 

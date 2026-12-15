@@ -10,6 +10,25 @@ Draft
 - The Settings page sets the output's system volume, and mutes and unmutes it.
 - The phone layout's title bar shows LEDPlayr's icon.
 - The sidebar highlights the page that's open.
+- Icons are the same for the same action across every page, such as adding, editing,
+  removing and moving things up and down, and are drawn in one consistent style.
+- Every button that shows only an icon tells screen readers what it does. The Logs
+  page's refresh button didn't.
+- Deleting looks and works the same everywhere: a red button that asks "Are you
+  sure?" first, unless undo can bring it back.
+- Questions, such as whether to leave a page without saving or replace a file, are
+  asked in LEDPlayr's own dialog rather than the browser's.
+- An empty list says how to make the first one.
+- Buttons, badges, alerts and spacing are consistent across every page.
+- Buttons that change the real lights straight away are pink: Play, Stop, Start the
+  scheduler, Start test, Try, and Bake and play.
+- Pages fit beside the sidebar at every window width, without cutting off buttons or
+  scrolling sideways. Long names in the mixed-down audio list are shortened to fit.
+- The colour key on the Submodels page matches the lights it describes.
+- The scheduler is started and stopped from the Dashboard. The sidebar's button for it
+  has gone.
+- A playlist made from a project with a long name no longer overflows its label in the
+  list. The name is cut short, and shown in full when pointed at.
 - If a show's audio can't play, the log says why.
 - The Playlists and Sequences pages open faster with many of them, as they ask for
   everything at once rather than one at a time.

@@ -1,9 +1,9 @@
 <script lang="ts">
   import type { Point } from "#lib/shapes/path.js";
 
-  import PhLightbulbFilament from "~icons/ph/lightbulb-filament";
-  import PhPlus from "~icons/ph/plus";
-  import PhTrash from "~icons/ph/trash";
+  import PhLightbulbFilamentDuotone from "~icons/ph/lightbulb-filament-duotone";
+  import PhPlusCircleDuotone from "~icons/ph/plus-circle-duotone";
+  import PhXBold from "~icons/ph/x-bold";
 
   import NumberField from "#lib/components/layout/NumberField.svelte";
   import { addPoint, shiftUnlit } from "#lib/shapes/path.js";
@@ -42,7 +42,7 @@
   <legend class="fieldset-legend">Points (m)</legend>
   <div
     class={[
-      "grid max-h-80 items-center gap-x-1.5 gap-y-2 overflow-y-auto",
+      "grid max-h-80 items-center gap-2  overflow-y-auto",
       unlit ? "grid-cols-[1fr_1fr_1fr_auto_auto]" : "grid-cols-[1fr_1fr_1fr_auto]",
     ]}>
     {#each AXES as axis (axis)}
@@ -71,7 +71,7 @@
         aria-label={`Remove point ${i + 1}`}
         disabled={points.length <= 2}
         onclick={() => onChange(points.toSpliced(i, 1), shiftUnlit(dark, i, false))}>
-        <PhTrash />
+        <PhXBold />
       </button>
       {#if unlit && i < parts}
         {@const lit = !dark.includes(i)}
@@ -85,7 +85,7 @@
           aria-pressed={lit}
           disabled={lit && dark.length >= parts - 1}
           onclick={() => toggle(i)}>
-          <PhLightbulbFilament />
+          <PhLightbulbFilamentDuotone />
         </button>
       {:else if unlit}
         <span></span>
@@ -94,7 +94,7 @@
   </div>
   <div class="mt-1">
     <button class="btn btn-xs" onclick={add}>
-      <PhPlus />
+      <PhPlusCircleDuotone />
       Add a point
     </button>
   </div>

@@ -1,8 +1,10 @@
 <script lang="ts">
   import type { Palette } from "#lib/effects2d.js";
 
-  import PhArrowDown from "~icons/ph/arrow-down";
-  import PhArrowUp from "~icons/ph/arrow-up";
+  import PhArrowFatDownDuotone from "~icons/ph/arrow-fat-down-duotone";
+  import PhArrowFatUpDuotone from "~icons/ph/arrow-fat-up-duotone";
+  import PhPlusCircleDuotone from "~icons/ph/plus-circle-duotone";
+  import PhXBold from "~icons/ph/x-bold";
 
   import { normalizePalette } from "#lib/effects2d.js";
   import {
@@ -80,25 +82,25 @@
         aria-label="Swap with the colour before"
         disabled={index === 0}
         onclick={() => (palette = swapColors(stops, index, index - 1))}>
-        <PhArrowUp />
+        <PhArrowFatUpDuotone />
       </button>
       <button
         class="btn btn-ghost btn-xs btn-square"
         aria-label="Swap with the colour after"
         disabled={index === stops.length - 1}
         onclick={() => (palette = swapColors(stops, index, index + 1))}>
-        <PhArrowDown />
+        <PhArrowFatDownDuotone />
       </button>
       <button
         class="btn btn-ghost btn-xs btn-square"
         aria-label="Remove colour {index + 1}"
         disabled={stops.length <= 2}
         onclick={() => removeStop(index)}>
-        ✕
+        <PhXBold />
       </button>
     </div>
   {/each}
   <button class="btn btn-ghost btn-xs w-fit" onclick={() => (palette = addStop(stops))}>
-    + Add stop
+    <PhPlusCircleDuotone /> Add stop
   </button>
 </div>

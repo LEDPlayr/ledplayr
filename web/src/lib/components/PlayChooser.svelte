@@ -71,7 +71,7 @@
       {/if}
     </select>
     <button
-      class="btn btn-sm join-item"
+      class="btn btn-secondary btn-sm join-item"
       disabled={!chosen || busy}
       data-testid="play-chosen"
       onclick={play}>

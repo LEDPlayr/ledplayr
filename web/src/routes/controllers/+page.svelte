@@ -1,19 +1,21 @@
 <script lang="ts">
   import type { Controller, Layout, WiringEntry } from "#lib/client/index.js";
 
-  import PhArrowDown from "~icons/ph/arrow-down";
-  import PhArrowUp from "~icons/ph/arrow-up";
+  import PhArrowFatDownDuotone from "~icons/ph/arrow-fat-down-duotone";
+  import PhArrowFatUpDuotone from "~icons/ph/arrow-fat-up-duotone";
   import PhDotsSixVertical from "~icons/ph/dots-six-vertical";
-  import PhNotePencilDuotone from "~icons/ph/note-pencil-duotone";
-  import PhPlusDuotone from "~icons/ph/plus-duotone";
+  import PhPencilSimpleDuotone from "~icons/ph/pencil-simple-duotone";
+  import PhPlusCircleDuotone from "~icons/ph/plus-circle-duotone";
+  import PhXBold from "~icons/ph/x-bold";
 
   import { onMount } from "svelte";
 
+  import { guardLeaving } from "#lib/ask.svelte.js";
+  import Empty from "#lib/components/Empty.svelte";
   import FormDialog from "#lib/components/FormDialog.svelte";
   import Panel from "#lib/components/Panel.svelte";
   import { loadLayout, updateLayout } from "#lib/layout.js";
   import { newId, notify } from "#lib/utils.js";
-  import { beforeNavigate } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
 
@@ -42,16 +44,7 @@
     return JSON.stringify(draft) !== JSON.stringify(saved);
   });
 
-  beforeNavigate((navigation) => {
-    if (!unsaved) return;
-    // The browser asks for itself when leaving the app completely
-    if (
-      navigation.willUnload ||
-      !confirm("Leave without saving your changes to this controller?")
-    ) {
-      navigation.cancel();
-    }
-  });
+  guardLeaving(() => unsaved, "Leave without saving your changes to this controller?");
 
   const isNew = $derived(!layout?.controllers.some((c) => c.id === draft?.id));
 
@@ -175,13 +168,13 @@
     <Panel title="Controllers">
       {#snippet headerRight()}
         <button class="btn btn-primary btn-sm" onclick={() => edit()}>
-          <PhPlusDuotone />
+          <PhPlusCircleDuotone />
           New controller
         </button>
       {/snippet}
       <div class="flex flex-col gap-3">
         {#if unwired.length > 0}
-          <div role="alert" class="alert alert-warning">
+          <div role="alert" class="alert alert-warning alert-soft">
             <span>Not wired to a controller: {unwired.map((m) => m.name).join(", ")}</span>
           </div>
         {/if}
@@ -230,7 +223,7 @@
                       class="btn btn-sm w-full sm:w-auto"
                       aria-label={`Edit ${c.name}`}
                       onclick={() => edit(c)}>
-                      <PhNotePencilDuotone /> <span class="sm:hidden">Edit</span>
+                      <PhPencilSimpleDuotone /> <span class="sm:hidden">Edit</span>
                     </button>
                   </td>
                 </tr>
@@ -238,7 +231,7 @@
             </tbody>
           </table>
         {:else}
-          <p class="text-gray-500">No controllers yet.</p>
+          <Empty>No controllers yet. Press New controller to make one.</Empty>
         {/if}
       </div>
     </Panel>
@@ -278,7 +271,7 @@
           </label>
 
           <h3 class="text-lg">Wiring</h3>
-          <p class="text-sm text-gray-500">
+          <p class="text-base-content/70 text-sm">
             List what's connected, in order, starting from the controller.
           </p>
 
@@ -323,26 +316,26 @@
                   </span>
                   <button
                     type="button"
-                    class="btn btn-ghost btn-xs"
+                    class="btn btn-ghost btn-xs btn-square"
                     aria-label="Move up"
                     disabled={i === 0}
                     onclick={() => move(i, i - 1)}>
-                    <PhArrowUp />
+                    <PhArrowFatUpDuotone />
                   </button>
                   <button
                     type="button"
-                    class="btn btn-ghost btn-xs"
+                    class="btn btn-ghost btn-xs btn-square"
                     aria-label="Move down"
                     disabled={i === draft.wiring.length - 1}
                     onclick={() => move(i, i + 1)}>
-                    <PhArrowDown />
+                    <PhArrowFatDownDuotone />
                   </button>
                   <button
                     type="button"
-                    class="btn btn-ghost btn-xs"
+                    class="btn btn-ghost btn-xs btn-square"
                     aria-label="Remove"
                     onclick={() => draft?.wiring.splice(i, 1)}>
-                    &times;
+                    <PhXBold />
                   </button>
                 </li>
               {/each}
@@ -364,7 +357,7 @@
               class="btn btn-sm join-item"
               disabled={!modelToAdd}
               onclick={addModel}>
-              <PhPlusDuotone />
+              <PhPlusCircleDuotone />
               Add
             </button>
           </div>
@@ -375,7 +368,7 @@
               <input type="number" min="1" step="1" bind:value={lightsToSkip} />
             </label>
             <button type="button" class="btn btn-sm join-item" onclick={addSkip}>
-              <PhPlusDuotone />
+              <PhPlusCircleDuotone />
               Add
             </button>
           </div>

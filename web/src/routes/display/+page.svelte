@@ -15,7 +15,7 @@
   import PhFloppyDiskDuotone from "~icons/ph/floppy-disk-duotone";
   import PhPlayDuotone from "~icons/ph/play-duotone";
   import PhStopDuotone from "~icons/ph/stop-duotone";
-  import PhSun from "~icons/ph/sun";
+  import PhSunDuotone from "~icons/ph/sun-duotone";
   import PhTestTubeDuotone from "~icons/ph/test-tube-duotone";
 
   import { Canvas } from "@threlte/core";
@@ -291,37 +291,42 @@
 
     <div class="flex flex-wrap items-start gap-2">
       <PlayChooser />
-      <span class="badge mt-1 capitalize" class:badge-success={isPlaying($playerStatus)}>
+      <span
+        class="badge badge-sm mt-1 capitalize"
+        class:badge-success={isPlaying($playerStatus)}>
         {$playerStatus}
       </span>
       <button
-        class="btn btn-sm"
+        class="btn btn-secondary btn-sm"
         onclick={stopPlayer}
         disabled={isPlaying($playerStatus) === false}>
         <PhStopDuotone />
         Stop
       </button>
-      <button class="btn btn-sm" onclick={start} disabled={$playerStatus === "scheduler"}>
+      <button
+        class="btn btn-secondary btn-sm"
+        onclick={start}
+        disabled={$playerStatus === "scheduler"}>
         <PhPlayDuotone />
-        Start Scheduler
+        Start the scheduler
       </button>
       <button
-        class="btn btn-primary btn-sm"
+        class="btn btn-secondary btn-sm"
         onclick={startTest}
         disabled={!anyTests || $playerStatus === "testing"}>
         <PhTestTubeDuotone />
-        Start Test
+        Start test
       </button>
     </div>
   </div>
 
   {#if index}
-    <div class="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_20rem]">
+    <div class="grid grid-cols-1 gap-4 @7xl:grid-cols-[1fr_20rem]">
       <Panel title="Preview">
         {#snippet headerRight()}
           <div class="flex flex-wrap items-center gap-2">
             <label class="flex items-center gap-2" title="Brightness of the house">
-              <PhSun aria-hidden="true" />
+              <PhSunDuotone aria-hidden="true" />
               <input
                 type="range"
                 min="0"
@@ -367,7 +372,7 @@
         </div>
         <p class="mt-2 text-xs opacity-60">
           Click a model, submodel or group to choose what it shows. Where they overlap, the last
-          one changed is shown. Press Start Test to send it to the real lights.
+          one changed is shown. Press Start test to send it to the real lights.
         </p>
       </Panel>
 
@@ -407,7 +412,7 @@
         </Panel>
 
         <Panel title="Models">
-          <ul class="menu menu-sm w-full p-0">
+          <ul class="menu menu-sm w-full gap-1 p-0">
             <li>
               <button
                 class:menu-active={!chosen}
@@ -433,7 +438,7 @@
 
         {#if index.layout.groups.length > 0}
           <Panel title="Groups">
-            <ul class="menu menu-sm w-full p-0">
+            <ul class="menu menu-sm w-full gap-1 p-0">
               {#each index.layout.groups as group (group.id)}
                 {@render row({ type: "group", group_id: group.id }, group.name)}
               {/each}
@@ -473,8 +478,7 @@
                 {#key selectedScene}
                   <Delete
                     showText={false}
-                    class="btn-sm btn-square"
-                    callback={deleteCamera}
+                    ondelete={deleteCamera}
                     aria-label="Delete the view from {selectedScene}" />
                 {/key}
               {/if}
@@ -485,7 +489,7 @@
                 <input type="text" bind:value={newSceneName} placeholder="Front" />
               </label>
               <button
-                class="btn btn-sm join-item"
+                class="btn btn-sm btn-square join-item"
                 aria-label="Save this camera"
                 disabled={!newSceneName.trim()}
                 onclick={saveCamera}>

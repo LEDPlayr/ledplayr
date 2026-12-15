@@ -8,7 +8,7 @@
       <div>Theme</div>
     </div>
 
-    <ul class="menu dropdown-content rounded-box bg-base-100 z-1 w-52 p-2 shadow-sm">
+    <ul class="menu dropdown-content rounded-box bg-base-100 z-1 w-52 gap-1 p-2 shadow-sm">
       <li>
         <input
           type="radio"

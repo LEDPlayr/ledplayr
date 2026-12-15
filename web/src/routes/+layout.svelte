@@ -2,6 +2,7 @@
   import polyfill from "@oddbird/css-anchor-positioning/fn";
   import { onMount } from "svelte";
 
+  import Ask from "#lib/components/Ask.svelte";
   import Navbar from "#lib/components/Navbar.svelte";
   import Notifications from "#lib/components/Notifications.svelte";
   import Sidebar from "#lib/components/Sidebar.svelte";
@@ -76,7 +77,7 @@
   <div class="drawer lg:drawer-open">
     <input id="drawer" type="checkbox" bind:checked={drawer} class="drawer-toggle" />
 
-    <div class="drawer-content flex flex-col">
+    <div class="drawer-content @container flex flex-col">
       <Navbar />
 
       {@render children()}
@@ -91,3 +92,4 @@
 {/if}
 
 <Notifications />
+<Ask />

@@ -5,6 +5,7 @@
 
   import { onMount } from "svelte";
 
+  import { ask } from "#lib/ask.svelte.js";
   import { listPictures } from "#lib/client/index.js";
   import PicturePreview from "#lib/components/PicturePreview.svelte";
   import { forgetPicture } from "#lib/pictureEffect.js";
@@ -38,7 +39,10 @@
     const name = pictureName(file.name);
     if (
       pictures.some((p) => p.name === name) &&
-      !confirm(`There's already a picture called ${name}. Replace it?`)
+      !(await ask({
+        message: `There's already a picture called ${name}. Replace it?`,
+        yes: "Replace it",
+      }))
     )
       return;
     working = 0;

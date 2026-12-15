@@ -11,7 +11,7 @@
   import type { Marker } from "#lib/chapters.js";
   import type { SequenceProject } from "#lib/sequenceProject.js";
 
-  import PhRepeat from "~icons/ph/repeat";
+  import PhRepeatDuotone from "~icons/ph/repeat-duotone";
   import PhWarningDuotone from "~icons/ph/warning-duotone";
 
   import { INTRO, sortedMarkers } from "#lib/chapters.js";
@@ -133,7 +133,7 @@
       }}>
       <span class="truncate font-semibold">{marker.name}</span>
       {#if marker.repeat}
-        <PhRepeat class="shrink-0" aria-label="Repeats" />
+        <PhRepeatDuotone class="shrink-0" aria-label="Repeats" />
       {:else if times > 1}
         <span class="shrink-0 font-semibold" aria-label="Plays {times} times">×{times}</span>
       {/if}

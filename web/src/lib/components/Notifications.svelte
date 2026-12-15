@@ -1,10 +1,10 @@
 <script lang="ts">
   import type { Notification, NotificationLevel } from "#lib/types.js";
 
-  import PhCheckCircle from "~icons/ph/check-circle";
-  import PhInfo from "~icons/ph/info";
-  import PhQuestion from "~icons/ph/question";
-  import PhWarningCircle from "~icons/ph/warning-circle";
+  import PhCheckCircleDuotone from "~icons/ph/check-circle-duotone";
+  import PhInfoDuotone from "~icons/ph/info-duotone";
+  import PhQuestionDuotone from "~icons/ph/question-duotone";
+  import PhWarningCircleDuotone from "~icons/ph/warning-circle-duotone";
 
   import { onMount } from "svelte";
 
@@ -64,18 +64,18 @@
   const getIcon = (level: NotificationLevel) => {
     switch (level) {
       case "success":
-        return PhCheckCircle;
+        return PhCheckCircleDuotone;
       case "info":
-        return PhInfo;
+        return PhInfoDuotone;
       case "warning":
-        return PhQuestion;
+        return PhQuestionDuotone;
       case "error":
-        return PhWarningCircle;
+        return PhWarningCircleDuotone;
     }
   };
 </script>
 
-<div class="toast toast-center toast-bottom">
+<div class="toast toast-center toast-bottom z-9999">
   {#each toasts as [_d, toast], i (i)}
     {@const Icon = getIcon(toast.level)}
     <div role="alert" class="alert shadow-lg {getStyle(toast.level)} ">
@@ -84,9 +84,3 @@
     </div>
   {/each}
 </div>
-
-<style>
-  .toast {
-    z-index: 9999;
-  }
-</style>

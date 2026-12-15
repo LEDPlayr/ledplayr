@@ -2,8 +2,8 @@
   import type { OutlinePoint, Round } from "#lib/shapes/round.js";
   import type { Shape } from "#lib/shapes/shape.js";
 
-  import PhPlus from "~icons/ph/plus";
-  import PhTrash from "~icons/ph/trash";
+  import PhPlusCircleDuotone from "~icons/ph/plus-circle-duotone";
+  import PhXBold from "~icons/ph/x-bold";
 
   import Checkbox from "#lib/components/layout/Checkbox.svelte";
   import Choice from "#lib/components/layout/Choice.svelte";
@@ -56,7 +56,7 @@
           aria-label={`Remove point ${i + 1}`}
           disabled={shape.outline.length <= 2}
           onclick={() => onChange({ ...shape, outline: shape.outline.toSpliced(i, 1) })}>
-          <PhTrash />
+          <PhXBold />
         </button>
       {/each}
     </div>
@@ -64,7 +64,7 @@
       <button
         class="btn btn-xs"
         onclick={() => onChange({ ...shape, outline: addOutlinePoint(shape) })}>
-        <PhPlus />
+        <PhPlusCircleDuotone />
         Add a point
       </button>
       <Checkbox

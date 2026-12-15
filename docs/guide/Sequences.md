@@ -206,7 +206,7 @@ A face sings the words of a song, as in xLights.
 
 ### Lyrics
 
-**Add Lyrics** adds a lyrics lane under the audio. Add a phrase where it's sung, and type
+**Add lyrics** adds a lyrics lane under the audio. Add a phrase where it's sung, and type
 its words. The words are spread evenly across the phrase, and each word's mouth shapes
 across the word. Then drag the boundaries between the words to fit the singing, with the
 song playing. Its shapes follow.
@@ -220,7 +220,7 @@ The mouth shapes are the ten xLights uses: AI, E, O, U, WQ, MBP, FV, L, etc and 
 They're looked up in a pronouncing dictionary. A word that isn't in it is underlined:
 click it and give it a **Sounds like** spelling, such as "chilly" for "chilli".
 
-**Import Lyrics** reads the timing tracks from an xLights sequence (`.xsq`) or timing
+**Import lyrics** reads the timing tracks from an xLights sequence (`.xsq`) or timing
 file (`.xtiming`), with their shapes as they were.
 
 ### Faces
@@ -318,5 +318,5 @@ computer LEDPlayr runs on, so check its time zone on the Settings page.
 
 The scheduler checks for a show every 10 seconds, and follows the schedules from when
 LEDPlayr starts, unless `auto_start` is turned off. The Dashboard shows what's playing,
-what's next, and anything that needs attention. **Start Scheduler** on the Test Lights
+what's next, and anything that needs attention. **Start the scheduler** on the Test Lights
 page starts it again after a sequence or test is played by hand.

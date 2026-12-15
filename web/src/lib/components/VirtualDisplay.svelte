@@ -9,6 +9,7 @@
   import ShowScene from "#lib/components/ShowScene.svelte";
   import { modelOfNode } from "#lib/layout.js";
   import { LightMaterial } from "#lib/lightMaterial.js";
+  import { STAGE } from "#lib/stage.js";
 
   /** The show as it would look with every light set to one of `colors`. */
   interface Props {
@@ -86,6 +87,6 @@
   </T.Points>
 
   {#if selectionBox}
-    <T.Box3Helper args={[selectionBox, 0x00ff99]} />
+    <T.Box3Helper args={[selectionBox, STAGE.selected]} />
   {/if}
 </ShowScene>

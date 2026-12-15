@@ -38,3 +38,5 @@ For anyone changing LEDPlayr, or wanting to know why it works the way it does.
   controllers, and what needs attention.
 - [The button protocol](internals/ButtonProtocol.md): what button firmware sends and
   receives.
+- [Style guide](internals/StyleGuide.md): how the web app looks and reads: icons,
+  buttons and wording, and the checks that keep it that way.

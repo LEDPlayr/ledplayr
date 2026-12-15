@@ -81,7 +81,7 @@
 
   {#if type === "solid" || type === "chase"}
     <label class="input input-sm w-full cursor-pointer">
-      <span class="label">Color</span>
+      <span class="label">Colour</span>
       <input type="color" bind:value={color} oninput={() => change()} />
     </label>
   {/if}

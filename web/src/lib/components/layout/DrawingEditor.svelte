@@ -1,16 +1,16 @@
 <script lang="ts">
   import type { Drawing, DrawnLight, Square } from "#lib/shapes/drawing.js";
 
-  import PhArrowLineDown from "~icons/ph/arrow-line-down";
-  import PhArrowLineUp from "~icons/ph/arrow-line-up";
+  import PhArrowLineDownDuotone from "~icons/ph/arrow-line-down-duotone";
+  import PhArrowLineUpDuotone from "~icons/ph/arrow-line-up-duotone";
   import PhArrowsLeftRight from "~icons/ph/arrows-left-right";
-  import PhCaretLeft from "~icons/ph/caret-left";
-  import PhCaretRight from "~icons/ph/caret-right";
+  import PhCaretLeftDuotone from "~icons/ph/caret-left-duotone";
+  import PhCaretRightDuotone from "~icons/ph/caret-right-duotone";
   import PhCopyDuotone from "~icons/ph/copy-duotone";
-  import PhEraser from "~icons/ph/eraser";
-  import PhPencilSimple from "~icons/ph/pencil-simple";
+  import PhEraserDuotone from "~icons/ph/eraser-duotone";
+  import PhPencilSimpleDuotone from "~icons/ph/pencil-simple-duotone";
   import PhSelection from "~icons/ph/selection";
-  import PhTrash from "~icons/ph/trash";
+  import PhXBold from "~icons/ph/x-bold";
 
   import { MathUtils } from "three";
 
@@ -27,6 +27,7 @@
     reverseLights,
     squaresBetween,
   } from "#lib/shapes/drawing.js";
+  import { STAGE } from "#lib/stage.js";
   import { notify } from "#lib/utils.js";
 
   /** Squared paper for drawing a model's lights on, one layer at a time. Needs a new
@@ -36,7 +37,8 @@
     /** Lights that are selected, or that the next one follows */
     highlighted: number[];
     /** Returns whether it was changed, as the user may be asked first */
-    onChange: (drawing: Drawing) => boolean;
+    /** Whether it changed: the user may be asked first */
+    onChange: (drawing: Drawing) => boolean | Promise<boolean>;
   }
   let { drawing, highlighted = $bindable(), onChange }: Props = $props();
 
@@ -50,8 +52,8 @@
   const MAX_SQUARE = 30;
 
   const TOOLS = [
-    { value: "draw", name: "Draw", icon: PhPencilSimple },
-    { value: "erase", name: "Erase", icon: PhEraser },
+    { value: "draw", name: "Draw", icon: PhPencilSimpleDuotone },
+    { value: "erase", name: "Erase", icon: PhEraserDuotone },
     { value: "select", name: "Select", icon: PhSelection },
   ] as const;
 
@@ -144,7 +146,7 @@
   const same = (a: Square, b: Square) => a.every((v, i) => v === b[i]);
   const lightAt = (at: Square) => onLayer.find((l) => same(l.at, at));
   const color = (number: number) =>
-    `color-mix(in srgb, #facc15 ${((number - 1) / Math.max(1, lights.length - 1)) * 100}%, #3b82f6)`;
+    `color-mix(in srgb, ${STAGE.last} ${((number - 1) / Math.max(1, lights.length - 1)) * 100}%, ${STAGE.first})`;
 
   /** Find a light on the paper, from its place in the data order */
   export function show(index: number) {
@@ -247,17 +249,17 @@
     }
   }
 
-  function draw(squares: Square[]) {
+  async function draw(squares: Square[]) {
     const { drawing: next, added } = addLights(drawing, squares, after?.id);
     if (added.length === 0) return;
     if (next.lights.length > MAX_LIGHTS) {
       notify(`A drawing can have up to ${MAX_LIGHTS} lights`, "error");
       return;
     }
-    if (onChange(next)) chosenAfter = added.at(-1);
+    if (await onChange(next)) chosenAfter = added.at(-1);
   }
 
-  function remove(ids: ReadonlySet<number>) {
+  async function remove(ids: ReadonlySet<number>) {
     if (ids.size === 0) return;
     const next = removeLights(drawing, ids);
     if (next.lights.length === 0) {
@@ -266,7 +268,7 @@
     }
     // Carry on from the one before, so a mistake can be drawn again
     const before = after && lights.slice(0, after.number).findLast((l) => !ids.has(l.id));
-    if (onChange(next)) chosenAfter = before?.id ?? next.lights[0].id;
+    if (await onChange(next)) chosenAfter = before?.id ?? next.lights[0].id;
   }
 
   function move(by: Square) {
@@ -276,14 +278,14 @@
     else notify("There are other lights in the way", "error");
   }
 
-  function changeLayer(direction: -1 | 1) {
+  async function changeLayer(direction: -1 | 1) {
     const by = layersToRoom(drawing, selectedIds, direction, false);
     const next = moveLights(drawing, selectedIds, [0, 0, by]);
     const from = elsewhere === selected.length ? selected[0].at[2] : layer;
-    if (next && onChange(next)) chosenLayer = from + by;
+    if (next && (await onChange(next))) chosenLayer = from + by;
   }
 
-  function copy(direction: -1 | 1) {
+  async function copy(direction: -1 | 1) {
     if (lights.length + selected.length > MAX_LIGHTS) {
       notify(`A drawing can have up to ${MAX_LIGHTS} lights`, "error");
       return;
@@ -291,7 +293,7 @@
     const by = layersToRoom(drawing, selectedIds, direction, true);
     const { drawing: next, added } = copyLights(drawing, selectedIds, [0, 0, by]);
     const from = elsewhere === selected.length ? selected[0].at[2] : layer;
-    if (!onChange(next)) return;
+    if (!(await onChange(next))) return;
     chosen = new Set(added);
     chosenLayer = from + by;
   }
@@ -340,12 +342,12 @@
       </div>
       <div class="flex items-center">
         <button
-          class="btn btn-xs"
+          class="btn btn-xs btn-square"
           aria-label="Layer in front"
           title="Layer in front"
           disabled={layer < bounds.min[2]}
           onclick={() => (chosenLayer = layer - 1)}>
-          <PhCaretLeft />
+          <PhCaretLeftDuotone />
         </button>
         <span class="min-w-32 px-2 text-center text-xs/6">
           {#if layer < bounds.min[2]}
@@ -357,12 +359,12 @@
           {/if}
         </span>
         <button
-          class="btn btn-xs"
+          class="btn btn-xs btn-square"
           aria-label="Layer behind"
           title="Layer behind"
           disabled={layer > bounds.max[2]}
           onclick={() => (chosenLayer = layer + 1)}>
-          <PhCaretRight />
+          <PhCaretRightDuotone />
         </button>
       </div>
     </div>
@@ -417,19 +419,19 @@
           class="btn btn-xs"
           title="Move to the next layer in front with room"
           onclick={() => changeLayer(-1)}>
-          <PhArrowLineDown />
+          <PhArrowLineDownDuotone />
           Forwards
         </button>
         <button
           class="btn btn-xs"
           title="Move to the next layer behind with room"
           onclick={() => changeLayer(1)}>
-          <PhArrowLineUp />
+          <PhArrowLineUpDuotone />
           Back
         </button>
         <button class="btn btn-xs" onclick={() => remove(selectedIds)}>
-          <PhTrash />
-          Delete
+          <PhXBold />
+          Remove
         </button>
         <div class="w-48" title="Change where they are in the data order. 0 is the start.">
           <NumberField
@@ -528,7 +530,7 @@
             text-anchor="middle"
             dominant-baseline="central"
             font-size={radius * (light.number < 100 ? 1.1 : light.number < 1000 ? 0.9 : 0.7)}
-            fill="#000">
+            fill={STAGE.ink}>
             {light.number}
           </text>
         </g>

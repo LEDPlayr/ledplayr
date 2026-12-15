@@ -127,12 +127,12 @@
     <PhFloppyDiskDuotone />
     Save
   </button>
-  <button class="btn btn-secondary btn-sm" disabled={baking} onclick={() => bake()}>
+  <button class="btn btn-sm" disabled={baking} onclick={() => bake()}>
     <PhFireDuotone />
     {baking ? `Baking ${Math.round(bakeProgress * 100)}%` : "Bake"}
   </button>
   <button
-    class="btn btn-sm"
+    class="btn btn-secondary btn-sm"
     disabled={baking}
     onclick={() => bake(true)}
     title="Bake, then play it once on the real lights">
@@ -149,6 +149,6 @@
     target="_blank"
     title="Opens the layout in another tab. Changes appear here when you come back.">
     <PhUsersThreeDuotone />
-    Edit Groups
+    Edit groups
   </a>
 </div>

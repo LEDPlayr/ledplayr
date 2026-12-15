@@ -84,3 +84,10 @@ repos:
             files: ^web/
             pass_filenames: false
             entry: bash -c 'cd web && pnpm exec lint-staged'
+
+          - id: styleguide
+            name: styleguide
+            language: system
+            files: ^web/src/
+            pass_filenames: false
+            entry: bash -c 'cd web && pnpm exec vitest run src/lib/styleguide'

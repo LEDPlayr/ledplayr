@@ -4,7 +4,7 @@
   import type { SequenceProject } from "#lib/sequenceProject.js";
 
   import PhPlugsDuotone from "~icons/ph/plugs-duotone";
-  import PhXDuotone from "~icons/ph/x-duotone";
+  import PhXBold from "~icons/ph/x-bold";
 
   import { Canvas } from "@threlte/core";
   import { onDestroy, onMount, untrack } from "svelte";
@@ -205,7 +205,7 @@
     <div
       class="absolute inset-0 z-20 flex items-center justify-center bg-black/60 p-4"
       data-testid="editor-gone">
-      <div role="alert" class="alert alert-vertical max-w-sm text-center">
+      <div role="alert" class="alert alert-soft alert-vertical max-w-sm text-center">
         <PhPlugsDuotone class="size-8" />
         <div>
           <h3 class="font-bold">The editor isn't open any more</h3>
@@ -214,7 +214,7 @@
           </p>
         </div>
         <button class="btn btn-sm" onclick={() => window.close()}>
-          <PhXDuotone /> Close
+          <PhXBold /> Close
         </button>
       </div>
     </div>

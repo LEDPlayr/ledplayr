@@ -2,8 +2,8 @@
   import type { NumberedPlaylist, Schedule } from "#lib/client/index.js";
 
   import PhArrowsClockwise from "~icons/ph/arrows-clockwise";
-  import PhNotePencilDuotone from "~icons/ph/note-pencil-duotone";
-  import PhPlusDuotone from "~icons/ph/plus-duotone";
+  import PhPencilSimpleDuotone from "~icons/ph/pencil-simple-duotone";
+  import PhPlusCircleDuotone from "~icons/ph/plus-circle-duotone";
 
   import { onMount } from "svelte";
 
@@ -14,6 +14,7 @@
     newSchedule,
     updateSchedule,
   } from "#lib/client/index.js";
+  import Empty from "#lib/components/Empty.svelte";
   import FormDialog from "#lib/components/FormDialog.svelte";
   import Panel from "#lib/components/Panel.svelte";
   import { notify } from "#lib/utils.js";
@@ -139,11 +140,11 @@
   <Panel title="Schedules">
     {#snippet headerRight()}
       <div class="flex gap-2">
-        <button class="btn btn-sm" onclick={loadSchedules} aria-label="Refresh">
+        <button class="btn btn-sm btn-square" onclick={loadSchedules} aria-label="Refresh">
           <PhArrowsClockwise />
         </button>
         <button class="btn btn-primary btn-sm" onclick={addSchedule}>
-          <PhPlusDuotone /> New schedule
+          <PhPlusCircleDuotone /> New schedule
         </button>
       </div>
     {/snippet}
@@ -195,7 +196,7 @@
                   onclick={() => editSchedule(row)}
                   class="btn btn-sm w-full sm:w-auto"
                   aria-label="Edit {row.name}">
-                  <PhNotePencilDuotone /> <span class="sm:hidden">Edit</span>
+                  <PhPencilSimpleDuotone /> <span class="sm:hidden">Edit</span>
                 </button>
               </td>
             </tr>
@@ -203,7 +204,7 @@
         </tbody>
       </table>
     {:else}
-      <p class="italic">No schedules yet. Press New schedule to make one.</p>
+      <Empty>No schedules yet. Press New schedule to make one.</Empty>
     {/if}
   </Panel>
 </div>

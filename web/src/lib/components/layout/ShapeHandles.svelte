@@ -16,6 +16,7 @@
 
   import { LightMarkerMaterial } from "#lib/lightMaterial.js";
   import { guideOf, handlesOf } from "#lib/shapes/handles.js";
+  import { STAGE } from "#lib/stage.js";
 
   /** Handles for dragging a shape's settings. They go inside the model's group. */
   interface Props {
@@ -159,7 +160,7 @@
 
 <T.Line renderOrder={3}>
   <T is={guide} />
-  <T.LineBasicMaterial color="#ffffff" depthTest={false} transparent opacity={0.6} />
+  <T.LineBasicMaterial color={STAGE.bright} depthTest={false} transparent opacity={0.6} />
 </T.Line>
 
 {#each handles as handle, i (i)}
@@ -171,7 +172,7 @@
     <T
       is={LightMarkerMaterial}
       size={1}
-      color={i === hovered ? "#ffffff" : "#38bdf8"}
+      color={i === hovered ? STAGE.bright : STAGE.member}
       depthTest={false}
       transparent
       toneMapped={false} />

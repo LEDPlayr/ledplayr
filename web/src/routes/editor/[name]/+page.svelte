@@ -5,13 +5,14 @@
   import type { Tool } from "#lib/components/sequence/Timeline.svelte";
   import type { Clip } from "#lib/sequenceProject.js";
 
-  import PhArrowLeft from "~icons/ph/arrow-left";
+  import PhArrowLeftDuotone from "~icons/ph/arrow-left-duotone";
   import PhArrowSquareInDuotone from "~icons/ph/arrow-square-in-duotone";
   import PhArrowSquareOutDuotone from "~icons/ph/arrow-square-out-duotone";
 
   import { Canvas } from "@threlte/core";
   import { onMount, untrack } from "svelte";
 
+  import { guardLeaving } from "#lib/ask.svelte.js";
   import { emptyAudioEnvelope, loadProjectAudioEnvelope } from "#lib/audioEnvelope.js";
   import { chapters, frameDifference, LOOP_JUMP } from "#lib/chapters.js";
   import { listMedia, listMeshes, listScenes } from "#lib/client/index.js";
@@ -36,7 +37,6 @@
   import { historyKey, isPlayKey, isTyping } from "#lib/shortcuts.js";
   import { createPreviewChannel, patterns } from "#lib/stores.js";
   import { newId, notify } from "#lib/utils.js";
-  import { beforeNavigate } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
 
@@ -130,16 +130,7 @@
     e.preventDefault();
   }
 
-  beforeNavigate((navigation) => {
-    if (!doc.dirty) return;
-    // The browser asks for itself when leaving the app completely
-    if (
-      navigation.willUnload ||
-      !confirm("Leave without saving your changes to the sequence?")
-    ) {
-      navigation.cancel();
-    }
-  });
+  guardLeaving(() => doc.dirty, "Leave without saving your changes to the sequence?");
 
   let layout: Layout | undefined = $state.raw();
   const index = $derived(layout && indexLayout(layout));
@@ -332,7 +323,7 @@
       <a
         href={resolve("/editor")}
         class="text-base-content/60 hover:text-primary flex shrink-0 items-center gap-1 text-sm">
-        <PhArrowLeft />
+        <PhArrowLeftDuotone />
         Sequence Editor
       </a>
       <span class="opacity-50">/</span>
@@ -465,6 +456,6 @@
         activeLayerId={selection.activeLayerId} />
     </Panel>
   {:else}
-    <p class="text-gray-500">Loading project...</p>
+    <p class="text-base-content/70">Loading project…</p>
   {/if}
 </div>

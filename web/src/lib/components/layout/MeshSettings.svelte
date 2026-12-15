@@ -1,12 +1,13 @@
 <script lang="ts">
   import type { Mesh, NewMesh } from "#lib/client/index.js";
 
-  import PhTrashDuotone from "~icons/ph/trash-duotone";
   import PhUploadSimple from "~icons/ph/upload-simple";
 
   import { MathUtils } from "three";
 
+  import { ask } from "#lib/ask.svelte.js";
   import { delMesh, fileUpload, updateMesh } from "#lib/client/index.js";
+  import Delete from "#lib/components/Delete.svelte";
   import { meshVersion } from "#lib/stores.js";
   import { notify } from "#lib/utils.js";
 
@@ -53,7 +54,12 @@
     // A file with the same name replaces that mesh, so keep where it was put
     const named = meshes.find((m) => m.name === file.name);
     if (!replacing && named) {
-      if (!confirm(`Replace ${file.name}? It keeps where it was put.`)) return;
+      const yes = await ask({
+        message: `Replace ${file.name}?`,
+        detail: "The new one keeps where it was put.",
+        yes: "Replace it",
+      });
+      if (!yes) return;
       replacing = named;
     }
     busy = true;
@@ -85,9 +91,17 @@
     await onChange();
   }
 
+  /** Deletes the mesh. The last one asks first in a dialog, as tracing needs it. */
   async function remove(mesh: Mesh) {
-    const last = meshes.length === 1 ? " Tracing needs something to click on." : "";
-    if (!confirm(`Remove ${mesh.name}?${last}`)) return;
+    const yes =
+      meshes.length > 1 ||
+      (await ask({
+        message: `Delete ${mesh.name}?`,
+        detail: "It's the only mesh, and tracing needs something to click on.",
+        yes: "Delete",
+        deletes: true,
+      }));
+    if (!yes) return;
     await delMesh({ path: { mesh: mesh.name } });
     await onChange();
   }
@@ -152,16 +166,13 @@
             aria-label={`Replace ${mesh.name}`}
             onchange={(e) => choose(e.currentTarget, mesh)} />
         </label>
-        <button class="btn btn-sm" onclick={() => remove(mesh)}>
-          <PhTrashDuotone />
-          Remove
-        </button>
+        <Delete confirm={meshes.length > 1} ondelete={() => remove(mesh)} />
       </div>
     </div>
   {/each}
   <label class={["btn btn-sm", busy && "btn-disabled"]}>
     <PhUploadSimple />
-    {busy ? "Uploading..." : meshes.length === 0 ? "Add the house" : "Add another mesh"}
+    {busy ? "Uploading…" : meshes.length === 0 ? "Add the house" : "Add another mesh"}
     <input
       type="file"
       accept=".glb,.gltf"

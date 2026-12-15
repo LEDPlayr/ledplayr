@@ -32,7 +32,7 @@
 </button>
 
 <ul
-  class="menu dropdown rounded-box bg-base-100 max-h-96 w-64 flex-row overflow-y-auto p-2 shadow-sm"
+  class="menu dropdown rounded-box bg-base-100 max-h-96 w-64 flex-row gap-1 overflow-y-auto p-2 shadow-sm"
   popover
   bind:this={popover}
   id="popover-{uid}"

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import PhGithubLogoBold from "~icons/ph/github-logo-bold";
+  import PhGithubLogoDuotone from "~icons/ph/github-logo-duotone";
 
   import Markdown from "#lib/components/Markdown.svelte";
   import { isRunning, RELEASE_NOTES, releases, REPOSITORY } from "#lib/releaseNotes.js";
@@ -25,13 +25,13 @@
       rel="external"
       target="_blank"
       href={`${REPOSITORY}/release_notes.md`}>
-      <PhGithubLogoBold /> On GitHub
+      <PhGithubLogoDuotone /> On GitHub
     </a>
   </div>
 
-  <div class="grid grid-cols-1 gap-4 xl:grid-cols-[10rem_1fr]">
-    <nav class="hidden xl:block" aria-label="Releases">
-      <ul class="menu menu-sm sticky top-4 w-full p-0">
+  <div class="grid grid-cols-1 gap-4 @7xl:grid-cols-[10rem_1fr]">
+    <nav class="hidden @7xl:block" aria-label="Releases">
+      <ul class="menu menu-sm sticky top-4 w-full gap-1 p-0">
         {#each all as release (release.id)}
           <li>
             <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
@@ -50,7 +50,7 @@
       {#each all as release (release.id)}
         <article
           id={release.id}
-          class="border-base-300 bg-base-100 scroll-mt-4 rounded-xl border p-4 md:p-6">
+          class="border-base-300 bg-base-100 scroll-mt-4 rounded-xl border p-4 @3xl:p-6">
           <header class="mb-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <h2 class="text-2xl font-bold">{release.version}</h2>
             {#if release.date}

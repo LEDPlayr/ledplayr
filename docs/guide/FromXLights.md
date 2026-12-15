@@ -66,7 +66,7 @@ in the editor fixes that.
 
 xLights' singing faces come over separately:
 
-- **Lyrics:** in the sequence editor, Import Lyrics reads the timing tracks from an
+- **Lyrics:** in the sequence editor, **Import lyrics** reads the timing tracks from an
   xLights sequence (`.xsq`) or an exported timing track (`.xtiming`). Their phrases,
   words and mouth shapes are kept as they are, so a song that's already been fitted
   doesn't need fitting again.

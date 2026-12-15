@@ -12,10 +12,10 @@
   import PhFlagDuotone from "~icons/ph/flag-duotone";
   import PhGearDuotone from "~icons/ph/gear-duotone";
   import PhMicrophoneStageDuotone from "~icons/ph/microphone-stage-duotone";
-  import PhPlusDuotone from "~icons/ph/plus-duotone";
-  import PhTrashDuotone from "~icons/ph/trash-duotone";
-  import PhUploadSimpleDuotone from "~icons/ph/upload-simple-duotone";
+  import PhPlusCircleDuotone from "~icons/ph/plus-circle-duotone";
+  import PhUploadSimple from "~icons/ph/upload-simple";
 
+  import Delete from "#lib/components/Delete.svelte";
   import { duplicateLayer } from "#lib/groupEdit.js";
   import { loadDictionary, phraseAt, respell } from "#lib/lipSync.js";
   import { importLyrics } from "#lib/lyricsImport.js";
@@ -359,11 +359,11 @@
         <PhFlagDuotone class="shrink-0 opacity-60" />
         <span class="grow truncate font-semibold">Markers</span>
         <button
-          class="btn btn-ghost btn-xs"
+          class="btn btn-ghost btn-xs btn-square"
           aria-label="Add marker"
           title="Add a marker at the playhead (M), starting a chapter there"
           onclick={addMarker}>
-          <PhPlusDuotone />
+          <PhPlusCircleDuotone />
         </button>
       </div>
 
@@ -372,14 +372,14 @@
         style="height: {ROW_HEIGHT_PX}px;">
         <span class="grow truncate font-semibold">Audio</span>
         <button
-          class="btn btn-ghost btn-xs"
+          class="btn btn-ghost btn-xs btn-square"
           aria-label="Add audio clip"
           title={mediaFiles.length === 0
             ? "Upload some audio on the Audio page first"
             : "Add audio clip"}
           disabled={mediaFiles.length === 0}
           onclick={() => (audioModal = { clip: undefined })}>
-          <PhPlusDuotone />
+          <PhPlusCircleDuotone />
         </button>
       </div>
 
@@ -392,15 +392,15 @@
           <button
             popovertarget="lyrics-popover-{track.id}"
             style="anchor-name:--lyrics-anchor-{track.id}"
-            class="btn btn-ghost btn-xs"
+            class="btn btn-ghost btn-xs btn-square"
             aria-label="Edit {track.name}">
             <PhGearDuotone />
           </button>
           <button
-            class="btn btn-ghost btn-xs"
+            class="btn btn-ghost btn-xs btn-square"
             aria-label="Add phrase to {track.name}"
             onclick={() => (phraseModal = { track, phrase: undefined })}>
-            <PhPlusDuotone />
+            <PhPlusCircleDuotone />
           </button>
         </div>
         <!-- Like the layer popover below: no display utilities on the popover itself -->
@@ -418,13 +418,9 @@
               Drag a phrase to move it, or its ends to change how long it is. Drag the lines
               between words to fit them to the singing. Click a word to see how it's sung.
             </p>
-            <button
-              class="btn btn-sm btn-error btn-soft"
-              onclick={() => {
-                if (confirm(`Remove ${track.name}, and all its words?`)) removeLyrics(track.id);
-              }}>
-              <PhTrashDuotone /> Remove
-            </button>
+            <Delete
+              aria-label="Delete {track.name}, and all its words"
+              ondelete={() => removeLyrics(track.id)} />
           </div>
         </div>
       {/each}
@@ -442,19 +438,19 @@
           onDuplicate={() => copyLayer(layer.id)} />
       {/each}
       <button class="btn btn-sm mt-1 w-full" onclick={addLayer}>
-        <PhPlusDuotone />
-        Add Layer
+        <PhPlusCircleDuotone />
+        Add layer
       </button>
       <div class="mt-1 grid gap-1 sm:grid-cols-2">
         <button class="btn btn-sm" onclick={addLyrics}>
           <PhMicrophoneStageDuotone />
-          Add Lyrics
+          Add lyrics
         </button>
         <label
           class="btn btn-sm"
           title="From an xLights sequence (.xsq) or timing file (.xtiming)">
-          <PhUploadSimpleDuotone />
-          Import Lyrics
+          <PhUploadSimple />
+          Import lyrics
           <input
             type="file"
             accept=".xsq,.xtiming"

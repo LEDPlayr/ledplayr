@@ -81,8 +81,7 @@
     <div class="border-base-300 flex items-center gap-2 border-t px-6 py-4">
       {#if onDelete}
         <Delete
-          class="btn-sm btn-outline"
-          callback={async () => {
+          ondelete={async () => {
             await onDelete();
             open = false;
           }} />

@@ -2,9 +2,10 @@
   import type { Marker } from "#lib/chapters.js";
 
   import PhFloppyDiskDuotone from "~icons/ph/floppy-disk-duotone";
-  import PhTrashDuotone from "~icons/ph/trash-duotone";
 
   import { onMount } from "svelte";
+
+  import Delete from "#lib/components/Delete.svelte";
 
   /** Change or delete a marker. Needs a new one each time it's opened. */
   interface Props {
@@ -93,10 +94,8 @@
     {/if}
 
     <div class="flex items-center gap-2">
-      <button class="btn btn-sm btn-error btn-outline" onclick={onDelete}>
-        <PhTrashDuotone />
-        Delete
-      </button>
+      <!-- Undo brings it back, so it doesn't ask -->
+      <Delete confirm={false} ondelete={onDelete} />
       <button class="btn btn-sm ml-auto" onclick={() => dialog?.close()}>Cancel</button>
       <button
         class="btn btn-sm btn-primary"

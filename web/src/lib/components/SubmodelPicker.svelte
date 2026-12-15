@@ -8,6 +8,7 @@
 
   import ShowScene from "#lib/components/ShowScene.svelte";
   import { LightMaterial } from "#lib/lightMaterial.js";
+  import { STAGE } from "#lib/stage.js";
 
   /**
    * A 3D point-cloud selector, scoped to one model's own nodes, for building
@@ -54,10 +55,10 @@
 
   let points: Float32Array = $derived(new Float32Array(nodes.flatMap((n) => [n.x, n.y, n.z])));
 
-  const UNSELECTED_COLOR = new Color(0.5, 0.5, 0.5);
-  const SELECTED_COLOR = new Color(0, 1, 0.6);
-  const OTHER_COLOR = new Color(1, 0.55, 0);
-  const HIGHLIGHT_COLOR = new Color(0.25, 0.55, 1);
+  const UNSELECTED_COLOR = new Color(STAGE.none);
+  const SELECTED_COLOR = new Color(STAGE.selected);
+  const OTHER_COLOR = new Color(STAGE.other);
+  const HIGHLIGHT_COLOR = new Color(STAGE.pointedAt);
 
   let flatColors: Float32Array = $derived.by(() => {
     const arr = new Float32Array(nodes.length * 3);

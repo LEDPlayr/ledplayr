@@ -4,17 +4,18 @@
   import PhArrowsClockwise from "~icons/ph/arrows-clockwise";
   import PhDownloadSimple from "~icons/ph/download-simple";
   import PhPencilSimpleDuotone from "~icons/ph/pencil-simple-duotone";
-  import PhTrashDuotone from "~icons/ph/trash-duotone";
   import PhUploadSimple from "~icons/ph/upload-simple";
   import PhWarningDuotone from "~icons/ph/warning-duotone";
 
   import prettyBytes from "pretty-bytes";
   import { onMount } from "svelte";
 
+  import { ask } from "#lib/ask.svelte.js";
   import { forgetPeaks } from "#lib/audioPeaks.js";
   import { delMedia, fileUpload, listMedia, renameMedia } from "#lib/client/index.js";
   import AudioOverview from "#lib/components/AudioOverview.svelte";
   import Delete from "#lib/components/Delete.svelte";
+  import Empty from "#lib/components/Empty.svelte";
   import FormDialog from "#lib/components/FormDialog.svelte";
   import Panel from "#lib/components/Panel.svelte";
   import { formatDuration, sequenceName } from "#lib/nowPlaying.js";
@@ -65,9 +66,11 @@
       const existing = files.find((f) => f.name === file.name);
       if (
         existing &&
-        !confirm(
-          `There's already ${file.name}${inUse(existing) ? ", and what plays it will play the new one" : ""}. Replace it?`,
-        )
+        !(await ask({
+          message: `There's already ${file.name}. Replace it?`,
+          detail: inUse(existing) ? "What plays it will play the new one." : undefined,
+          yes: "Replace it",
+        }))
       )
         continue;
       uploading = file.name;
@@ -137,7 +140,10 @@
         <p class="text-sm">Uploading {uploading}</p>
         <progress class="progress progress-primary w-full"></progress>
       {:else}
-        <button type="submit" class="btn btn-primary w-fit" disabled={chosen.length === 0}>
+        <button
+          type="submit"
+          class="btn btn-primary btn-sm w-fit"
+          disabled={chosen.length === 0}>
           <PhUploadSimple /> Upload
         </button>
       {/if}
@@ -146,14 +152,14 @@
 
   <Panel title="Audio">
     {#snippet headerRight()}
-      <button class="btn btn-sm" onclick={load} aria-label="Refresh">
+      <button class="btn btn-sm btn-square" onclick={load} aria-label="Refresh">
         <PhArrowsClockwise />
       </button>
     {/snippet}
     {#if uploaded.length === 0}
-      <p class="text-base-content/70">No audio yet.</p>
+      <Empty>No audio yet. Choose some files above and press Upload.</Empty>
     {:else}
-      <ul class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <ul class="grid grid-cols-1 gap-4 @3xl:grid-cols-2 @7xl:grid-cols-3">
         {#each uploaded as file (file.name)}
           <li
             class="bg-base-200 rounded-box flex min-w-0 flex-col gap-2 p-3"
@@ -177,18 +183,20 @@
                 <PhPencilSimpleDuotone />
               </button>
               {#if inUse(file)}
-                <button
-                  class="btn btn-error btn-xs btn-square"
-                  title="Delete"
-                  aria-label="Delete {file.name}"
-                  onclick={() => (confirming = file.name)}>
-                  <PhTrashDuotone />
-                </button>
+                <!-- Asks below, saying what plays it -->
+                <Delete
+                  confirm={false}
+                  showText={false}
+                  dense
+                  size="xs"
+                  ondelete={() => (confirming = file.name)}
+                  aria-label="Delete {file.name}" />
               {:else}
                 <Delete
                   showText={false}
-                  class="btn-xs btn-square"
-                  callback={() => remove(file.name)}
+                  dense
+                  size="xs"
+                  ondelete={() => remove(file.name)}
                   aria-label="Delete {file.name}" />
               {/if}
             </div>
@@ -244,9 +252,7 @@
                   <button class="btn btn-sm" onclick={() => (confirming = undefined)}>
                     Keep it
                   </button>
-                  <button class="btn btn-sm btn-error" onclick={() => remove(file.name)}>
-                    Delete anyway
-                  </button>
+                  <Delete yes text="Delete anyway" ondelete={() => remove(file.name)} />
                 </div>
               </div>
             {/if}
@@ -265,15 +271,15 @@
       <ul class="flex flex-col" data-testid="mixdowns">
         {#each mixdowns as file (file.name)}
           <li class="border-base-300 flex flex-wrap items-center gap-x-3 gap-y-1 border-b py-1">
-            <span class="grow truncate" title={file.name}>{file.name}</span>
-            <span class="text-base-content/70 text-sm">From {file.baked_from}</span>
-            <span class="text-base-content/70 text-sm tabular-nums">
+            <span class="min-w-0 flex-1 basis-40 truncate" title={file.name}>{file.name}</span>
+            <span class="text-base-content/70 shrink-0 text-sm">From {file.baked_from}</span>
+            <span class="text-base-content/70 shrink-0 text-sm tabular-nums">
               {[lengthOf(file), prettyBytes(file.bytes)].filter(Boolean).join(" · ")}
             </span>
             <audio
               controls
               preload="none"
-              class="h-8 w-64"
+              class="h-8 w-64 shrink-0"
               src="/api/media/{encodeURIComponent(file.name)}"
               aria-label="Play {file.name}"></audio>
           </li>
