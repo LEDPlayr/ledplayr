@@ -72,8 +72,12 @@ Each frame is decompressed from the file as it's needed, made into each controll
 by its plan, and sent. The last frame is shown for as long as the others before the next
 sequence starts.
 
-Audio plays through `rodio`, on its own thread, and is stopped however the sequence
-ends.
+Audio plays through `rodio`. A show opens its output once, as its first sequence with
+audio starts, and keeps it open until the show ends (`ShowAudio` in `audio.rs`). Each
+sequence's audio is added to that output, and stopped however the sequence ends. Opening
+the output for every sequence left a gap between them: about 40ms on a laptop, and longer
+on a Bluetooth speaker, which can sleep when its output's closed. If the output can't be
+opened, the log says why, and the show plays without sound.
 
 ## Sending to controllers
 

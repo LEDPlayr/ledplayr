@@ -14,7 +14,7 @@ use tokio::{
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 use crate::{
-    audio,
+    audio::ShowAudio,
     db::{
         self,
         models::{Playlist, Plays, Sequence, SequencePlus},
@@ -318,6 +318,8 @@ impl Show {
             bail!("There are no sequences to play");
         }
 
+        // Open for the whole show, so there's no gap in the sound between sequences
+        let mut sound = ShowAudio::default();
         let mut loops = 0;
         while self.repeat || loops < self.loop_count {
             for (index, (plays, sequence)) in self.sequences.iter().enumerate() {
@@ -337,7 +339,8 @@ impl Show {
                 let mut played = 0;
                 loop {
                     self.report(state, &loaded, index, played, loops);
-                    let finished = self.play_once(&mut loaded, cancel, player_state, outputs);
+                    let finished =
+                        self.play_once(&mut loaded, &mut sound, cancel, player_state, outputs);
                     if !finished.await? {
                         return Ok(());
                     }
@@ -357,16 +360,16 @@ impl Show {
     async fn play_once(
         &self,
         sequence: &mut LoadedSequence,
+        sound: &mut ShowAudio,
         cancel: &CancellationToken,
         player_state: &mut Receiver<PlayerState>,
         outputs: &Outputs,
     ) -> Result<bool> {
-        // Stops the audio however this function returns
-        let audio_cancel = cancel.child_token();
-        let _stop_audio = audio_cancel.clone().drop_guard();
-        if let Some((path, device)) = &sequence.audio {
-            audio::play_audio(path, device.as_deref(), audio_cancel);
-        }
+        // Started before the lights, so they're in time, and stopped however this returns
+        let _audio = match &sequence.audio {
+            Some((path, device)) => sound.play(path, device.as_deref()).await,
+            None => None,
+        };
 
         let mut interval = tokio::time::interval(sequence.step_time);
         let mut frame = 0;

@@ -33,6 +33,8 @@ Draft
 - A playlist made from a project with a long name no longer overflows its label in the
   list. The name is cut short, and shown in full when pointed at.
 - If a show's audio can't play, the log says why.
+- There's no gap in the sound between the sequences of a playlist, as the audio output
+  stays open for the whole show.
 - The Playlists and Sequences pages open faster with many of them, as they ask for
   everything at once rather than one at a time.
 - Baking a long show, syncing a large sequence or audio file, or opening a large log, no

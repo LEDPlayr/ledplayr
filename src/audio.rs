@@ -2,12 +2,12 @@ use anyhow::Result;
 use rodio::{
     cpal,
     cpal::traits::{DeviceTrait, HostTrait},
-    DeviceSinkBuilder,
+    mixer::Mixer,
+    DeviceSinkBuilder, MixerDeviceSink, Player,
 };
 use std::io::BufReader;
 use std::thread;
-use std::{fs::File, time::Duration};
-use tokio_util::sync::CancellationToken;
+use std::{fs::File, sync::mpsc};
 
 use crate::models::{AudioDevice, Volume};
 
@@ -18,7 +18,7 @@ const VIRTUAL_DEVICES: [&str; 4] = ["pipewire", "pulse", "jack", "oss"];
 pub const SYSTEM_DEFAULT: &str = "default";
 
 /// An output, as it's offered on the Settings page
-struct Output {
+struct Listed {
     name: String,
     /// The sound card's number, for a card's own output
     card: Option<u32>,
@@ -50,13 +50,13 @@ fn exposed_name(pcm_id: &str, description: &str) -> Option<(String, Option<u32>)
     Some((name.to_string(), Some(card)))
 }
 
-fn outputs() -> Result<Vec<Output>> {
+fn outputs() -> Result<Vec<Listed>> {
     let host = cpal::default_host();
 
     // ALSA doesn't always enumerate "default" so add it explicitly
     let mut outputs: Vec<_> = host
         .default_output_device()
-        .map(|device| Output {
+        .map(|device| Listed {
             name: SYSTEM_DEFAULT.into(),
             card: None,
             device,
@@ -68,7 +68,7 @@ fn outputs() -> Result<Vec<Output>> {
         let id = device.id()?;
         let description = device.description()?;
         if let Some((name, card)) = exposed_name(id.id(), description.name()) {
-            outputs.push(Output { name, card, device });
+            outputs.push(Listed { name, card, device });
         }
     }
 
@@ -250,53 +250,99 @@ impl Scale {
     }
 }
 
-pub fn play_audio(file_path: &str, device_name: Option<&str>, cancel: CancellationToken) {
-    let file_path = file_path.to_string();
-    let device_name = device_name.map(|s| s.to_string());
-
-    thread::spawn(move || {
-        if let Err(e) = play(&file_path, device_name.as_deref(), &cancel) {
-            tracing::error!("Couldn't play {file_path}: {e:#}");
-        }
-    });
+/// A show's sound output. It's opened when the show's first sequence with audio plays,
+/// and kept open until the show ends, so going from one sequence to the next doesn't
+/// close the device and open it again, which left a gap, longer on Bluetooth speakers.
+#[derive(Default)]
+pub struct ShowAudio {
+    /// The device it's open on, and the output
+    output: Option<(Option<String>, Output)>,
 }
 
-fn play(file_path: &str, device_name: Option<&str>, cancel: &CancellationToken) -> Result<()> {
-    {
-        let file = BufReader::new(File::open(file_path)?);
-
-        let builder = if let Some(device_name) = device_name.filter(|d| *d != SYSTEM_DEFAULT) {
-            tracing::info!(
-                "Starting audio playback of {} on {}",
-                file_path,
-                device_name
-            );
-
-            let output = outputs()?
-                .into_iter()
-                .find(|o| o.name == device_name)
-                .ok_or_else(|| anyhow::anyhow!("Audio device '{}' not found", device_name))?;
-            DeviceSinkBuilder::from_device(output.device)?
-        } else {
-            tracing::info!("Starting audio playback of {} on <default>", file_path);
-
-            DeviceSinkBuilder::from_default_device()?
-        };
-
-        let mut stream_handle = builder.open_stream()?;
-        stream_handle.log_on_drop(false);
-
-        let player = rodio::play(stream_handle.mixer(), file)?;
-
-        while !cancel.is_cancelled() && !player.empty() {
-            thread::sleep(Duration::from_millis(500));
+impl ShowAudio {
+    /// Starts playing `file_path` on `device_name`, or the system's own output, until the
+    /// returned player's dropped. If it can't, it says why in the log, and the show goes
+    /// on without sound.
+    pub async fn play(&mut self, file_path: &str, device_name: Option<&str>) -> Option<Player> {
+        let device = device_name.map(String::from);
+        let open = self.output.as_ref().is_some_and(|(d, _)| *d == device);
+        if !open {
+            // Closes the old one first, as the device's been changed
+            self.output = None;
+            let opening = device.clone();
+            match tokio::task::spawn_blocking(move || Output::open(opening.as_deref())).await {
+                Ok(Ok(output)) => self.output = Some((device, output)),
+                Ok(Err(e)) => tracing::error!("Couldn't open the audio output: {e:#}"),
+                Err(e) => tracing::error!("Couldn't open the audio output: {e}"),
+            }
         }
-        player.stop();
-
-        tracing::info!("Finished audio playback");
-
-        Ok(())
+        let (_, output) = self.output.as_ref()?;
+        match output.play(file_path) {
+            Ok(player) => Some(player),
+            Err(e) => {
+                tracing::error!("Couldn't play {file_path}: {e:#}");
+                None
+            }
+        }
     }
+}
+
+/// An open output. Its stream stays on a thread of its own, as a device's stream can't
+/// always be moved between threads, until this is dropped.
+struct Output {
+    mixer: Mixer,
+    _close: mpsc::Sender<()>,
+}
+
+impl Output {
+    fn open(device_name: Option<&str>) -> Result<Self> {
+        let device_name = device_name.map(String::from);
+        let (ready, opened) = mpsc::channel();
+        let (close, closing) = mpsc::channel::<()>();
+        thread::spawn(move || {
+            let stream = match open_stream(device_name.as_deref()) {
+                Ok(stream) => stream,
+                Err(e) => {
+                    let _ = ready.send(Err(e));
+                    return;
+                }
+            };
+            let _ = ready.send(Ok(stream.mixer().clone()));
+            // Until the show ends, when the sender's dropped
+            let _ = closing.recv();
+            tracing::info!("Closing the audio output");
+        });
+        let mixer = opened
+            .recv()
+            .map_err(|_| anyhow::anyhow!("The audio output stopped as it opened"))??;
+        Ok(Self {
+            mixer,
+            _close: close,
+        })
+    }
+
+    fn play(&self, file_path: &str) -> Result<Player> {
+        tracing::info!("Starting audio playback of {file_path}");
+        let file = BufReader::new(File::open(file_path)?);
+        Ok(rodio::play(&self.mixer, file)?)
+    }
+}
+
+fn open_stream(device_name: Option<&str>) -> Result<MixerDeviceSink> {
+    let builder = if let Some(device_name) = device_name.filter(|d| *d != SYSTEM_DEFAULT) {
+        tracing::info!("Opening the audio output {device_name}");
+        let output = outputs()?
+            .into_iter()
+            .find(|o| o.name == device_name)
+            .ok_or_else(|| anyhow::anyhow!("Audio device '{}' not found", device_name))?;
+        DeviceSinkBuilder::from_device(output.device)?
+    } else {
+        tracing::info!("Opening the audio output <default>");
+        DeviceSinkBuilder::from_default_device()?
+    };
+    let mut stream = builder.open_stream()?;
+    stream.log_on_drop(false);
+    Ok(stream)
 }
 
 #[cfg(test)]
