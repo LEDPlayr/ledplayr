@@ -4392,13 +4392,6 @@
             "type": "boolean",
             "description": "Whether device is currently connected"
           },
-          "device_type": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Device type (if detectable)"
-          },
           "mac_address": {
             "type": "string",
             "description": "Device MAC address"

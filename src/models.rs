@@ -372,8 +372,6 @@ pub struct BluetoothDevice {
     pub name: Option<String>,
     /// Whether device is currently connected
     pub connected: bool,
-    /// Device type (if detectable)
-    pub device_type: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, utoipa::ToSchema)]

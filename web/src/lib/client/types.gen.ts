@@ -81,10 +81,6 @@ export type BluetoothDevice = {
    */
   connected: boolean;
   /**
-   * Device type (if detectable)
-   */
-  device_type?: string | null;
-  /**
    * Device MAC address
    */
   mac_address: string;

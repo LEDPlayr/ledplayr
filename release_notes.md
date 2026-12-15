@@ -65,6 +65,8 @@ Draft
   schedule's end time. Set the playlist to repeat to fill the whole time.
 - When two schedules start at the same time, the first by name plays, and the Dashboard
   says the same one.
+- Scanning for Bluetooth speakers finishes after 5 seconds. With none nearby, it never
+  finished, and Bluetooth kept looking.
 
 ### Security
 
