@@ -1,48 +1,41 @@
 <script lang="ts">
-  import type { Controller, Layout, Mesh, Model } from "#lib/client/index.js";
-  import type { Path, Point } from "#lib/shapes/path.js";
+  import type { Layout, Mesh, Model } from "#lib/client/index.js";
+  import type { Point } from "#lib/shapes/path.js";
   import type { Shape } from "#lib/shapes/shape.js";
 
-  import PhArrowsOutCardinal from "~icons/ph/arrows-out-cardinal";
-  import PhBackspaceDuotone from "~icons/ph/backspace-duotone";
   import PhCheckFatDuotone from "~icons/ph/check-fat-duotone";
-  import PhCheckSquareDuotone from "~icons/ph/check-square-duotone";
   import PhCopyDuotone from "~icons/ph/copy-duotone";
-  import PhCornersOut from "~icons/ph/corners-out";
   import PhFloppyDiskDuotone from "~icons/ph/floppy-disk-duotone";
-  import PhHouseLineDuotone from "~icons/ph/house-line-duotone";
-  import PhMagnetDuotone from "~icons/ph/magnet-duotone";
-  import PhPathDuotone from "~icons/ph/path-duotone";
   import PhPencilLineDuotone from "~icons/ph/pencil-line-duotone";
   import PhPlusCircleDuotone from "~icons/ph/plus-circle-duotone";
-  import PhRepeatDuotone from "~icons/ph/repeat-duotone";
   import PhShapesDuotone from "~icons/ph/shapes-duotone";
-  import PhSquareDuotone from "~icons/ph/square-duotone";
-  import PhXBold from "~icons/ph/x-bold";
 
   import { Canvas } from "@threlte/core";
   import { onMount, tick } from "svelte";
-  import { Euler, MathUtils, Matrix4, Quaternion, Vector3 } from "three";
 
   import { loadLayout, loadMeshes } from "#lib/api.js";
   import { ask, guardLeaving } from "#lib/ask.svelte.js";
-  import Empty from "#lib/components/Empty.svelte";
   import DeleteModel from "#lib/components/layout/DeleteModel.svelte";
   import DrawingEditor from "#lib/components/layout/DrawingEditor.svelte";
   import GroupEditor from "#lib/components/layout/GroupEditor.svelte";
+  import GroupList from "#lib/components/layout/GroupList.svelte";
   import LayoutView from "#lib/components/layout/LayoutView.svelte";
   import MeshSettings from "#lib/components/layout/MeshSettings.svelte";
+  import ModelList from "#lib/components/layout/ModelList.svelte";
+  import ModelWiring from "#lib/components/layout/ModelWiring.svelte";
+  import PlacementControls from "#lib/components/layout/PlacementControls.svelte";
+  import RebuiltComparison from "#lib/components/layout/RebuiltComparison.svelte";
   import ShapeSettings from "#lib/components/layout/ShapeSettings.svelte";
+  import ViewTools from "#lib/components/layout/ViewTools.svelte";
   import Panel from "#lib/components/Panel.svelte";
   import UndoRedo from "#lib/components/UndoRedo.svelte";
-  import { distancesBetween, submodelNodes } from "#lib/layout.js";
+  import { submodelNodes } from "#lib/layout.js";
   import { LayoutEditor } from "#lib/layoutEditor.svelte.js";
   import { outOfDateSequences } from "#lib/rebake.js";
   import { recognise } from "#lib/shapes/recognise.js";
-  import { isWiredInParts } from "#lib/shapes/reshape.js";
-  import { generate, measure, PRESETS, shapeOf } from "#lib/shapes/shape.js";
-  import { countForSpacing } from "#lib/shapes/wire.js";
+  import { generate, PRESETS, shapeOf } from "#lib/shapes/shape.js";
   import { historyKey, isTyping } from "#lib/shortcuts.js";
+  import { extendPath, newLine, pathOf, tracedLine } from "#lib/tracing.js";
   import { notify } from "#lib/utils.js";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
@@ -57,7 +50,6 @@
   let showOrder = $state(false);
   let outOfDate = $state(0);
   let saving = $state(false);
-  let resizePercent = $state(100);
   /** Drag points on to the house. Off to start with, as new shapes are in front of it. */
   let stick = $state(false);
 
@@ -97,39 +89,12 @@
     if (id) selectedId = undefined;
   }
 
-  const wiredIds = $derived(
-    editor?.current.controllers.flatMap((c) =>
-      c.wiring.flatMap((w) => ("model_id" in w ? [w.model_id] : [])),
-    ) ?? [],
-  );
   const shape = $derived(selected && shapeOf(selected));
   // Only some models have a shape to change
   const mode = $derived(chosenMode === "shape" && !shape ? "translate" : chosenMode);
   const drawing = $derived(mode === "shape" && shape?.type === "drawing" ? shape : undefined);
   let paper: ReturnType<typeof DrawingEditor> | undefined = $state();
   let highlighted: number[] = $state.raw([]);
-  const controllers = $derived(
-    editor?.current.controllers.filter((c) =>
-      c.wiring.some((w) => "model_id" in w && w.model_id === selectedId),
-    ) ?? [],
-  );
-
-  // Moving a model that's wired in parts would lose how it was split
-  const isSplit = $derived(
-    controllers.length > 1 ||
-      controllers.some((c) => selectedId && isWiredInParts(c, selectedId)),
-  );
-
-  /** "3rd of 4" for a model's place on its controller */
-  function wiringPosition(controller: Controller, modelId: string): string {
-    const models = controller.wiring.filter((w) => "model_id" in w);
-    if (models.length === 1) return "The only model on this controller.";
-    const position = models.findIndex((w) => w.model_id === modelId) + 1;
-    return `Number ${position} of ${models.length} on this controller.`;
-  }
-
-  const AXES = ["X", "Y", "Z"];
-
   async function readMeshes() {
     meshes = (await loadMeshes()) ?? [];
   }
@@ -163,57 +128,11 @@
     outOfDate = (await outOfDateSequences()).length;
   }
 
-  function setPlacement(part: "position" | "rotation", axis: number, input: HTMLInputElement) {
-    if (!editor || !selected) return;
-    const value = input.valueAsNumber;
-    if (Number.isFinite(value)) {
-      const changed: [number, number, number] = [...selected.placement[part]];
-      changed[axis] = part === "rotation" ? MathUtils.degToRad(value) : value;
-      editor.place(selected.id, { ...selected.placement, [part]: changed });
-    }
-    input.value = display(part, axis);
-  }
-
-  function display(part: "position" | "rotation", axis: number): string {
-    const value = selected?.placement[part][axis] ?? 0;
-    const shown = part === "rotation" ? MathUtils.radToDeg(value).toFixed(1) : value.toFixed(3);
-    return String(Number(shown));
-  }
-
-  function resize() {
-    if (editor && selected) editor.resize(selected.id, resizePercent / 100);
-    resizePercent = 100;
-  }
-
-  const MAX_LIGHTS = 5000;
-  /** The same as a new Line */
-  const TRACE_SPACING = 0.04;
-
   /** Points being clicked on the house, in world space, and the line they carry on */
   let tracing: { modelId?: string; points: Point[] } | undefined = $state.raw();
-  const traced = $derived.by(() => {
-    if (!tracing) return undefined;
-    const model = editor?.model(tracing.modelId);
-    const path = model && shapeOf(model);
-    if (!model || path?.type !== "path") return tracing.points;
-    const end = path.points.at(-1);
-    return end ? [toWorld(model, end), ...tracing.points] : tracing.points;
-  });
-
-  function matrixOf({ placement }: Model): Matrix4 {
-    return new Matrix4().compose(
-      new Vector3(...placement.position),
-      new Quaternion().setFromEuler(new Euler(...placement.rotation, "XYZ")),
-      new Vector3(1, 1, 1),
-    );
-  }
-  const toWorld = (model: Model, point: Point): Point =>
-    new Vector3(...point).applyMatrix4(matrixOf(model)).toArray();
-  const toModel = (model: Model, point: Point): Point =>
-    new Vector3(...point)
-      .applyMatrix4(matrixOf(model).invert())
-      .toArray()
-      .map((v) => Number(v.toFixed(4))) as Point;
+  const traced = $derived(
+    tracing && tracedLine(editor?.model(tracing.modelId), tracing.points),
+  );
 
   function startTracing(modelId?: string) {
     tracing = { modelId, points: [] };
@@ -225,41 +144,18 @@
     if (!editor || !tracing) return;
     const { modelId, points } = tracing;
     const model = editor.model(modelId);
-    const old = model && shapeOf(model);
-    if (model && old?.type === "path") {
+    const path = pathOf(model);
+    if (model && path) {
       // More of the same, with the lights the same distance apart
-      if (points.length === 0) return;
-      const [before] = measure(old);
-      const gap = old.lights > 1 ? before.length / (old.lights - 1) : TRACE_SPACING;
-      const next = { ...old, points: [...old.points, ...points.map((p) => toModel(model, p))] };
-      const lights = countForSpacing(measure(next)[0].length, next.closed, gap);
-      if (await reshape({ ...next, lights: Math.min(MAX_LIGHTS, lights) })) {
+      if (points.length > 0 && (await reshape(extendPath(model, path, points)))) {
         tracing = undefined;
         stick = true;
       }
       return;
     }
-    if (points.length < 2) return;
-    const start = new Vector3(...points[0]);
-    const shape: Path = {
-      type: "path",
-      points: points.map((p) =>
-        new Vector3(...p)
-          .sub(start)
-          .toArray()
-          .map((v) => Number(v.toFixed(4))),
-      ) as Point[],
-      closed: false,
-      smooth: false,
-      lights: 1,
-      reverse: false,
-    };
-    const lights = countForSpacing(measure(shape)[0].length, false, TRACE_SPACING);
-    selectedId = editor.add(
-      "Traced line",
-      { ...shape, lights: Math.min(MAX_LIGHTS, lights) },
-      start.toArray(),
-    );
+    const line = newLine(points);
+    if (!line) return;
+    selectedId = editor.add("Traced line", line.shape, line.position);
     chosenMode = "shape";
     tracing = undefined;
     stick = true;
@@ -289,15 +185,6 @@
       ? rebuilt.model
       : undefined,
   );
-  const comparison = $derived.by(() => {
-    if (!comparing || !selected) return undefined;
-    const cm = distancesBetween(comparing, selected).map((d) => d * 100);
-    return {
-      average: cm.reduce((a, b) => a + b, 0) / cm.length,
-      furthest: Math.max(...cm),
-      lightsBefore: comparing.nodes.length,
-    };
-  });
 
   async function rebuild() {
     if (!editor || !selected || rebuilding) return;
@@ -437,101 +324,25 @@
         ]}>
         <Panel title="View">
           {#snippet headerRight()}
-            {#if tracing}
-              <div class="flex flex-wrap items-center gap-2">
-                <button
-                  class="btn btn-xs"
-                  disabled={tracing.points.length === 0}
-                  onclick={removeTraced}>
-                  <PhBackspaceDuotone />
-                  Remove last point
-                </button>
-                <button class="btn btn-xs" onclick={() => (tracing = undefined)}>
-                  <PhXBold />
-                  Cancel
-                </button>
-                <button
-                  class="btn btn-primary btn-xs"
-                  disabled={!canFinish}
-                  onclick={finishTracing}>
-                  <PhCheckFatDuotone />
-                  Finish
-                </button>
-              </div>
-            {:else}
-              <div class="flex flex-wrap items-center gap-2">
-                {#if meshes.length > 0}
-                  <button
-                    class="btn btn-xs"
-                    title="Make a line by clicking along the house"
-                    onclick={() => startTracing()}>
-                    <PhPencilLineDuotone />
-                    Trace
-                  </button>
-                {/if}
-                <div class="join">
-                  <button
-                    class="btn btn-xs join-item"
-                    class:btn-active={mode === "translate"}
-                    aria-pressed={mode === "translate"}
-                    onclick={() => (chosenMode = "translate")}>
-                    <PhArrowsOutCardinal />
-                    Move
-                  </button>
-                  <button
-                    class="btn btn-xs join-item"
-                    class:btn-active={mode === "rotate"}
-                    aria-pressed={mode === "rotate"}
-                    onclick={() => (chosenMode = "rotate")}>
-                    <PhRepeatDuotone />
-                    Turn
-                  </button>
-                  {#if shape}
-                    <button
-                      class="btn btn-xs join-item"
-                      class:btn-active={mode === "shape"}
-                      aria-pressed={mode === "shape"}
-                      onclick={() => (chosenMode = "shape")}>
-                      <PhShapesDuotone />
-                      Shape
-                    </button>
-                  {/if}
-                </div>
-                <button
-                  class="btn btn-xs"
-                  class:btn-active={snap}
-                  aria-pressed={snap}
-                  title="Move in steps of 5cm and turn in steps of 15°"
-                  onclick={() => (snap = !snap)}>
-                  <PhMagnetDuotone />
-                  Snap
-                </button>
-                <button
-                  class="btn btn-xs"
-                  class:btn-active={showOrder}
-                  aria-pressed={showOrder}
-                  title="Show which way the data runs along each model"
-                  onclick={() => (showOrder = !showOrder)}>
-                  <PhPathDuotone />
-                  Data order
-                </button>
-                <button class="btn btn-xs" onclick={() => view?.focus(selectedId)}>
-                  <PhCornersOut />
-                  {selected ? "Zoom to model" : "Zoom to fit"}
-                </button>
-                {#if mode === "shape" && (shape?.type === "path" || shape?.type === "drops") && meshes.length > 0}
-                  <button
-                    class="btn btn-xs"
-                    class:btn-active={stick}
-                    aria-pressed={stick}
-                    title="Dragging a point puts it on the house"
-                    onclick={() => (stick = !stick)}>
-                    <PhHouseLineDuotone />
-                    Stick to house
-                  </button>
-                {/if}
-              </div>
-            {/if}
+            <ViewTools
+              {tracing}
+              canFinish={!!canFinish}
+              onRemoveLast={removeTraced}
+              onCancel={() => (tracing = undefined)}
+              onFinish={finishTracing}
+              canTrace={meshes.length > 0}
+              onTrace={() => startTracing()}
+              {mode}
+              onMode={(m) => (chosenMode = m)}
+              hasShape={!!shape}
+              bind:snap
+              bind:showOrder
+              bind:stick
+              canStick={mode === "shape" &&
+                (shape?.type === "path" || shape?.type === "drops") &&
+                meshes.length > 0}
+              selected={!!selected}
+              onZoom={() => view?.focus(selectedId)} />
           {/snippet}
 
           <div
@@ -608,37 +419,7 @@
                     }} />
                 </label>
 
-                {#each [{ part: "position", title: "Position (m)", step: 0.01 }, { part: "rotation", title: "Turned (°)", step: 1 }] as const as { part, title, step } (part)}
-                  <fieldset class="fieldset">
-                    <legend class="fieldset-legend">{title}</legend>
-                    <div class="grid grid-cols-3 gap-2">
-                      {#each AXES as axis, i (axis)}
-                        <label class="input input-sm">
-                          <span class="opacity-60">{axis}</span>
-                          <input
-                            type="number"
-                            {step}
-                            aria-label={`${title} ${axis}`}
-                            value={display(part, i)}
-                            onchange={(e) => setPlacement(part, i, e.currentTarget)} />
-                        </label>
-                      {/each}
-                    </div>
-                  </fieldset>
-                {/each}
-
-                <div class="join">
-                  <label class="input input-sm join-item grow">
-                    <span class="label">Resize (%)</span>
-                    <input type="number" min="1" step="1" bind:value={resizePercent} />
-                  </label>
-                  <button
-                    class="btn btn-sm join-item"
-                    disabled={!(resizePercent > 0) || resizePercent === 100}
-                    onclick={resize}>
-                    Apply
-                  </button>
-                </div>
+                <PlacementControls {editor} model={selected} />
 
                 {#if !shape}
                   <button
@@ -651,40 +432,7 @@
                   </button>
                 {/if}
 
-                <label class="select select-sm w-full">
-                  <span class="label">Controller</span>
-                  <select
-                    value={controllers[0]?.id ?? ""}
-                    disabled={isSplit}
-                    onchange={(e) =>
-                      editor?.wire(selected.id, e.currentTarget.value || undefined)}>
-                    <option value="">Not wired</option>
-                    {#each editor.current.controllers as c (c.id)}
-                      <option value={c.id}>{c.name}</option>
-                    {/each}
-                  </select>
-                </label>
-                <p class="text-sm opacity-70">
-                  {selected.nodes.length} lights.
-                  {#if isSplit}
-                    Wired in parts on {controllers.map((c) => c.name).join(", ")}.
-                  {:else if controllers[0]}
-                    {wiringPosition(controllers[0], selected.id)}
-                  {/if}
-                  {#each controllers as c (c.id)}
-                    <a class="link" href={resolve(`/controllers?controller=${c.id}`)}>
-                      Change the order on {c.name}
-                    </a>
-                  {/each}
-                </p>
-                <p class="text-sm opacity-70">
-                  {selected.submodels.length === 1
-                    ? "1 submodel."
-                    : `${selected.submodels.length} submodels.`}
-                  <a class="link" href={resolve(`/submodels?model=${selected.id}`)}>
-                    Edit submodels
-                  </a>
-                </p>
+                <ModelWiring {editor} model={selected} />
 
                 <div class="grid grid-cols-2 gap-2">
                   <button
@@ -730,34 +478,15 @@
 
         {#if shape}
           <Panel title="Shape">
-            {#if comparison}
-              <div
-                role="alert"
-                class="alert alert-soft mb-4 flex flex-col items-start gap-2 text-sm">
-                <p>
-                  The old lights are shown in pink. The new ones are {comparison.average.toFixed(
-                    1,
-                  )}cm away on average, and {comparison.furthest.toFixed(1)}cm at most.
-                </p>
-                {#if comparison.lightsBefore !== selected?.nodes.length}
-                  <p class="text-warning">
-                    It had {comparison.lightsBefore} lights before.
-                  </p>
-                {/if}
-                <div class="flex gap-2">
-                  <button class="btn btn-primary btn-sm" onclick={() => (rebuilt = undefined)}>
-                    Keep the new ones
-                  </button>
-                  <button
-                    class="btn btn-sm"
-                    onclick={() => {
-                      if (rebuilt) editor?.undoTo(rebuilt.before);
-                      rebuilt = undefined;
-                    }}>
-                    Go back
-                  </button>
-                </div>
-              </div>
+            {#if comparing && selected}
+              <RebuiltComparison
+                before={comparing}
+                after={selected}
+                onKeep={() => (rebuilt = undefined)}
+                onGoBack={() => {
+                  if (rebuilt) editor?.undoTo(rebuilt.before);
+                  rebuilt = undefined;
+                }} />
             {/if}
             {#if shape.type === "path" && meshes.length > 0}
               <button
@@ -775,42 +504,12 @@
         {/if}
 
         <Panel title="Models">
-          {#if editor.current.models.length > 0}
-            <ul class="menu menu-sm w-full gap-1 p-0">
-              {#each editor.current.models as model (model.id)}
-                {@const member = members[model.id]}
-                <li>
-                  <button
-                    class="flex"
-                    class:menu-active={model.id === selectedId}
-                    aria-pressed={group ? member === "all" : model.id === selectedId}
-                    onclick={() => {
-                      if (group) editor?.toggleModel(group.id, model.id);
-                      else selectedId = model.id === selectedId ? undefined : model.id;
-                    }}>
-                    {#if group}
-                      {#if member === "all"}
-                        <PhCheckSquareDuotone class="text-info" aria-hidden="true" />
-                      {:else}
-                        <PhSquareDuotone class="opacity-40" aria-hidden="true" />
-                      {/if}
-                    {/if}
-                    <span class="grow">{model.name}</span>
-                    {#if !wiredIds.includes(model.id)}
-                      <span class="badge badge-warning badge-xs">Not wired</span>
-                    {/if}
-                    <span class="text-xs opacity-60">{model.nodes.length}</span>
-                  </button>
-                </li>
-              {/each}
-            </ul>
-          {:else}
-            <Empty>
-              No models yet. Add a shape to make one. If you used an earlier version of
-              LEDPlayr, your data needs converting first: see "Moving from xLights" in the
-              README.
-            </Empty>
-          {/if}
+          <ModelList
+            layout={editor.current}
+            bind:selectedId
+            {group}
+            {members}
+            onToggle={(id) => group && editor?.toggleModel(group.id, id)} />
         </Panel>
 
         <Panel title="Groups">
@@ -827,27 +526,7 @@
               New group
             </button>
           {/snippet}
-          <p class="mb-2 text-sm opacity-70">
-            The sequence editor can run one effect across all the models in a group.
-          </p>
-          {#if editor.current.groups.length > 0}
-            <ul class="menu menu-sm w-full gap-1 p-0">
-              {#each editor.current.groups as g (g.id)}
-                <li>
-                  <button
-                    class="flex"
-                    class:menu-active={g.id === groupId}
-                    aria-pressed={g.id === groupId}
-                    onclick={() => chooseGroup(g.id === groupId ? undefined : g.id)}>
-                    <span class="grow">{g.name}</span>
-                    <span class="text-xs opacity-60">
-                      {g.members.length === 1 ? "1 member" : `${g.members.length} members`}
-                    </span>
-                  </button>
-                </li>
-              {/each}
-            </ul>
-          {/if}
+          <GroupList groups={editor.current.groups} {groupId} onChoose={chooseGroup} />
         </Panel>
 
         <Panel title="Meshes" collapsible open={meshes.length === 0}>

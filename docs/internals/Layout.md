@@ -61,6 +61,14 @@ Levenberg-Marquardt for everything that's a matter of degree, such as an outline
 radii or a spiral's turns (`align.ts`, `fit.ts`). The page then shows how far the new
 lights are from the old, so the user decides.
 
+### Tracing
+
+A Path can be traced by clicking along the house. `tracing.ts` turns the points clicked,
+which are in the world's space, into a new line, positioned at the first point, with its
+lights 4cm apart. Tracing more from a line's last point puts the new points into the
+model's own space, through the inverse of its position and turn, and keeps its lights as
+far apart as they were.
+
 ## Submodels and groups
 
 ```rust
