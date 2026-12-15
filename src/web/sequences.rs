@@ -1,14 +1,19 @@
-use std::{collections::HashMap, io::Write};
+use std::{
+    collections::HashMap,
+    io::{BufReader, BufWriter, Seek, Write},
+};
 
 use anyhow::Context;
 use axum::{
-    body::Bytes,
+    body::Body,
     extract,
     http::{header, HeaderMap, HeaderName},
     response::{IntoResponse, Response},
     Json,
 };
-use ledplayr_layout::{ChannelMap, ControllerPlan};
+use futures_util::StreamExt;
+use ledplayr_layout::{ChannelMap, ControllerPlan, Layout};
+use tempfile::NamedTempFile;
 
 use crate::{
     db::{self, models::NewSequence},
@@ -316,6 +321,9 @@ pub async fn update_sequence(
     ok()
 }
 
+/// The most a bake's frames can be: a long, high-resolution show
+const MAX_BAKE_BYTES: u64 = 1 << 30;
+
 /// Bake a sequence-editor project into a playable sequence
 ///
 /// The body is every frame's channels, one frame after another. Each frame has
@@ -332,6 +340,7 @@ pub async fn update_sequence(
         (status = 200, description = "The sequence was baked and saved", body = Status),
         (status = 400, description = "The frames don't match the layout", body = Status),
         (status = 409, description = "The layout has changed since the frames were rendered", body = Status),
+        (status = 413, description = "The frames are more than 1 GB", body = Status),
         (status = 500, description = "Something went wrong", body = Status)
     ),
     tag = "Sequences"
@@ -340,19 +349,8 @@ pub async fn bake_sequence(
     extract::State(state): AppState,
     extract::Path(filename): extract::Path<String>,
     extract::Query(options): extract::Query<BakeOptions>,
-    frames: Bytes,
+    frames: Body,
 ) -> Reply<Status> {
-    // Writing a long sequence can take a while, so not on the threads that answer requests
-    tokio::task::spawn_blocking(move || bake(&state, &filename, options, &frames)).await??;
-    ok()
-}
-
-fn bake(
-    state: &State,
-    filename: &str,
-    options: BakeOptions,
-    frames: &[u8],
-) -> Result<(), APIError> {
     if !filename.ends_with(".fseq") {
         return Err(APIError::BadRequest(
             "The filename must end in .fseq".into(),
@@ -365,22 +363,83 @@ fn bake(
             "The layout has changed. Reload the project and bake it again.".into(),
         ));
     }
-
     let map = ChannelMap::packed(&layout.models);
-    let data = fseq::writer::write(
+
+    // A long show can be most of a gigabyte, so it's kept in a file, not in memory
+    let (frames, length) = receive(&state, frames, map.channels_needed()).await?;
+
+    // Writing a long sequence can take a while, so not on the threads that answer requests
+    tokio::task::spawn_blocking(move || {
+        bake(&state, &filename, options, &layout, &map, frames, length)
+    })
+    .await??;
+    ok()
+}
+
+/// The frames, saved to a file as they arrive, and how long they are
+async fn receive(
+    state: &State,
+    body: Body,
+    channels: u32,
+) -> Result<(NamedTempFile, u64), APIError> {
+    let mut file = storage::new_file(&state.cfg)?;
+    let mut length: u64 = 0;
+    let mut out = BufWriter::new(file.as_file_mut());
+    let mut stream = body.into_data_stream();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk
+            .map_err(|e| APIError::BadRequest(format!("The frames didn't all arrive: {e}")))?;
+        length += chunk.len() as u64;
+        if length > MAX_BAKE_BYTES {
+            return Err(APIError::TooLarge(format!(
+                "The frames are more than {} MB",
+                MAX_BAKE_BYTES >> 20
+            )));
+        }
+        out.write_all(&chunk).context("Couldn't save the frames")?;
+    }
+    out.flush().context("Couldn't save the frames")?;
+    drop(out);
+
+    let whole = channels > 0 && length > 0 && length.is_multiple_of(u64::from(channels));
+    if !whole {
+        return Err(APIError::BadRequest(format!(
+            "The frames don't have the layout's {channels} channels"
+        )));
+    }
+    file.rewind().context("Couldn't read the frames")?;
+    Ok((file, length))
+}
+
+fn bake(
+    state: &State,
+    filename: &str,
+    options: BakeOptions,
+    layout: &Layout,
+    map: &ChannelMap,
+    frames: NamedTempFile,
+    length: u64,
+) -> Result<(), APIError> {
+    let mut temp = storage::new_file(&state.cfg)?;
+    let mut out = BufWriter::new(temp.as_file_mut());
+    fseq::writer::write_to(
         map.channels_needed(),
         options.step_time_ms,
         &HashMap::new(),
-        frames,
-    )
-    .map_err(|e| APIError::BadRequest(e.to_string()))?;
+        BufReader::new(frames.as_file()),
+        length,
+        &mut out,
+    )?;
+    out.flush().context("Couldn't save the sequence")?;
+    drop(out);
+    drop(frames);
 
-    storage::write_file(&state.cfg, filename, StorageType::Sequences, &data)?;
+    storage::keep_file(&state.cfg, temp, filename, StorageType::Sequences)?;
     let fseq = storage::read_sequence(&state.cfg, filename)?
         .context("The sequence disappeared while it was being saved")?;
 
     let conn = &mut *state.db.lock();
-    let channel_map_id = db::save_channel_map(conn, &map)?;
+    let channel_map_id = db::save_channel_map(conn, map)?;
     db::save_sequence(
         conn,
         NewSequence {

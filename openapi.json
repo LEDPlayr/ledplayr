@@ -3753,6 +3753,16 @@
               }
             }
           },
+          "413": {
+            "description": "The frames are more than 1 GB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Something went wrong",
             "content": {

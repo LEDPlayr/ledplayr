@@ -63,7 +63,8 @@ fn api_routes() -> Vec<(&'static str, MethodRouter<Shared>)> {
         ),
         (
             "/api/sequence/{filename}/bake",
-            post(sequences::bake_sequence).layer(DefaultBodyLimit::max(MAX_UPLOAD)),
+            // Streamed to a file, and limited as it arrives
+            post(sequences::bake_sequence),
         ),
         ("/api/playlists", get(playlists::list_playlists)),
         (

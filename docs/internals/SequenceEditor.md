@@ -217,8 +217,11 @@ sequence and the layout revision they were fetched for (`importedFrames.ts`).
 6. Sends the chapters' sequences to `PUT /api/project/{name}/playlist`.
 
 The server refuses with 409 if the layout's revision has changed since, as the frames
-are laid out for the old one. Otherwise it writes the FSEQ, compressed with zstd, saves
-the packed channel map, and records the project, the project's fingerprint and the
+are laid out for the old one. Otherwise it saves the frames to a file in storage as they
+arrive, up to 1 GB, and checks they're whole frames of the layout's channels. It writes
+the FSEQ from that file one block at a time, compressed with zstd, filling in the
+blocks' sizes at the end, so a long show is never in memory whole. Then it saves the
+packed channel map, and records the project, the project's fingerprint and the
 layout's. See [The layout model](Layout.md).
 
 ### Which projects need baking

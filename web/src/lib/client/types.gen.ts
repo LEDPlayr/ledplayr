@@ -3410,6 +3410,10 @@ export type BakeSequenceErrors = {
    */
   409: Status;
   /**
+   * The frames are more than 1 GB
+   */
+  413: Status;
+  /**
    * Something went wrong
    */
   500: Status;
