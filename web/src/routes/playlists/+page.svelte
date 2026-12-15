@@ -13,12 +13,11 @@
 
   import { onMount } from "svelte";
 
+  import { done, loadPlaylists, loadSequences } from "#lib/api.js";
   import { ask } from "#lib/ask.svelte.js";
   import {
     delPlaylist,
     detachPlaylist,
-    listPlaylists,
-    listSequences,
     newPlaylist,
     runPlaylist,
     updatePlaylist,
@@ -50,18 +49,15 @@
   let sequenceToAdd = $state("");
 
   onMount(async () => {
-    await Promise.all([loadPlaylists(), loadSequences()]);
+    await Promise.all([refresh(), readSequences()]);
   });
 
-  const loadPlaylists = async () => {
-    const { data, error } = await listPlaylists();
-    if (error) notify(`${error.error}`, "error");
-    playlists = data ?? [];
+  const refresh = async () => {
+    playlists = (await loadPlaylists()) ?? [];
   };
 
-  const loadSequences = async () => {
-    const { data: metas = [], error } = await listSequences();
-    if (error) notify(`${error.error}`, "error");
+  const readSequences = async () => {
+    const metas = (await loadSequences()) ?? [];
     sequences = metas.map((m) => m.name);
     durations = Object.fromEntries(
       metas.map((m) => [m.name, (m.frame_count * m.step_time_ms) / 1000]),
@@ -135,24 +131,20 @@
   const savePlaylist = async () => {
     const body = { ...editing, name: editing.name.trim() };
     // Updating with a new name renames it, so schedules that play it still do
-    const { error } =
+    const saved =
       editingName === undefined
         ? await newPlaylist({ body })
         : await updatePlaylist({ path: { playlist: editingName }, body });
-    if (error) {
-      notify(`${error.error}`, "error");
-      return false;
-    }
+    if (!done(saved, `save ${body.name}`)) return false;
     notify(`Saved ${body.name}`, "success");
-    await loadPlaylists();
+    await refresh();
     return true;
   };
 
   const removePlaylist = async () => {
     if (editingName === undefined) return;
-    const { error } = await delPlaylist({ path: { playlist: editingName } });
-    if (error) notify(`${error.error}`, "error");
-    await loadPlaylists();
+    done(await delPlaylist({ path: { playlist: editingName } }), `delete ${editingName}`);
+    await refresh();
   };
 
   /** Whether the playlist's baked from a project, which decides what's in it */
@@ -169,14 +161,11 @@
       }))
     )
       return;
-    const { error } = await detachPlaylist({ path: { playlist: editingName } });
-    if (error) {
-      notify(`${error.error}`, "error");
-      return;
-    }
+    const detached = await detachPlaylist({ path: { playlist: editingName } });
+    if (!done(detached, `detach ${editingName}`)) return;
     editing.source_project = undefined;
     notify(`${editingName} is an ordinary playlist now`, "success");
-    await loadPlaylists();
+    await refresh();
   };
 
   const addSequence = () => {
@@ -196,9 +185,9 @@
   };
 
   const playPlaylist = async (name: string) => {
-    const { error } = await runPlaylist({ path: { playlist: name } });
-    if (error) notify(`${error.error}`, "error");
-    else notify(`Playing ${name}`, "success");
+    if (done(await runPlaylist({ path: { playlist: name } }), `play ${name}`)) {
+      notify(`Playing ${name}`, "success");
+    }
     await updateStatus();
   };
 </script>
@@ -213,7 +202,7 @@
   <Panel title="Playlists">
     {#snippet headerRight()}
       <div class="flex gap-2">
-        <button class="btn btn-sm btn-square" onclick={loadPlaylists} aria-label="Refresh">
+        <button class="btn btn-sm btn-square" onclick={refresh} aria-label="Refresh">
           <PhArrowsClockwise />
         </button>
         <button class="btn btn-primary btn-sm" onclick={addPlaylist}>

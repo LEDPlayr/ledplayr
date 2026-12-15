@@ -10,9 +10,10 @@
   import prettyBytes from "pretty-bytes";
   import { onMount } from "svelte";
 
+  import { done, loadAudio } from "#lib/api.js";
   import { ask } from "#lib/ask.svelte.js";
   import { forgetPeaks } from "#lib/audioPeaks.js";
-  import { delMedia, fileUpload, listMedia, renameMedia } from "#lib/client/index.js";
+  import { delMedia, fileUpload, renameMedia } from "#lib/client/index.js";
   import AudioOverview from "#lib/components/AudioOverview.svelte";
   import Delete from "#lib/components/Delete.svelte";
   import Empty from "#lib/components/Empty.svelte";
@@ -45,9 +46,7 @@
   onMount(load);
 
   async function load() {
-    const { data, error } = await listMedia();
-    if (error) notify(`${error.error}`, "error");
-    files = data ?? [];
+    files = (await loadAudio()) ?? [];
   }
 
   const lengthOf = (f: MediaDetails) => {
@@ -74,9 +73,9 @@
       )
         continue;
       uploading = file.name;
-      const { error } = await fileUpload({ body: { file } });
+      const uploaded = await fileUpload({ body: { file } });
       forgetPeaks(file.name);
-      if (error) notify(`Couldn't upload ${file.name}: ${error.error}`, "error");
+      done(uploaded, `upload ${file.name}`);
     }
     uploading = undefined;
     chosen = [];
@@ -86,9 +85,9 @@
 
   async function remove(name: string) {
     confirming = undefined;
-    const { error } = await delMedia({ path: { filename: name } });
+    const deleted = await delMedia({ path: { filename: name } });
     forgetPeaks(name);
-    if (error) notify(`Couldn't delete ${name}: ${error.error}`, "error");
+    done(deleted, `delete ${name}`);
     await load();
   }
 
@@ -100,14 +99,11 @@
 
   async function rename() {
     if (!renaming || newName.trim() === renaming) return true;
-    const { error } = await renameMedia({
+    const renamed = await renameMedia({
       path: { filename: renaming },
       body: { name: newName.trim() },
     });
-    if (error) {
-      notify(`${error.error}`, "error");
-      return false;
-    }
+    if (!done(renamed, `rename ${renaming}`)) return false;
     forgetPeaks(renaming);
     notify(`Renamed ${renaming} to ${newName.trim()}`, "success");
     await load();

@@ -11,9 +11,9 @@
   import { Canvas } from "@threlte/core";
   import { onMount } from "svelte";
 
+  import { loadAudio, loadLayout, loadMeshes, loadScenes } from "#lib/api.js";
   import { guardLeaving } from "#lib/ask.svelte.js";
   import { chapters, frameDifference, LOOP_JUMP } from "#lib/chapters.js";
-  import { listMedia, listMeshes, listScenes } from "#lib/client/index.js";
   import Panel from "#lib/components/Panel.svelte";
   import ClipModal from "#lib/components/sequence/ClipModal.svelte";
   import ProjectBar from "#lib/components/sequence/ProjectBar.svelte";
@@ -24,7 +24,7 @@
   import { EditorSelection } from "#lib/editorSelection.svelte.js";
   import { Transport } from "#lib/editorTransport.svelte.js";
   import { importedFrames } from "#lib/importedFrames.js";
-  import { indexLayout, loadLayout } from "#lib/layout.js";
+  import { indexLayout } from "#lib/layout.js";
   import { picturesLoaded } from "#lib/pictureEffect.js";
   import { PopoutLink } from "#lib/popoutLink.svelte.js";
   import * as prefs from "#lib/prefs.svelte.js";
@@ -33,7 +33,7 @@
   import { composite } from "#lib/sequenceCompositor.js";
   import { historyKey, isPlayKey, isTyping } from "#lib/shortcuts.js";
   import { createPreviewChannel, patterns } from "#lib/stores.js";
-  import { newId, notify } from "#lib/utils.js";
+  import { newId } from "#lib/utils.js";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
 
@@ -165,29 +165,17 @@
       loadLayout().then((l) => {
         layout = l;
       }),
-      loadMeshes(),
-      loadScenes(),
-      loadMedia(),
+      loadMeshes().then((m) => {
+        if (m) meshes = m;
+      }),
+      loadScenes().then((s) => {
+        if (s) scenes = s;
+      }),
+      loadAudio().then((a) => {
+        if (a) mediaFiles = a.map((m) => m.name);
+      }),
     ]);
   });
-
-  const loadMeshes = async () => {
-    const { data, error } = await listMeshes();
-    if (data) meshes = data;
-    if (error) notify(`${error.error}`, "error");
-  };
-
-  const loadScenes = async () => {
-    const { data, error } = await listScenes();
-    if (data) scenes = data;
-    if (error) notify(`${error.error}`, "error");
-  };
-
-  const loadMedia = async () => {
-    const { data, error } = await listMedia();
-    if (data) mediaFiles = data.map((m) => m.name);
-    if (error) notify(`${error.error}`, "error");
-  };
 
   // Groups are edited on the layout page, in another tab, so pick up changes from there
   async function reloadLayout() {

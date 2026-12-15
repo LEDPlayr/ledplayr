@@ -19,6 +19,9 @@ Draft
 - Questions, such as whether to leave a page without saving or replace a file, are
   asked in LEDPlayr's own dialog rather than the browser's.
 - An empty list says how to make the first one.
+- Every problem is said the same way, such as "Couldn't save Santa: …", and stays on
+  screen long enough to read. Some failures were said only as the server's message,
+  and some, such as a 3D model that couldn't be added, weren't said at all.
 - Buttons, badges, alerts and spacing are consistent across every page.
 - Buttons that change the real lights straight away are pink: Play, Stop, Start the
   scheduler, Start test, Try, and Bake and play.

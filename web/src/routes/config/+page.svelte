@@ -8,6 +8,7 @@
 
   import { onDestroy, onMount } from "svelte";
 
+  import { done, got, message } from "#lib/api.js";
   import {
     connectBluetoothDevice,
     disconnectBluetoothDevice,
@@ -52,13 +53,10 @@
   async function updateTime() {
     browserTime = showClock(new Date().toISOString());
 
-    const { data: serverData, error: serverError } = await getTime();
-
+    const serverData = got(await getTime(), "read LEDPlayr's clock");
     if (serverData) {
       serverTimezone = serverData.timezone;
       serverTime = showClock(serverData.time, serverTimezone);
-    } else if (serverError) {
-      notify(`Error loading server time: ${serverError.error || "Unknown error"}`, "error");
     }
   }
 
@@ -66,13 +64,11 @@
     browserTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     await updateTime();
 
-    const { data, error } = await listTimezones();
+    const data = got(await listTimezones(), "load the time zones");
     if (data) {
       timezones = data;
       // Start on LEDPlayr's own zone, so setting the time doesn't change it by mistake
       timezone = data.includes(serverTimezone) ? serverTimezone : browserTimezone;
-    } else if (error) {
-      notify(`Error loading timezones: ${error.error}`, "error");
     }
 
     await scanAudioDevices();
@@ -99,12 +95,7 @@
     // that zone. So it's the time typed, whatever zone this browser is in.
     const onTheClock = useCurrentTime ? wallClock(new Date(), timezone) : time;
 
-    const { error } = await setTime({
-      body: { time: onTheClock, timezone },
-    });
-    if (error) {
-      notify(`Error: ${error.error}`, "error");
-    } else {
+    if (done(await setTime({ body: { time: onTheClock, timezone } }), "set the time")) {
       notify("Time and timezone updated successfully", "success");
     }
   };
@@ -112,69 +103,50 @@
   async function scanBluetoothDevices() {
     scanningBluetooth = true;
     try {
-      const { data, error } = await listBluetoothDevices();
-      if (data) {
-        bluetoothDevices = data;
-      } else if (error) {
-        notify(`Error scanning Bluetooth devices: ${error.error || "Unknown error"}`, "error");
-      }
+      const data = got(await listBluetoothDevices(), "scan for Bluetooth devices");
+      if (data) bluetoothDevices = data;
     } finally {
       scanningBluetooth = false;
     }
   }
 
   async function connectBT(macAddress: string) {
-    const { error } = await connectBluetoothDevice({ body: { mac_address: macAddress } });
-    if (error) {
-      notify(`Error connecting to device: ${error.error}`, "error");
-    } else {
+    const connected = await connectBluetoothDevice({ body: { mac_address: macAddress } });
+    if (done(connected, "connect to the device")) {
       notify("Device connected successfully", "success");
       await scanBluetoothDevices();
     }
   }
 
   async function disconnectBT(macAddress: string) {
-    const { error } = await disconnectBluetoothDevice({ body: { mac_address: macAddress } });
-    if (error) {
-      notify(`Error disconnecting from device: ${error.error}`, "error");
-    } else {
+    const disconnected = await disconnectBluetoothDevice({ body: { mac_address: macAddress } });
+    if (done(disconnected, "disconnect from the device")) {
       notify("Device disconnected successfully", "success");
       await scanBluetoothDevices();
     }
   }
 
   async function scanAudioDevices() {
-    const { data, error } = await listAudioDevices();
+    const data = got(await listAudioDevices(), "load the audio outputs");
     if (data) {
       audioDevices = data;
       selectedAudioDevice = data.find((d) => d.is_default)?.name ?? data[0]?.name ?? "";
-    } else if (error) {
-      notify(`Error loading audio devices: ${error.error || "Unknown error"}`, "error");
     }
     await loadVolume();
   }
 
   async function chooseAudioDevice() {
-    const { error } = await setAudioDevice({
-      body: { device_name: selectedAudioDevice },
-    });
-    if (error) {
-      notify(`Error choosing the audio device: ${error.error}`, "error");
-    } else {
+    const chosen = await setAudioDevice({ body: { device_name: selectedAudioDevice } });
+    if (done(chosen, "choose the audio output")) {
       notify(`Shows play on ${selectedAudioDevice}`, "success");
     }
     await scanAudioDevices();
   }
 
   async function loadVolume() {
-    const { data, error } = await getVolume();
-    if (error) {
-      volume = null;
-      volumeError = error.error ?? "";
-    } else {
-      volume = data;
-      volumeError = "";
-    }
+    const read = await getVolume();
+    volume = read.error ? null : read.data;
+    volumeError = read.error ? message(read.error) : "";
   }
 
   async function sendVolume(level: number) {
@@ -183,29 +155,27 @@
       return;
     }
     sendingVolume = true;
-    const { data, error } = await setVolume({ body: { level } });
+    const set = await setVolume({ body: { level } });
     sendingVolume = false;
-    if (error) {
-      notify(`Error setting the volume: ${error.error}`, "error");
+    if (!done(set, "set the volume")) {
       nextVolume = null;
       await loadVolume();
     } else if (nextVolume !== null) {
       const next = nextVolume;
       nextVolume = null;
       await sendVolume(next);
-    } else if (data) {
-      volume = data;
+    } else if (set.data) {
+      volume = set.data;
     }
   }
 
   async function toggleMute() {
     if (!volume || volume.muted == null) return;
-    const { data, error } = await setVolume({ body: { muted: !volume.muted } });
-    if (error) {
-      notify(`Error muting: ${error.error}`, "error");
-      await loadVolume();
+    const set = await setVolume({ body: { muted: !volume.muted } });
+    if (done(set, volume.muted ? "unmute" : "mute")) {
+      volume = set.data;
     } else {
-      volume = data;
+      await loadVolume();
     }
   }
 </script>

@@ -7,6 +7,7 @@
   import PhPlusCircleDuotone from "~icons/ph/plus-circle-duotone";
   import PhXBold from "~icons/ph/x-bold";
 
+  import { failed } from "#lib/api.js";
   import { ask } from "#lib/ask.svelte.js";
   import Delete from "#lib/components/Delete.svelte";
   import Empty from "#lib/components/Empty.svelte";
@@ -330,6 +331,25 @@
       <div class="flex gap-2">
         <button class="btn btn-sm" onclick={() => tryAsking(false)}>Ask about leaving</button>
         <button class="btn btn-sm" onclick={() => tryAsking(true)}>Ask about deleting</button>
+      </div>
+    </div>
+  </Panel>
+
+  <Panel title="Errors">
+    <div class="flex flex-col gap-3">
+      <p>
+        Calls go through <code>lib/api.ts</code>: <code>got(result, what)</code> for data,
+        <code>done(result, what)</code> for a change, and <code>failed(what, error)</code> for
+        anything else. Each says "Couldn't <i>what</i>: why", in red, for 8 seconds. Shared
+        lists load with <code>loadLayout()</code>, <code>loadSequences()</code> and the rest.
+        <span class="badge badge-success badge-sm">Checked</span>
+      </p>
+      <div class="flex gap-2">
+        <button
+          class="btn btn-sm"
+          onclick={() => failed("save Santa", { error: "The disk is full" })}>
+          Show a problem
+        </button>
       </div>
     </div>
   </Panel>

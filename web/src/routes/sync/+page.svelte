@@ -11,6 +11,7 @@
 
   import { onMount } from "svelte";
 
+  import { got, message } from "#lib/api.js";
   import { compare, copy } from "#lib/client/index.js";
   import FormDialog from "#lib/components/FormDialog.svelte";
   import Panel from "#lib/components/Panel.svelte";
@@ -79,16 +80,17 @@
     comparison = undefined;
     chosen = [];
     try {
-      const { data, error: e } = await compare({ query: { with: address } });
+      const compared = await compare({ query: { with: address } });
+      const data = compared.data;
       if (data) {
         comparison = data;
         comparedWith = address;
         syncAddresses.value = remember(syncAddresses.value, address);
       } else {
-        error = (e as { error?: string } | undefined)?.error ?? "Couldn't compare";
+        error = `Couldn't compare: ${message(compared.error)}`;
       }
     } catch (e) {
-      error = `Couldn't compare: ${e}`;
+      error = `Couldn't compare: ${message(e)}`;
     } finally {
       comparing = false;
     }
@@ -104,16 +106,13 @@
   }
 
   async function doCopy(): Promise<boolean> {
-    const { data, error: e } = await copy({
-      body: {
-        with: comparedWith,
-        direction: copyDirection,
-        items: plan.going.map(({ kind, name }) => ({ kind, name })),
-      },
-    });
+    const going = plan.going.map(({ kind, name }) => ({ kind, name }));
+    const data = got(
+      await copy({ body: { with: comparedWith, direction: copyDirection, items: going } }),
+      "copy",
+    );
     if (!data) {
       failures = [];
-      notify((e as { error?: string } | undefined)?.error ?? "Couldn't copy", "error", 8000);
       return false;
     }
     failures = data.failed;

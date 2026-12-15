@@ -457,6 +457,21 @@ describe("colours", () => {
   });
 });
 
+describe("errors", () => {
+  it("are said through lib/api.ts, not checked by hand", () => {
+    expect(
+      SCRIPTS.filter(({ file }) => file !== "lib/api.ts").flatMap(({ file, text }) => [
+        ...[...text.matchAll(/\{[^{}]*\berror\b[^{}]*\}\s*=\s*await\b/g)].map(
+          () => `${file}: takes error from a call: use got() or done() from lib/api.ts`,
+        ),
+        ...[...text.matchAll(/\b\w*[eE]rror\??\.error\b/g)].map(
+          (m) => `${file}: ${m[0]}: say what went wrong with lib/api.ts`,
+        ),
+      ]),
+    ).toEqual([]);
+  });
+});
+
 describe("asking first", () => {
   it("uses ask(), not the browser's confirm()", () => {
     expect(

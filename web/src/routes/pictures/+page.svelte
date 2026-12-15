@@ -8,6 +8,7 @@
 
   import { onMount } from "svelte";
 
+  import { done, failed } from "#lib/api.js";
   import { ask } from "#lib/ask.svelte.js";
   import { delPicture, listPictures, picturesUsed } from "#lib/client/index.js";
   import Delete from "#lib/components/Delete.svelte";
@@ -81,7 +82,7 @@
       forgetPicture(name);
       notify(`Saved ${name}`, "success");
     } catch (e) {
-      notify(`Couldn't save ${name}: ${e instanceof Error ? e.message : e}`, "error");
+      failed(`save ${name}`, e);
     } finally {
       working = undefined;
     }
@@ -120,16 +121,15 @@
     try {
       await convert(picture.name, await fetchOriginal(picture), at);
     } catch (e) {
-      notify(`${e instanceof Error ? e.message : e}`, "error");
+      failed(`resize ${picture.name}`, e);
     }
     await load();
   }
 
   async function remove(picture: Picture) {
     confirming = undefined;
-    const { error } = await delPicture({ path: { name: picture.name } });
-    if (error) notify(`Couldn't delete ${picture.name}: ${error.error}`, "error");
-    else forgetPicture(picture.name);
+    const deleted = await delPicture({ path: { name: picture.name } });
+    if (done(deleted, `delete ${picture.name}`)) forgetPicture(picture.name);
     await load();
   }
 </script>

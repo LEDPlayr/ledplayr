@@ -8,7 +8,8 @@
 
   import { onMount } from "svelte";
 
-  import { listPlaylists, listSequences, runPlaylist, runSequence } from "#lib/client/index.js";
+  import { done, loadPlaylists, loadSequences } from "#lib/api.js";
+  import { runPlaylist, runSequence } from "#lib/client/index.js";
   import { sequenceName } from "#lib/nowPlaying.js";
   import { playerStatus } from "#lib/stores.js";
   import { notify, updateStatus } from "#lib/utils.js";
@@ -22,9 +23,9 @@
   let busy = $state(false);
 
   onMount(async () => {
-    const [p, s] = await Promise.all([listPlaylists(), listSequences()]);
-    playlists = (p.data ?? []).map((playlist) => playlist.name);
-    sequences = (s.data ?? []).map((sequence) => sequence.name);
+    const [p, s] = await Promise.all([loadPlaylists(), loadSequences()]);
+    playlists = (p ?? []).map((playlist) => playlist.name);
+    sequences = (s ?? []).map((sequence) => sequence.name);
   });
 
   async function play() {
@@ -33,12 +34,12 @@
     if (!name) return;
     busy = true;
     try {
-      const { error } =
+      const shown = kind === "sequence" ? sequenceName(name) : name;
+      const started =
         kind === "playlist"
           ? await runPlaylist({ path: { playlist: name } })
           : await runSequence({ path: { sequence: name } });
-      if (error) notify(`${error.error ?? error}`, "error");
-      else notify(`Playing ${kind === "sequence" ? sequenceName(name) : name}`, "success");
+      if (done(started, `play ${shown}`)) notify(`Playing ${shown}`, "success");
       await updateStatus();
       await onplay?.();
     } finally {

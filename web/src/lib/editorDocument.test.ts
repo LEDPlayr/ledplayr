@@ -29,7 +29,7 @@ test("a project that can't be loaded says why", async () => {
   const doc = new EditorDocument("Missing");
   expect(await doc.load()).toBe(false);
   expect(doc.project).toBeUndefined();
-  expect(notify).toHaveBeenCalledWith("No such project", "error");
+  expect(notify).toHaveBeenCalledWith("Couldn't open Missing: No such project", "error", 8000);
 });
 
 test("changes are steps to undo and redo", async () => {
@@ -72,5 +72,5 @@ test("a project that couldn't be saved still has changes", async () => {
   doc.project!.layers[0].clips[0].length_frames = 30;
   await doc.save();
   expect(doc.dirty).toBe(true);
-  expect(notify).toHaveBeenCalledWith("Disk full", "error");
+  expect(notify).toHaveBeenCalledWith("Couldn't save Test: Disk full", "error", 8000);
 });

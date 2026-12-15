@@ -8,17 +8,17 @@
   import { Canvas } from "@threlte/core";
   import { onDestroy, onMount } from "svelte";
 
-  import { getProject, listMeshes, listScenes } from "#lib/client/index.js";
+  import { got, loadLayout, loadMeshes, loadScenes } from "#lib/api.js";
+  import { getProject } from "#lib/client/index.js";
   import VirtualDisplay from "#lib/components/VirtualDisplay.svelte";
   import { importedFrames } from "#lib/importedFrames.js";
-  import { indexLayout, loadLayout } from "#lib/layout.js";
+  import { indexLayout } from "#lib/layout.js";
   import { picturesLoaded } from "#lib/pictureEffect.js";
   import { HEARTBEAT_MS, isOpen, popoutChannel } from "#lib/popout.js";
   import { loadAudioEnvelope, loadPreviewData } from "#lib/previewLoaders.svelte.js";
   import { composite } from "#lib/sequenceCompositor.js";
   import { normalizeProject } from "#lib/sequenceProject.js";
   import { createPreviewChannel, patterns } from "#lib/stores.js";
-  import { notify } from "#lib/utils.js";
   import { page } from "$app/state";
 
   const projectName = $derived(page.params.name ?? "");
@@ -96,38 +96,19 @@
       loadLayout().then((l) => {
         layout = l;
       }),
-      loadMeshes(),
-      loadScenes(),
+      loadMeshes().then((m) => {
+        if (m) meshes = m;
+      }),
+      loadScenes().then((s) => {
+        if (s) scenes = s;
+      }),
     ]);
   });
 
   const loadProject = async () => {
-    const { data, error } = await getProject({ path: { name: projectName } });
+    const data = got(await getProject({ path: { name: projectName } }), `open ${projectName}`);
     if (data && !fromEditor) {
       project = normalizeProject(data);
-    }
-    if (error) {
-      notify(`${error.error}`, "error");
-    }
-  };
-
-  const loadMeshes = async () => {
-    const { data, error } = await listMeshes();
-    if (data) {
-      meshes = data;
-    }
-    if (error) {
-      notify(`${error.error}`, "error");
-    }
-  };
-
-  const loadScenes = async () => {
-    const { data, error } = await listScenes();
-    if (data) {
-      scenes = data;
-    }
-    if (error) {
-      notify(`${error.error}`, "error");
     }
   };
 

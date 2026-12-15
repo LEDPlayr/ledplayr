@@ -4,6 +4,7 @@ import type { SequenceProject } from "#lib/sequenceProject.js";
 
 import { get } from "svelte/store";
 
+import { message } from "#lib/api.js";
 import { emptyAudioEnvelope, loadProjectAudioEnvelope } from "#lib/audioEnvelope.js";
 import { renderMixdown } from "#lib/audioMixdown.js";
 import { chapterFilenames, chapterFrames, chapters } from "#lib/chapters.js";
@@ -103,10 +104,10 @@ export async function bakeProject(
       ),
     ];
     for (const file of files) {
-      const { error: uploadError } = await fileUpload({ body: { file } });
-      if (uploadError) {
+      const uploaded = await fileUpload({ body: { file } });
+      if (uploaded.error) {
         return {
-          error: uploadError.error ?? "Failed to upload audio mixdown",
+          error: `Couldn't upload the mixed-down audio: ${message(uploaded.error)}`,
           chapters: 0,
           sequences: [],
         };
@@ -144,7 +145,7 @@ export async function bakeProject(
   }
 
   const upload = async (name: string, frames: Uint8Array, audio: string | undefined) => {
-    const { error } = await bakeSequence({
+    const baked = await bakeSequence({
       path: { filename: name },
       query: {
         step_time_ms: project.step_time_ms,
@@ -155,7 +156,7 @@ export async function bakeProject(
       },
       body: new Blob([frames as Uint8Array<ArrayBuffer>]),
     });
-    return error?.error ?? undefined;
+    return baked.error ? message(baked.error) : undefined;
   };
 
   const error = await upload(filename, frameData, audioTrack);
@@ -172,7 +173,7 @@ export async function bakeProject(
   }
 
   // Its playlist plays the chapters, or the whole sequence if they've all gone
-  const { data, error: playlistError } = await setProjectPlaylist({
+  const linked = await setProjectPlaylist({
     path: { name: project.name },
     body: {
       sequence: filename,
@@ -184,9 +185,10 @@ export async function bakeProject(
     },
   });
   // An older server, without playlists for projects, answers with something else
-  if (playlistError || !Array.isArray(data?.removed)) {
+  const data = linked.data;
+  if (linked.error || !Array.isArray(data?.removed)) {
     return {
-      error: `Baked, but the playlist couldn't be updated: ${playlistError?.error || "the server doesn't know how. Is it up to date?"}`,
+      error: `Baked, but the playlist couldn't be updated: ${linked.error ? message(linked.error) : "the server doesn't know how. Is it up to date?"}`,
       chapters: found.length,
       sequences: [filename, ...chapterNames],
     };

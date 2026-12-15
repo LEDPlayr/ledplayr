@@ -10,6 +10,7 @@
 
   import { onMount } from "svelte";
 
+  import { done, got, loadPlaylists, loadSequences } from "#lib/api.js";
   import { ask } from "#lib/ask.svelte.js";
   import {
     ago,
@@ -25,9 +26,7 @@
   import {
     delButton,
     listButtons,
-    listPlaylists,
     listReceivers,
-    listSequences,
     newButton,
     newButtonKey,
     tryPress,
@@ -61,16 +60,16 @@
 
   async function refresh() {
     const [b, r] = await Promise.all([listButtons(), listReceivers()]);
-    if (b.data) buttons = b.data;
+    const loaded = got(b, "load the buttons");
+    if (loaded) buttons = loaded;
     if (r.data) receivers = r.data;
     now = Date.now() / 1000;
-    if (b.error) notify(`${b.error.error}`, "error");
   }
 
   async function loadShows() {
-    const [p, s] = await Promise.all([listPlaylists(), listSequences()]);
-    playlists = (p.data ?? []).map((playlist) => playlist.name);
-    sequences = (s.data ?? []).map((sequence) => sequence.name);
+    const [p, s] = await Promise.all([loadPlaylists(), loadSequences()]);
+    playlists = (p ?? []).map((playlist) => playlist.name);
+    sequences = (s ?? []).map((sequence) => sequence.name);
   }
 
   /** The buttons in each group: each receiver in the config, HTTP, then any receivers
@@ -110,24 +109,18 @@
   async function save() {
     if (!editingButton) {
       // Added, and kept open so its ID and key can be copied
-      const { data, error } = await newButton({ body: settingsOf(editing) });
-      if (error || !data) {
-        notify(`${error?.error ?? "The button wasn't added"}`, "error");
-        return false;
-      }
+      const data = got(await newButton({ body: settingsOf(editing) }), "add the button");
+      if (!data) return false;
       editingButton = data;
       notify(`Added ${nameOf(data)}. Put its ID and key into its firmware.`, "success");
       await refresh();
       return false;
     }
-    const { data, error } = await updateButton({
-      path: { button: editingButton.id },
-      body: settingsOf(editing),
-    });
-    if (error || !data) {
-      notify(`${error?.error ?? "The button wasn't saved"}`, "error");
-      return false;
-    }
+    const data = got(
+      await updateButton({ path: { button: editingButton.id }, body: settingsOf(editing) }),
+      `save ${nameOf(editingButton)}`,
+    );
+    if (!data) return false;
     notify(`Saved ${nameOf(data)}`, "success");
     await refresh();
     return true;
@@ -135,8 +128,10 @@
 
   async function remove() {
     if (!editingButton) return;
-    const { error } = await delButton({ path: { button: editingButton.id } });
-    if (error) notify(`${error.error}`, "error");
+    done(
+      await delButton({ path: { button: editingButton.id } }),
+      `delete ${nameOf(editingButton)}`,
+    );
     await refresh();
   }
 
@@ -148,11 +143,11 @@
       yes: "New key",
     });
     if (!yes || !editingButton) return;
-    const { data, error } = await newButtonKey({ path: { button: editingButton.id } });
-    if (error || !data) {
-      notify(`${error?.error ?? "The key wasn't replaced"}`, "error");
-      return;
-    }
+    const data = got(
+      await newButtonKey({ path: { button: editingButton.id } }),
+      `give ${nameOf(editingButton)} a new key`,
+    );
+    if (!data) return;
     editingButton = data;
     notify("It has a new key. Put it into its firmware.", "success");
     await refresh();
@@ -165,16 +160,10 @@
       path: { button: editingButton.id },
       body: settingsOf(editing),
     });
-    if (saved.error) {
-      notify(`${saved.error.error}`, "error");
-      return;
-    }
-    const { data, error } = await tryPress({
-      path: { button: editingButton.id },
-      body: { kind },
-    });
-    if (error) notify(`${error.error}`, "error");
-    else if (!data?.done) notify("It has nothing to do.", "info");
+    if (!done(saved, `save ${nameOf(editingButton)}`)) return;
+    const tried = await tryPress({ path: { button: editingButton.id }, body: { kind } });
+    if (done(tried, `try ${nameOf(editingButton)}`) && !tried.data?.done)
+      notify("It has nothing to do.", "info");
     await refresh();
   }
 

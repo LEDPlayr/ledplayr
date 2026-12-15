@@ -12,6 +12,7 @@
 
   import { onMount } from "svelte";
 
+  import { done, got } from "#lib/api.js";
   import { delProject, getProject, listProjects, saveProject } from "#lib/client/index.js";
   import Delete from "#lib/components/Delete.svelte";
   import Empty from "#lib/components/Empty.svelte";
@@ -56,15 +57,7 @@
   }
 
   const loadProjects = async () => {
-    const { data, error } = await listProjects();
-    if (data) {
-      projects = data;
-    } else {
-      projects = [];
-    }
-    if (error) {
-      notify(`${error.error}`, "error");
-    }
+    projects = got(await listProjects(), "load the projects") ?? [];
   };
 
   const createProject = async (event: Event) => {
@@ -82,7 +75,7 @@
       return;
     }
 
-    const { error } = await saveProject({
+    const saved = await saveProject({
       path: { name },
       body: {
         version: PROJECT_VERSION,
@@ -95,9 +88,7 @@
       },
     });
 
-    if (error) {
-      notify(`${error.error}`, "error");
-    } else {
+    if (done(saved, `make ${name}`)) {
       newProjectName = "";
       await loadProjects();
     }
@@ -136,32 +127,21 @@
       return false;
     }
 
-    const { data, error } = await getProject({ path: { name: duplicating } });
-    if (!data) {
-      notify(`${error?.error ?? `Couldn't open ${duplicating}`}`, "error");
-      return false;
-    }
+    const data = got(await getProject({ path: { name: duplicating } }), `open ${duplicating}`);
+    if (!data) return false;
     const name = duplicateName.trim();
-    const { error: saveError } = await saveProject({
+    const saved = await saveProject({
       path: { name },
       body: duplicateProject(data as { name: string }, name),
     });
-    if (saveError) {
-      notify(`${saveError.error}`, "error");
-      return false;
-    }
+    if (!done(saved, `make ${name}`)) return false;
     notify(`Made ${name}, a copy of ${duplicating}`, "success");
     await loadProjects();
     return true;
   }
 
   const deleteProject = async (name: string) => {
-    const { error } = await delProject({ path: { name } });
-    if (error) {
-      notify(`${error.error}`, "error");
-    } else {
-      await loadProjects();
-    }
+    if (done(await delProject({ path: { name } }), `delete ${name}`)) await loadProjects();
   };
 </script>
 

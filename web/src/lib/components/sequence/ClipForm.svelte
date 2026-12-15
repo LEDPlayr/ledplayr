@@ -6,7 +6,7 @@
 
   import { onMount, untrack } from "svelte";
 
-  import { listSequences } from "#lib/client/index.js";
+  import { loadSequences } from "#lib/api.js";
   import EffectPicker from "#lib/components/sequence/EffectPicker.svelte";
   import EffectSettings from "#lib/components/sequence/EffectSettings.svelte";
   import TransitionField from "#lib/components/sequence/TransitionField.svelte";
@@ -75,7 +75,7 @@
   let sequences: SequenceMeta[] = $state([]);
 
   onMount(async () => {
-    const { data: metas = [] } = await listSequences();
+    const metas = (await loadSequences()) ?? [];
     // A project can't show what it was baked into
     sequences = metas.filter((m) => m.source_project !== projectName);
   });

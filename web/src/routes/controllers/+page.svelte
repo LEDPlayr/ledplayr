@@ -10,11 +10,12 @@
 
   import { onMount } from "svelte";
 
+  import { loadLayout } from "#lib/api.js";
   import { guardLeaving } from "#lib/ask.svelte.js";
   import Empty from "#lib/components/Empty.svelte";
   import FormDialog from "#lib/components/FormDialog.svelte";
   import Panel from "#lib/components/Panel.svelte";
-  import { loadLayout, updateLayout } from "#lib/layout.js";
+  import { updateLayout } from "#lib/layout.js";
   import { newId, notify } from "#lib/utils.js";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";

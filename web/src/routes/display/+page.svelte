@@ -22,21 +22,14 @@
   import { AnimationFrames } from "runed";
   import { onDestroy, onMount } from "svelte";
 
-  import {
-    delScene,
-    listMeshes,
-    listScenes,
-    runTest,
-    startScheduler,
-    stop,
-    updateScene,
-  } from "#lib/client/index.js";
+  import { done, failed, loadLayout, loadMeshes, loadScenes } from "#lib/api.js";
+  import { delScene, runTest, startScheduler, stop, updateScene } from "#lib/client/index.js";
   import Delete from "#lib/components/Delete.svelte";
   import Panel from "#lib/components/Panel.svelte";
   import PlayChooser from "#lib/components/PlayChooser.svelte";
   import TestForm from "#lib/components/test/TestForm.svelte";
   import VirtualDisplay from "#lib/components/VirtualDisplay.svelte";
-  import { indexLayout, loadLayout, submodelNodes } from "#lib/layout.js";
+  import { indexLayout, submodelNodes } from "#lib/layout.js";
   import { loadPattern } from "#lib/patterns.js";
   import { patterns, playerStatus } from "#lib/stores.js";
   import { isPlaying, notify, rotate, updateStatus } from "#lib/utils.js";
@@ -132,21 +125,11 @@
   );
 
   onMount(async () => {
-    const [loaded] = await Promise.all([loadLayout(), loadScenes(), loadMeshes()]);
+    const [loaded, s, m] = await Promise.all([loadLayout(), loadScenes(), loadMeshes()]);
     layout = loaded;
+    scenes = s ?? scenes;
+    meshes = m ?? meshes;
   });
-
-  const loadScenes = async () => {
-    const { data, error } = await listScenes();
-    scenes = data ?? scenes;
-    if (error) notify(`${error.error}`, "error");
-  };
-
-  const loadMeshes = async () => {
-    const { data, error } = await listMeshes();
-    meshes = data ?? meshes;
-    if (error) notify(`${error.error}`, "error");
-  };
 
   /** Change what some things show. Changed ones go on top of the rest. */
   function setTests(targets: TestTarget[], sequence: Sequence | undefined) {
@@ -200,11 +183,11 @@
   }
 
   async function startTest() {
-    const { error } =
-      tests.length > 0
-        ? await runTest({ body: { step_ms: step, tests: $state.snapshot(tests) } })
-        : await stop();
-    if (error) notify(`${error.error}`, "error");
+    if (tests.length > 0) {
+      done(await runTest({ body: { step_ms: step, tests: $state.snapshot(tests) } }), "test");
+    } else {
+      done(await stop(), "stop");
+    }
     await updateStatus();
   }
 
@@ -222,14 +205,12 @@
 
   async function stopPlayer() {
     clearTimeout(pendingUpdate);
-    const { error } = await stop();
-    if (error) notify(`${error.error}`, "error");
+    done(await stop(), "stop");
     await updateStatus();
   }
 
   async function start() {
-    const { error } = await startScheduler();
-    if (error) notify(`${error.error}`, "error");
+    done(await startScheduler(), "start the scheduler");
     await updateStatus();
   }
 
@@ -238,12 +219,9 @@
     const camera = view?.getCamera();
     if (!name || !camera) return;
 
-    const { error } = await updateScene({ path: { scene: name }, body: { name, ...camera } });
-    if (error) {
-      notify(`${error.error}`, "error");
-      return;
-    }
-    await loadScenes();
+    const saved = await updateScene({ path: { scene: name }, body: { name, ...camera } });
+    if (!done(saved, `save the view from ${name}`)) return;
+    scenes = (await loadScenes()) ?? scenes;
     selectedScene = name;
     newSceneName = "";
     notify("Camera saved", "success");
@@ -251,13 +229,14 @@
 
   async function deleteCamera() {
     const name = selectedScene;
-    const { error, response } = await delScene({ path: { scene: name } });
+    const deleted = await delScene({ path: { scene: name } });
     // One that's already gone is as good as deleted
-    if (error && response?.status !== 404) notify(`${error.error}`, "error");
-    else notify(`Deleted the view from ${name}`, "success");
+    if (deleted.response?.status === 404 || done(deleted, `delete the view from ${name}`)) {
+      notify(`Deleted the view from ${name}`, "success");
+    }
     selectedScene = "";
     restoreCamera();
-    await loadScenes();
+    scenes = (await loadScenes()) ?? scenes;
   }
 
   function restoreCamera() {
@@ -271,7 +250,7 @@
       if (isFullscreen) await document.exitFullscreen();
       else await viewWrapper?.requestFullscreen();
     } catch (err) {
-      notify(`Error attempting to change fullscreen mode: ${err}`, "error");
+      failed(isFullscreen ? "leave full screen" : "go full screen", err);
     }
   }
 </script>

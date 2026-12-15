@@ -1,15 +1,16 @@
 import type { Baked } from "#lib/bake.js";
 import type { Scene, SequenceMeta } from "#lib/client/index.js";
 
+import { loadSequences, message } from "#lib/api.js";
 import { bakeProject } from "#lib/bake.js";
 import { chapterFilenames, chapters } from "#lib/chapters.js";
-import { getLayout, getProject, listScenes, listSequences } from "#lib/client/index.js";
+import { getLayout, getProject, listScenes } from "#lib/client/index.js";
 import { indexLayout } from "#lib/layout.js";
 import { normalizeProject } from "#lib/sequenceProject.js";
 
 /** Sequences that may not match the layout any more */
 export async function outOfDateSequences(): Promise<SequenceMeta[]> {
-  const { data: all = [] } = await listSequences();
+  const all = (await loadSequences()) ?? [];
   return all.filter((s) => s.out_of_date);
 }
 
@@ -28,9 +29,16 @@ export async function bakeSaved(
   const { data: raw } = await getProject({ path: { name } });
   if (!raw) return failed(`The project "${name}" doesn't exist`);
   const project = normalizeProject(raw);
-  const { data: layout, error } = await getLayout();
-  if (!layout) return failed(error?.error ?? "The layout couldn't be loaded");
-  const { data: scenes = [] } = await listScenes();
+  const read = await getLayout();
+  const layout = read.data;
+  if (!layout) {
+    return failed(
+      `Couldn't load the layout: ${read.error ? message(read.error) : "it's empty"}`,
+    );
+  }
+  const views = await listScenes();
+  if (views.error) return failed(`Couldn't load the camera views: ${message(views.error)}`);
+  const scenes = views.data ?? [];
 
   const scenesByName: Record<string, Scene> = Object.fromEntries(
     scenes.map((s) => [s.name, s]),

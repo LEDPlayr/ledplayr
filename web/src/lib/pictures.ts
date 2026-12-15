@@ -9,6 +9,7 @@ import type { Picture } from "#lib/client/index.js";
 
 import { unzipSync, zipSync } from "fflate";
 
+import { message } from "#lib/api.js";
 import { savePicture } from "#lib/client/index.js";
 
 /** The longest side of a frame, unless it's asked for bigger */
@@ -388,7 +389,7 @@ export async function uploadPicture(
   } else {
     file = source;
   }
-  const { data, error } = await savePicture({
+  const saved = await savePicture({
     path: { name },
     body: {
       picture: new File([JSON.stringify(picture)], "picture.json", {
@@ -398,8 +399,10 @@ export async function uploadPicture(
       original: new File([file], `original.${originalExtension(file)}`, { type: file.type }),
     },
   });
-  if (error || !data) throw new Error(error?.error ?? `Couldn't save ${name}`);
-  return data;
+  if (saved.error || !saved.data) {
+    throw new Error(saved.error ? message(saved.error) : `Couldn't save ${name}`);
+  }
+  return saved.data;
 }
 
 const IMAGE_TYPES: Record<string, string> = {

@@ -8,6 +8,7 @@
 
   import { onMount } from "svelte";
 
+  import { done } from "#lib/api.js";
   import { getAttention, getNowPlaying, startScheduler, stop } from "#lib/client/index.js";
   import Panel from "#lib/components/Panel.svelte";
   import PlayChooser from "#lib/components/PlayChooser.svelte";
@@ -20,7 +21,7 @@
     sequenceName,
     timeOf,
   } from "#lib/nowPlaying.js";
-  import { notify, updateStatus } from "#lib/utils.js";
+  import { updateStatus } from "#lib/utils.js";
   import { resolve } from "$app/paths";
 
   /** How often to ask the player what it's doing */
@@ -75,11 +76,11 @@
     };
   });
 
-  async function act(action: () => Promise<{ error?: { error?: string } | unknown }>) {
+  /** Does `action`, then reads what changed. `what` finishes "Couldn't …" */
+  async function act(what: string, action: () => Promise<{ error?: unknown }>) {
     busy = true;
     try {
-      const { error } = await action();
-      if (error) notify(`${(error as { error?: string }).error ?? error}`, "error");
+      done(await action(), what);
       await Promise.all([refresh(), check(), updateStatus()]);
     } finally {
       busy = false;
@@ -118,7 +119,7 @@
                   <button
                     class="btn btn-secondary btn-xs"
                     disabled={busy}
-                    onclick={() => act(() => startScheduler())}>
+                    onclick={() => act("start the scheduler", () => startScheduler())}>
                     <PhPlayDuotone /> Start the scheduler
                   </button>
                 {:else if problem.link}
@@ -164,7 +165,7 @@
               <button
                 class="btn btn-secondary btn-sm"
                 disabled={busy}
-                onclick={() => act(() => stop())}>
+                onclick={() => act("stop", () => stop())}>
                 <PhStopDuotone /> Stop
               </button>
             {/if}
@@ -172,7 +173,7 @@
               <button
                 class="btn btn-secondary btn-sm"
                 disabled={busy}
-                onclick={() => act(() => startScheduler())}>
+                onclick={() => act("start the scheduler", () => startScheduler())}>
                 <PhPlayDuotone /> Start the scheduler
               </button>
             {/if}

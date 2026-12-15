@@ -5,11 +5,11 @@
 
   import { MathUtils } from "three";
 
+  import { done } from "#lib/api.js";
   import { ask } from "#lib/ask.svelte.js";
   import { delMesh, fileUpload, updateMesh } from "#lib/client/index.js";
   import Delete from "#lib/components/Delete.svelte";
   import { meshVersion } from "#lib/stores.js";
-  import { notify } from "#lib/utils.js";
 
   /**
    * The house, and anything else around the lights, as 3D meshes. Changes are saved
@@ -41,9 +41,7 @@
   const settings = ({ id: _, ...mesh }: Mesh): NewMesh => mesh;
 
   async function upload(file: File): Promise<boolean> {
-    const { error } = await fileUpload({ body: { file } });
-    if (error) notify(`Couldn't upload ${file.name}: ${error.error}`, "error", 8000);
-    return !error;
+    return done(await fileUpload({ body: { file } }), `upload ${file.name}`);
   }
 
   /** Add a mesh, or replace one and keep where it was put */
@@ -66,9 +64,12 @@
     try {
       if (!(await upload(file))) return;
       const kept = replacing ? settings(replacing) : PLAIN;
-      await updateMesh({ path: { mesh: file.name }, body: { ...kept, name: file.name } });
-      if (replacing && replacing.name !== file.name) {
-        await delMesh({ path: { mesh: replacing.name } });
+      const added = await updateMesh({
+        path: { mesh: file.name },
+        body: { ...kept, name: file.name },
+      });
+      if (done(added, `add ${file.name}`) && replacing && replacing.name !== file.name) {
+        done(await delMesh({ path: { mesh: replacing.name } }), `delete ${replacing.name}`);
       }
       // Load the list first, so a file that's gone isn't asked for again
       await onChange();
@@ -83,11 +84,11 @@
       ? MathUtils.degToRad(input.valueAsNumber)
       : input.valueAsNumber;
     if (!Number.isFinite(value) || (field === "gamma" && value <= 0)) return;
-    const { error } = await updateMesh({
+    const changed = await updateMesh({
       path: { mesh: mesh.name },
       body: { ...settings(mesh), [field]: value },
     });
-    if (error) notify(error.error ?? "The house couldn't be changed", "error");
+    done(changed, `change ${mesh.name}`);
     await onChange();
   }
 

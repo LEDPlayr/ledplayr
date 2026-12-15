@@ -2,8 +2,8 @@ import type { Group, GroupMember, Layout, Model, Submodel } from "#lib/client/in
 
 import { Euler, Vector3 } from "three";
 
-import { getLayout, saveLayout } from "#lib/client/index.js";
-import { notify } from "#lib/utils.js";
+import { got } from "#lib/api.js";
+import { saveLayout } from "#lib/client/index.js";
 
 /** A light's position in the show, in metres. */
 export interface DisplayNode {
@@ -152,14 +152,6 @@ export function memberName(layout: Layout, member: GroupMember): string {
   return `${model.name} / ${submodel?.name ?? "(deleted)"}`;
 }
 
-export async function loadLayout(): Promise<Layout | undefined> {
-  const { data, error } = await getLayout();
-  if (error) {
-    notify(`${error.error}`, "error");
-  }
-  return data;
-}
-
 /**
  * Change the layout and save it, returning the saved version. On failure the
  * user is told, nothing changes, and `undefined` is returned.
@@ -171,9 +163,5 @@ export async function updateLayout(
   const draft = structuredClone(layout);
   change(draft);
 
-  const { data, error } = await saveLayout({ body: draft });
-  if (error) {
-    notify(`${error.error}`, "error");
-  }
-  return data;
+  return got(await saveLayout({ body: draft }), "save the layout");
 }

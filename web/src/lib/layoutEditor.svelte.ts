@@ -8,6 +8,7 @@ import type {
 } from "#lib/client/index.js";
 import type { Shape } from "#lib/shapes/shape.js";
 
+import { message } from "#lib/api.js";
 import { saveLayout } from "#lib/client/index.js";
 import { History } from "#lib/history.svelte.js";
 import { isWiredInParts, reshapeModel, trimWiring } from "#lib/shapes/reshape.js";
@@ -269,10 +270,11 @@ export class LayoutEditor {
   async save(): Promise<string | undefined> {
     // Editing can continue while this is in progress
     const saving = this.current;
-    const { data, error } = await saveLayout({
+    const saved = await saveLayout({
       body: { ...saving, revision: this.#revision },
     });
-    if (!data) return error?.error ?? "The layout couldn't be saved";
+    const data = saved.data;
+    if (!data) return saved.error ? message(saved.error) : "The layout couldn't be saved";
 
     this.#revision = data.revision;
     this.#history.markSaved(saving);

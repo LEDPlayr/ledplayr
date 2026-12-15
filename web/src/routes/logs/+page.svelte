@@ -5,10 +5,10 @@
   import { AnsiUp } from "ansi_up";
   import { onMount, tick } from "svelte";
 
+  import { failed, got } from "#lib/api.js";
   import { listLogs } from "#lib/client/index.js";
   import Panel from "#lib/components/Panel.svelte";
   import { LogTail, MAX_LINES } from "#lib/logTail.js";
-  import { notify } from "#lib/utils.js";
 
   let logfiles: string[] = $state([]);
   /** Whether the log is written to files; undefined until known */
@@ -45,12 +45,9 @@
   });
 
   const loadLogfiles = async () => {
-    const { data, error } = await listLogs();
+    const data = got(await listLogs(), "list the logs");
     logfiles = data?.files ?? [];
     enabled = data?.enabled;
-    if (error) {
-      notify(`${error.error}`, "error");
-    }
   };
 
   async function readMore() {
@@ -75,7 +72,7 @@
         logDiv.scrollTop = logDiv.scrollHeight - logDiv.clientHeight;
       }
     } catch (e) {
-      notify(`Couldn't read the log: ${e}`, "error");
+      failed("read the log", e);
     } finally {
       reading = false;
     }

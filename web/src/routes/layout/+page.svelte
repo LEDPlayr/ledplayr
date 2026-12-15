@@ -24,8 +24,8 @@
   import { onMount, tick } from "svelte";
   import { Euler, MathUtils, Matrix4, Quaternion, Vector3 } from "three";
 
+  import { loadLayout, loadMeshes } from "#lib/api.js";
   import { ask, guardLeaving } from "#lib/ask.svelte.js";
-  import { listMeshes } from "#lib/client/index.js";
   import Empty from "#lib/components/Empty.svelte";
   import DeleteModel from "#lib/components/layout/DeleteModel.svelte";
   import DrawingEditor from "#lib/components/layout/DrawingEditor.svelte";
@@ -35,7 +35,7 @@
   import ShapeSettings from "#lib/components/layout/ShapeSettings.svelte";
   import Panel from "#lib/components/Panel.svelte";
   import UndoRedo from "#lib/components/UndoRedo.svelte";
-  import { distancesBetween, loadLayout, submodelNodes } from "#lib/layout.js";
+  import { distancesBetween, submodelNodes } from "#lib/layout.js";
   import { LayoutEditor } from "#lib/layoutEditor.svelte.js";
   import { outOfDateSequences } from "#lib/rebake.js";
   import { recognise } from "#lib/shapes/recognise.js";
@@ -130,13 +130,12 @@
 
   const AXES = ["X", "Y", "Z"];
 
-  async function loadMeshes() {
-    const { data } = await listMeshes();
-    meshes = data ?? [];
+  async function readMeshes() {
+    meshes = (await loadMeshes()) ?? [];
   }
 
   onMount(async () => {
-    await loadMeshes();
+    await readMeshes();
     const layout = await loadLayout();
     if (layout) editor = new LayoutEditor(layout);
 
@@ -852,7 +851,7 @@
         </Panel>
 
         <Panel title="Meshes" collapsible open={meshes.length === 0}>
-          <MeshSettings {meshes} onChange={loadMeshes} />
+          <MeshSettings {meshes} onChange={readMeshes} />
         </Panel>
       </div>
     </div>

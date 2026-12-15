@@ -7,6 +7,7 @@
 
   import { onMount } from "svelte";
 
+  import { done, got } from "#lib/api.js";
   import {
     delSchedule,
     listPlaylistsNumbered,
@@ -68,15 +69,11 @@
   });
 
   const loadSchedules = async () => {
-    const { data, error } = await listSchedules();
-    schedules = data ?? [];
-    if (error) notify(`${error.error}`, "error");
+    schedules = got(await listSchedules(), "load the schedules") ?? [];
   };
 
   const loadPlaylists = async () => {
-    const { data, error } = await listPlaylistsNumbered();
-    playlists = data ?? [];
-    if (error) notify(`${error.error}`, "error");
+    playlists = got(await listPlaylistsNumbered(), "load the playlists") ?? [];
   };
 
   const getPlaylistName = (id: number) => playlists.find((p) => p.id == id)?.name ?? "Unknown";
@@ -102,14 +99,11 @@
     const name = editing.name.trim();
     const body = { ...editing, name };
     // Saving under the name it had renames it, if the name's changed
-    const { error } =
+    const saved =
       editingName === undefined
         ? await newSchedule({ body })
         : await updateSchedule({ path: { schedule: editingName }, body });
-    if (error) {
-      notify(`${error.error}`, "error");
-      return false;
-    }
+    if (!done(saved, `save ${name}`)) return false;
     notify(`Saved ${name}`, "success");
     await loadSchedules();
     return true;
@@ -117,8 +111,7 @@
 
   const removeSchedule = async () => {
     if (editingName === undefined) return;
-    const { error } = await delSchedule({ path: { schedule: editingName } });
-    if (error) notify(`${error.error}`, "error");
+    done(await delSchedule({ path: { schedule: editingName } }), `delete ${editingName}`);
     await loadSchedules();
   };
 

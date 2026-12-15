@@ -5,17 +5,12 @@
   import { Canvas } from "@threlte/core";
   import { onMount } from "svelte";
 
+  import { loadLayout } from "#lib/api.js";
   import Delete from "#lib/components/Delete.svelte";
   import Empty from "#lib/components/Empty.svelte";
   import Panel from "#lib/components/Panel.svelte";
   import SubmodelPicker from "#lib/components/SubmodelPicker.svelte";
-  import {
-    loadLayout,
-    strandOfEachLight,
-    strandsWith,
-    submodelNodes,
-    updateLayout,
-  } from "#lib/layout.js";
+  import { strandOfEachLight, strandsWith, submodelNodes, updateLayout } from "#lib/layout.js";
   import { shapeOf, strandName } from "#lib/shapes/shape.js";
   import { STAGE } from "#lib/stage.js";
   import { newId, notify } from "#lib/utils.js";

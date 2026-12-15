@@ -255,6 +255,30 @@ When deleting would break something that uses it, say what, in a soft warning al
 with "Keep it" and a `Delete` with `yes` and "Delete anyway", as the Audio and Pictures
 pages do.
 
+## Errors
+
+Pages call the API through `web/src/lib/api.ts`, so every problem is said the same way:
+"Couldn't save Santa: the disk is full", in red, for 8 seconds. What follows "Couldn't"
+says what was being done, in sentence case, naming the thing where there is one.
+
+- `got(result, what)`: the data a call read, or `undefined` once it's said what went
+  wrong.
+- `done(result, what)`: whether a change worked, once it's said what went wrong.
+- `failed(what, error)`: for a problem that wasn't a call, such as a thrown error.
+- `message(error)`: the words alone, for a page that shows them itself, such as an
+  alert or an upload's status.
+
+```ts
+const data = got(await getProject({ path: { name } }), `open ${name}`);
+if (done(await delPlaylist({ path: { playlist } }), `delete ${playlist}`)) await refresh();
+```
+
+The layout, 3D models, camera views, sequences, playlists and audio are loaded with
+`loadLayout()`, `loadMeshes()` and so on from `api.ts`, never straight from the client,
+so each says the same thing when it can't be.
+
+The check finds `{ error } = await` and `error.error` outside `api.ts`.
+
 ## Colours
 
 - **error**: failed, or deletes for good.
@@ -358,3 +382,4 @@ one if there's a button for it.
 - `Delete`: deleting anything.
 - `Empty`: a list with nothing in it yet.
 - `ask()` and `guardLeaving()`: asking first.
+- `got()`, `done()` and the loaders in `api.ts`: calling the API.

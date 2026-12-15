@@ -14,14 +14,8 @@
   import prettyBytes from "pretty-bytes";
   import { onMount } from "svelte";
 
-  import {
-    delSequence,
-    fileUpload,
-    listMedia,
-    listSequences,
-    runSequence,
-    updateSequence,
-  } from "#lib/client/index.js";
+  import { done, loadAudio, loadSequences, message } from "#lib/api.js";
+  import { delSequence, fileUpload, runSequence, updateSequence } from "#lib/client/index.js";
   import Empty from "#lib/components/Empty.svelte";
   import FormDialog from "#lib/components/FormDialog.svelte";
   import Panel from "#lib/components/Panel.svelte";
@@ -52,43 +46,39 @@
   let uploadOpen = $state(false);
 
   onMount(async () => {
-    await Promise.all([loadSequences(), loadMedia()]);
+    await Promise.all([refresh(), readAudio()]);
   });
 
-  const loadSequences = async () => {
-    const { data, error } = await listSequences();
-    if (error) notify(`${error.error}`, "error");
-    sequences = data ?? [];
+  const refresh = async () => {
+    sequences = (await loadSequences()) ?? [];
   };
 
-  const loadMedia = async () => {
-    const { data, error } = await listMedia();
-    mediaFiles = (data ?? []).map((m) => m.name);
-    if (error) notify(`${error.error}`, "error");
+  const readAudio = async () => {
+    mediaFiles = ((await loadAudio()) ?? []).map((m) => m.name);
   };
 
   const lengthOf = (s: SequenceMeta) => formatDuration(s.frame_count * s.step_time_ms);
   const fpsOf = (s: SequenceMeta) => `${Math.round(1000 / s.step_time_ms)} fps`;
 
   const rebakeAll = async () => {
-    const failed: string[] = [];
+    const problems: string[] = [];
     // A project's chapters are all baked with it
-    const done: string[] = [];
+    const baked: string[] = [];
     for (const sequence of $state.snapshot(outOfDate)) {
-      if (done.includes(sequence.name)) continue;
+      if (baked.includes(sequence.name)) continue;
       baking = { name: sequence.name, fraction: 0 };
-      const { error, sequences } = await rebake(sequence, (fraction) => {
+      const result = await rebake(sequence, (fraction) => {
         baking = { name: sequence.name, fraction };
       });
-      done.push(...sequences);
-      if (error) failed.push(`${sequence.name}: ${error}`);
+      baked.push(...result.sequences);
+      if (result.error) problems.push(`${sequence.name}: ${result.error}`);
     }
     baking = undefined;
 
-    if (failed.length > 0) notify(`Couldn't bake ${failed.join(". ")}`, "error", 10000);
+    if (problems.length > 0) notify(`Couldn't bake ${problems.join(". ")}`, "error", 10000);
     else notify("Everything is up to date", "success");
 
-    await loadSequences();
+    await refresh();
   };
 
   const editSequence = (s: SequenceMeta) => {
@@ -99,30 +89,28 @@
 
   const saveSequence = async () => {
     if (!editing) return false;
-    const { error } = await updateSequence({
+    const name = sequenceName(editing.name);
+    const saved = await updateSequence({
       path: { filename: editing.name },
       body: { audio_track: editingAudio || null },
     });
-    if (error) {
-      notify(`${error.error}`, "error");
-      return false;
-    }
-    notify(`Saved ${sequenceName(editing.name)}`, "success");
-    await loadSequences();
+    if (!done(saved, `save ${name}`)) return false;
+    notify(`Saved ${name}`, "success");
+    await refresh();
     return true;
   };
 
   const deleteSequence = async () => {
     if (!editing) return;
-    const { error } = await delSequence({ path: { filename: editing.name } });
-    if (error) notify(`${error.error}`, "error");
-    await loadSequences();
+    const deleted = await delSequence({ path: { filename: editing.name } });
+    done(deleted, `delete ${sequenceName(editing.name)}`);
+    await refresh();
   };
 
   const playSequence = async (name: string) => {
-    const { error } = await runSequence({ path: { sequence: name } });
-    if (error) notify(`${error.error}`, "error");
-    else notify(`Playing ${sequenceName(name)}`, "success");
+    if (done(await runSequence({ path: { sequence: name } }), `play ${sequenceName(name)}`)) {
+      notify(`Playing ${sequenceName(name)}`, "success");
+    }
     await updateStatus();
   };
 
@@ -145,21 +133,20 @@
     for (const u of uploads.filter((u) => !u.done)) {
       u.icon = PhUploadSimple;
       u.status = "Uploading…";
-      const { error } = await fileUpload({ body: { file: u.file } });
-      if (error) {
+      const uploaded = await fileUpload({ body: { file: u.file } });
+      if (uploaded.error) {
         u.icon = PhWarningDuotone;
-        u.status = error.error || "Unknown error";
+        u.status = message(uploaded.error);
       } else {
         u.icon = PhCheckFatDuotone;
         u.status = "Uploaded";
         u.done = true;
       }
     }
-    await Promise.all([loadSequences(), loadMedia()]);
-    const failed = uploads.filter((u) => !u.done).length;
-    if (failed === 0)
-      notify(`Uploaded ${uploads.map((u) => u.file.name).join(", ")}`, "success");
-    return failed === 0;
+    await Promise.all([refresh(), readAudio()]);
+    const allDone = uploads.every((u) => u.done);
+    if (allDone) notify(`Uploaded ${uploads.map((u) => u.file.name).join(", ")}`, "success");
+    return allDone;
   };
 </script>
 
@@ -194,7 +181,7 @@
   <Panel title="Sequences">
     {#snippet headerRight()}
       <div class="flex gap-2">
-        <button class="btn btn-sm btn-square" onclick={loadSequences} aria-label="Refresh">
+        <button class="btn btn-sm btn-square" onclick={refresh} aria-label="Refresh">
           <PhArrowsClockwise />
         </button>
         <button class="btn btn-primary btn-sm" onclick={openUpload}>

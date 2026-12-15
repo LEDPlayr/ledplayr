@@ -13,6 +13,7 @@
   import PhPlayDuotone from "~icons/ph/play-duotone";
   import PhUsersThreeDuotone from "~icons/ph/users-three-duotone";
 
+  import { done } from "#lib/api.js";
   import { bakeProject } from "#lib/bake.js";
   import { runSequence } from "#lib/client/index.js";
   import { changeFrameRate, FRAME_RATES } from "#lib/sequenceProject.js";
@@ -68,8 +69,9 @@
       notify(`${error}`, "error");
     } else if (play) {
       const played = await runSequence({ path: { sequence: filename } });
-      if (played.error) notify(`Baked, but couldn't play: ${played.error.error}`, "error");
-      else notify(`Baked, and playing on the lights`, "success");
+      if (done(played, `play ${filename}, though it's baked`)) {
+        notify(`Baked, and playing on the lights`, "success");
+      }
       await updateStatus();
     } else if (playlist) {
       const n = `${chapters} chapter${chapters === 1 ? "" : "s"}`;

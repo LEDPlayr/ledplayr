@@ -6,6 +6,7 @@ import type { SequenceProject } from "#lib/sequenceProject.js";
 
 import { untrack } from "svelte";
 
+import { done, got } from "#lib/api.js";
 import { getProject, saveProject } from "#lib/client/index.js";
 import { SnapshotHistory } from "#lib/history.svelte.js";
 import { projectFingerprint } from "#lib/projectFingerprint.js";
@@ -58,8 +59,7 @@ export class EditorDocument {
   };
 
   async load(): Promise<boolean> {
-    const { data, error } = await getProject({ path: { name: this.name } });
-    if (error) notify(`${error.error}`, "error");
+    const data = got(await getProject({ path: { name: this.name } }), `open ${this.name}`);
     if (!data) return false;
     this.project = normalizeProject(data);
     this.history = new SnapshotHistory(this.#snapshot());
@@ -81,15 +81,13 @@ export class EditorDocument {
     body.fingerprint = projectFingerprint(body);
 
     this.saving = true;
-    const { error } = await saveProject({
+    const saved = await saveProject({
       path: { name: this.name },
       body: body as unknown as Record<string, unknown>,
     });
     this.saving = false;
 
-    if (error) {
-      notify(`${error.error}`, "error");
-    } else {
+    if (done(saved, `save ${this.name}`)) {
       history.markSaved(checkpoint);
       notify("Project saved", "success");
     }
