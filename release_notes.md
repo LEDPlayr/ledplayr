@@ -2,62 +2,107 @@
 
 ## v1.2.0
 
-Draft
+15 December 2026
+
+Every page now looks and works the same way, schedules play as they're set, and a long
+show runs smoothly on a Raspberry Pi. LEDPlayr is also safer on a shared network: other
+websites can't reach it through a browser.
+
+### Highlights
+
+- **One look throughout.** Icons, buttons, deleting, questions and messages look and
+  work the same on every page, and pages fit beside the sidebar at any width.
+- **Pink means the lights.** Buttons that change the real lights straight away are
+  pink: Play, Stop, Start the scheduler, Start test, Try, and Bake and play.
+- **Audio settings that stick.** The output chosen on the Settings page is kept when
+  LEDPlayr restarts, and its volume can be set and muted there.
+- **No gap in the sound** between the sequences of a playlist.
+- **Big shows on small machines.** Baking, syncing and logs no longer need room in
+  memory for a whole file, which a Raspberry Pi might not have.
+- **Safer on the network.** Other websites can't make changes or read anything through
+  a browser on the same network.
+
+### Look and feel
+
+- Icons are the same for the same action across every page, such as adding, editing,
+  removing and moving things up and down, and are drawn in one consistent style.
+- Buttons, badges, alerts and spacing are consistent across every page.
+- Buttons that change the real lights straight away are pink: Play, Stop, Start the
+  scheduler, Start test, Try, and Bake and play.
+- Deleting looks and works the same everywhere: a red button that asks "Are you
+  sure?" first, unless undo can bring it back.
+- Questions, such as whether to leave a page without saving or replace a file, are
+  asked in LEDPlayr's own dialog rather than the browser's.
+- Every problem is said the same way, such as "Couldn't save Santa: …", and stays on
+  screen long enough to read. Some failures were said only as the server's message,
+  and some, such as a 3D model that couldn't be added, weren't said at all.
+- An empty list says how to make the first one.
+- Pages fit beside the sidebar at every window width, without cutting off buttons or
+  scrolling sideways. Long names in the mixed-down audio list are shortened to fit.
+- A playlist made from a project with a long name no longer overflows its label in the
+  list. The name is cut short, and shown in full when pointed at.
+- Every button that shows only an icon tells screen readers what it does. The Logs
+  page's refresh button didn't.
+- The sidebar highlights the page that's open, and the phone layout's title bar shows
+  LEDPlayr's icon.
+- The colour key on the Submodels page matches the lights it describes.
+
+### Playing and scheduling
+
+- A scheduled playlist that doesn't repeat plays once, then the lights stay dark until
+  the schedule's next showing. It used to start again each time it ended, until the
+  schedule's end time. Set the playlist to repeat to fill the whole time.
+- When two schedules start at the same time, the first by name plays, and the Dashboard
+  says the same one.
+- The scheduler is started and stopped from the Dashboard. The sidebar's button for it
+  has gone.
+- There's no gap in the sound between the sequences of a playlist, as the audio output
+  stays open for the whole show.
+- If a show's audio can't play, the log says why.
+- Shows keep steady timing, and the web app keeps answering, while sequences are baked,
+  uploaded, synced or opened in the editor. A long bake could hold everything up for
+  half a second.
+
+### Settings
 
 - The audio output chosen on the Settings page is kept when LEDPlayr restarts. It's
   saved as soon as it's picked, and the `[audio]` section of the config file is no
   longer used.
 - The Settings page sets the output's system volume, and mutes and unmutes it.
-- The phone layout's title bar shows LEDPlayr's icon.
-- The sidebar highlights the page that's open.
-- Icons are the same for the same action across every page, such as adding, editing,
-  removing and moving things up and down, and are drawn in one consistent style.
-- Every button that shows only an icon tells screen readers what it does. The Logs
-  page's refresh button didn't.
-- Deleting looks and works the same everywhere: a red button that asks "Are you
-  sure?" first, unless undo can bring it back.
-- Questions, such as whether to leave a page without saving or replace a file, are
-  asked in LEDPlayr's own dialog rather than the browser's.
-- An empty list says how to make the first one.
-- Every problem is said the same way, such as "Couldn't save Santa: …", and stays on
-  screen long enough to read. Some failures were said only as the server's message,
-  and some, such as a 3D model that couldn't be added, weren't said at all.
-- Buttons, badges, alerts and spacing are consistent across every page.
-- Buttons that change the real lights straight away are pink: Play, Stop, Start the
-  scheduler, Start test, Try, and Bake and play.
-- Pages fit beside the sidebar at every window width, without cutting off buttons or
-  scrolling sideways. Long names in the mixed-down audio list are shortened to fit.
-- The colour key on the Submodels page matches the lights it describes.
-- The scheduler is started and stopped from the Dashboard. The sidebar's button for it
-  has gone.
-- A playlist made from a project with a long name no longer overflows its label in the
-  list. The name is cut short, and shown in full when pointed at.
-- If a show's audio can't play, the log says why.
-- There's no gap in the sound between the sequences of a playlist, as the audio output
-  stays open for the whole show.
+- Setting the time on the Settings page sets the right time. It was out by the time
+  zone's difference from UTC, such as an hour in British Summer Time.
+- A time typed on the Settings page is read in the time zone chosen beside it, not the
+  browser's. The zone starts on LEDPlayr's own, and using the browser's clock keeps the
+  zone chosen. Both clocks are shown as a date and time.
+- Scanning for Bluetooth speakers finishes after 5 seconds. With none nearby, it never
+  finished, and Bluetooth kept looking.
+
+### Large shows and small machines
+
+- Baking a long show, syncing a large sequence or audio file, or opening a large log no
+  longer needs room for all of it in memory.
+- Syncing downloads into the storage folder rather than the system's temporary folder,
+  which is in memory on recent Raspberry Pi OS.
+- The Logs page opens a large log at once, and LEDPlayr keeps working while it does. It
+  shows the last 256 KB, then fetches only the lines added, and nothing while the tab is
+  hidden. It used to fetch the whole log every second. The whole log can be downloaded.
+- With the log not written to files, the Logs page says so, rather than showing an
+  error each time it opens.
 - The Playlists and Sequences pages open faster with many of them, as they ask for
   everything at once rather than one at a time.
-- Baking a long show, syncing a large sequence or audio file, or opening a large log, no
-  longer needs room for all of it in memory, which a Raspberry Pi might not have. LEDPlayr keeps working
-  while a log opens.
-- Shows keep steady timing, and the web app keeps answering, while sequences are baked,
-  uploaded, synced or opened in the editor. A long bake could hold everything up for
-  half a second.
 - Dragging and editing clips in the sequence editor no longer asks LEDPlayr for
   pictures and imported sequences each time. They're only fetched again when what a
   clip shows changes.
 - A picture over 64 MB is refused. Pictures are made small enough for the lights before
   they're uploaded, so they're far smaller than that.
+
+### Fixes
+
+- In the sequence editor, trimming an audio clip twice quickly can't leave the Music
+  effects following the first trim. The analysis of the older trim could finish last
+  and replace the newer one.
 - Saved camera views can be deleted on the Test Display page, with the button beside
   the chosen view.
-- The API's paths follow one scheme, described in the architecture notes. A few have
-  moved: camera views are at `/api/scene/{name}`, the time at `/api/config/time`, the
-  audio output at `/api/config/audio/device`, and test patterns at `/api/pattern`.
-  `/api/media` lists audio with its details. Creating something with `POST` refuses a
-  name that's taken, where `PUT` replaces it.
-
-- Setting the time on the Settings page sets the right time. It was out by the time
-  zone's difference from UTC, such as an hour in British Summer Time.
 - Deleting a schedule, camera view, 3D model, audio file, picture or project that isn't
   there says it wasn't found, rather than that it was deleted.
 - Renaming a schedule renames it in one step. If that went wrong, both the old and the
@@ -65,33 +110,23 @@ Draft
 - Saving a playlist that names a sequence that isn't there changes nothing, and says
   which sequence is missing. It used to leave the playlist with only the sequences
   before the missing one, and renamed if it was being renamed.
-- A scheduled playlist that doesn't repeat plays once, then the lights stay dark until
-  the schedule's next showing. It used to start again each time it ended, until the
-  schedule's end time. Set the playlist to repeat to fill the whole time.
-- When two schedules start at the same time, the first by name plays, and the Dashboard
-  says the same one.
-- A time typed on the Settings page is read in the time zone chosen beside it, not the
-  browser's. The zone starts on LEDPlayr's own, and using the browser's clock keeps the
-  zone chosen. Both clocks are shown as a date and time. `PUT /api/config/time` takes
-  the time without a zone, such as `2026-12-14T17:00:00`, and reads it in the zone sent
-  with it.
-- If the web app's port is already in use, LEDPlayr stops as it starts and says so. It
-  used to carry on playing shows with no web app.
-- In the sequence editor, trimming an audio clip twice quickly can't leave the Music
-  effects following the first trim. The analysis of the older trim could finish last
-  and replace the newer one.
-- With the log not written to files, the Logs page says so, rather than showing an
-  error each time it opens. `GET /api/logs` answers with `enabled` and `files`.
 - A sequence that was in a baked playlist twice, and is dropped from it, is named once
   in the message about it.
 - The Dashboard says "1 of Tree's 10 lights isn't wired", rather than "aren't".
-- The Logs page opens a large log at once. It shows the last 256 KB, then fetches only
-  the lines added, and nothing while the tab is hidden. It used to fetch the whole log
-  every second. The whole log can be downloaded.
-- Syncing downloads into the storage folder rather than the system's temporary folder,
-  which is in memory on recent Raspberry Pi OS, so a large sequence doesn't fill memory.
-- Scanning for Bluetooth speakers finishes after 5 seconds. With none nearby, it never
-  finished, and Bluetooth kept looking.
+- If the web app's port is already in use, LEDPlayr stops as it starts and says so. It
+  used to carry on playing shows with no web app.
+
+### API
+
+- The API's paths follow one scheme, described in the architecture notes. A few have
+  moved: camera views are at `/api/scene/{name}`, the time at `/api/config/time`, the
+  audio output at `/api/config/audio/device`, and test patterns at `/api/pattern`.
+  `/api/media` lists audio with its details. Creating something with `POST` refuses a
+  name that's taken, where `PUT` replaces it.
+- `PUT /api/config/time` takes the time without a zone, such as `2026-12-14T17:00:00`,
+  and reads it in the zone sent with it.
+- `GET /api/logs` answers with `enabled` and `files`.
+- Baking refuses frames over 1 GB with 413.
 
 ### Security
 

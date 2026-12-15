@@ -77,7 +77,7 @@ describe("resolveLink", () => {
 describe("the release notes", () => {
   it("have a version and date for each release, newest first", () => {
     const list = releases(RELEASE_NOTES).filter((r) => !r.draft);
-    expect(list[0].version).toBe("v1.1.0");
+    expect(list[0].version).toBe("v1.2.0");
     expect(list.at(-1)?.version).toBe("v0.1.0");
     for (const r of list) expect(r.date).toMatch(/^\d{1,2} \w+ \d{4}$/);
   });
