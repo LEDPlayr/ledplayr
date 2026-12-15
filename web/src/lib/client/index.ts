@@ -388,6 +388,7 @@ export {
   type ListTimezonesErrors,
   type ListTimezonesResponse,
   type ListTimezonesResponses,
+  type LogList,
   type MediaDetails,
   type Mesh,
   type Model,

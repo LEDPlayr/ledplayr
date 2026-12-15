@@ -27,20 +27,6 @@ pub enum Direction {
     Pull,
 }
 
-/// The kinds that can be copied so far
-pub const COPYABLE: [SyncKind; 10] = [
-    SyncKind::Layout,
-    SyncKind::Mesh,
-    SyncKind::Scene,
-    SyncKind::Audio,
-    SyncKind::Picture,
-    SyncKind::Project,
-    SyncKind::Sequence,
-    SyncKind::Playlist,
-    SyncKind::Schedule,
-    SyncKind::Button,
-];
-
 /// This LEDPlayr, as its own API sees it
 pub fn local_server(cfg: &Config) -> Result<Server> {
     let address = cfg.web_address();

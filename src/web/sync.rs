@@ -6,7 +6,7 @@ use crate::{
     models::Status,
     sync::{
         self,
-        copy::{self, Direction, COPYABLE},
+        copy::{self, Direction},
         Comparison, SyncManifest, SyncRef,
     },
     web::{
@@ -82,13 +82,7 @@ pub async fn compare(
             .map_err(|e| APIError::BadGateway(format!("{e:#}")))?;
 
         let here = sync::manifest(&state)?;
-        if here.version != there.version {
-            return Err(APIError::Conflict(format!(
-                "This LEDPlayr is version {} and the one at {address} is {}. Update them to the \
-                 same version, then compare again.",
-                here.version, there.version
-            )));
-        }
+        same_version(&here.version, &there.version, &address, "compare")?;
         Ok(Comparison {
             address,
             version: here.version,
@@ -97,6 +91,18 @@ pub async fn compare(
     })
     .await??;
     Ok(Json(comparison))
+}
+
+/// Two LEDPlayrs only sync if they're the same version, as what they store may differ.
+/// `then` is what to do again once they are, such as "compare".
+fn same_version(here: &str, there: &str, address: &str, then: &str) -> Result<(), APIError> {
+    if here == there {
+        return Ok(());
+    }
+    Err(APIError::Conflict(format!(
+        "This LEDPlayr is version {here} and the one at {address} is {there}. Update them to \
+         the same version, then {then} again."
+    )))
 }
 
 /// What to copy, and which way
@@ -157,13 +163,7 @@ pub async fn copy(
             ledplayr_client::Server::new(&url).map_err(|e| APIError::BadRequest(e.to_string()))?;
         let address = there.address().to_string();
         let theirs = copy::version_of(&there).map_err(unreachable)?;
-        if theirs != sync::version() {
-            return Err(APIError::Conflict(format!(
-                "This LEDPlayr is version {} and the one at {address} is {theirs}. Update them \
-                 to the same version, then copy again.",
-                sync::version()
-            )));
-        }
+        same_version(&sync::version(), &theirs, &address, "copy")?;
 
         let (from, to) = match request.direction {
             Direction::Push => (&here, &there),
@@ -174,12 +174,7 @@ pub async fn copy(
             failed: Vec::new(),
         };
         for item in request.items {
-            let outcome = if COPYABLE.contains(&item.kind) {
-                copy::copy(from, to, &item)
-            } else {
-                Err(anyhow::anyhow!("This can't be copied yet"))
-            };
-            match outcome {
+            match copy::copy(from, to, &item) {
                 Ok(()) => {
                     tracing::info!(
                         "Sync: copied {:?} {} ({:?} {address})",

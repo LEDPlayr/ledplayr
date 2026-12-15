@@ -37,6 +37,17 @@ pub enum StorageType {
     Pictures,
 }
 
+impl StorageType {
+    /// Every kind, each a folder in the storage folder
+    pub const ALL: [StorageType; 5] = [
+        Self::Sequences,
+        Self::Media,
+        Self::Meshes,
+        Self::Projects,
+        Self::Pictures,
+    ];
+}
+
 impl Display for StorageType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -51,27 +62,11 @@ impl Display for StorageType {
 
 pub fn init(cfg: &Config) -> Result<()> {
     let path = Path::new(&cfg.storage);
-
-    tracing::debug!("Creating 'sequences' directory");
-    let sequence = path.join(StorageType::Sequences.to_string());
-    std::fs::create_dir_all(sequence).context("Couldn't create 'sequences' directory")?;
-
-    tracing::debug!("Creating 'media' directory");
-    let media = path.join(StorageType::Media.to_string());
-    std::fs::create_dir_all(media).context("Couldn't create 'media' directory")?;
-
-    tracing::debug!("Creating 'meshes' directory");
-    let meshes = path.join(StorageType::Meshes.to_string());
-    std::fs::create_dir_all(meshes).context("Couldn't create 'meshes' directory")?;
-
-    tracing::debug!("Creating 'projects' directory");
-    let projects = path.join(StorageType::Projects.to_string());
-    std::fs::create_dir_all(projects).context("Couldn't create 'projects' directory")?;
-
-    tracing::debug!("Creating 'pictures' directory");
-    let pictures = path.join(StorageType::Pictures.to_string());
-    std::fs::create_dir_all(pictures).context("Couldn't create 'pictures' directory")?;
-
+    for kind in StorageType::ALL {
+        tracing::debug!("Creating '{kind}' directory");
+        std::fs::create_dir_all(path.join(kind.to_string()))
+            .with_context(|| format!("Couldn't create '{kind}' directory"))?;
+    }
     Ok(())
 }
 
@@ -204,7 +199,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn init_creates_projects_dir() {
+    fn init_creates_every_dir() {
         let tmp = tempfile::tempdir().expect("Couldn't create tempdir");
 
         let cfg = Config {
@@ -220,10 +215,9 @@ mod tests {
 
         init(&cfg).expect("init should succeed");
 
-        assert!(tmp.path().join("projects").exists());
-        assert!(tmp.path().join("sequences").exists());
-        assert!(tmp.path().join("media").exists());
-        assert!(tmp.path().join("meshes").exists());
+        for dir in ["sequences", "media", "meshes", "projects", "pictures"] {
+            assert!(tmp.path().join(dir).is_dir(), "{dir} directory missing");
+        }
     }
 
     #[test]

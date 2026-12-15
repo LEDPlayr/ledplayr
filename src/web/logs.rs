@@ -1,5 +1,6 @@
-use anyhow::anyhow;
 use axum::{extract, response::Response, Json};
+use serde::Serialize;
+use utoipa::ToSchema;
 
 use crate::{
     models::Status,
@@ -11,21 +12,33 @@ use crate::{
     },
 };
 
+/// The log files, if the log is written to files
+#[derive(Serialize, ToSchema)]
+pub struct LogList {
+    /// Whether the log is written to files, with a `[log]` section in the config
+    enabled: bool,
+    /// The files' names, oldest first
+    files: Vec<String>,
+}
+
 /// Get log filenames
 #[utoipa::path(
     get,
     path = "/api/logs",
     responses(
-        (status = 200, description = "List of log filenames", body = Vec<String>),
+        (status = 200, description = "The log files, if the log is written to files", body = LogList),
         (status = 500, description = "Something went wrong", body = Status)
     ),
     tag = "Logs"
 )]
-pub async fn list_logs(extract::State(state): AppState) -> Reply<Vec<String>> {
+pub async fn list_logs(extract::State(state): AppState) -> Reply<LogList> {
     // Based on
     // https://docs.rs/tracing-appender/latest/src/tracing_appender/rolling.rs.html#571
     let Some(log) = &state.cfg.log else {
-        return Err(anyhow!("Logging not enabled").into());
+        return Ok(Json(LogList {
+            enabled: false,
+            files: Vec::new(),
+        }));
     };
     let mut files: Vec<String> = std::fs::read_dir(&log.directory)?
         .filter_map(|entry| {
@@ -57,7 +70,10 @@ pub async fn list_logs(extract::State(state): AppState) -> Reply<Vec<String>> {
         .collect();
 
     files.sort();
-    Ok(Json(files))
+    Ok(Json(LogList {
+        enabled: true,
+        files,
+    }))
 }
 
 /// Get a specific log
@@ -69,8 +85,8 @@ pub async fn list_logs(extract::State(state): AppState) -> Reply<Vec<String>> {
     ),
     responses(
         (status = 200, description = "The log", body = String, content_type = "text/plain"),
-        (status = 400, description = "Logging is disabled", body = Status),
-        (status = 404, description = "There's no such log", body = Status),
+        (status = 400, description = "The name isn't a file's name", body = Status),
+        (status = 404, description = "There's no such log, or the log isn't written to files", body = Status),
         (status = 500, description = "Something went wrong", body = Status)
     ),
     tag = "Logs"
@@ -83,7 +99,10 @@ pub async fn get_log(
     // Logs can be large, so the lock's let go before it's read, and it's sent a piece
     // at a time
     let Some(directory) = state.cfg.log.as_ref().map(|l| l.directory.clone()) else {
-        return Err(APIError::BadRequest("File logging is disabled".into()));
+        return Err(APIError::NotFound(
+            "The log isn't written to files. Add a [log] section to the config to turn it on."
+                .into(),
+        ));
     };
     storage::check_filename(&name).map_err(|e| APIError::BadRequest(e.to_string()))?;
     let path = std::path::Path::new(&directory).join(&name);

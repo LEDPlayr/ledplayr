@@ -1010,7 +1010,7 @@
             }
           },
           "400": {
-            "description": "Logging is disabled",
+            "description": "The name isn't a file's name",
             "content": {
               "application/json": {
                 "schema": {
@@ -1020,7 +1020,7 @@
             }
           },
           "404": {
-            "description": "There's no such log",
+            "description": "There's no such log, or the log isn't written to files",
             "content": {
               "application/json": {
                 "schema": {
@@ -1051,14 +1051,11 @@
         "operationId": "list_logs",
         "responses": {
           "200": {
-            "description": "List of log filenames",
+            "description": "The log files, if the log is written to files",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
+                  "$ref": "#/components/schemas/LogList"
                 }
               }
             }
@@ -4947,6 +4944,27 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          }
+        }
+      },
+      "LogList": {
+        "type": "object",
+        "description": "The log files, if the log is written to files",
+        "required": [
+          "enabled",
+          "files"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the log is written to files, with a `[log]` section in the config"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The files' names, oldest first"
           }
         }
       },

@@ -313,6 +313,20 @@ export type Layout = {
 };
 
 /**
+ * The log files, if the log is written to files
+ */
+export type LogList = {
+  /**
+   * Whether the log is written to files, with a `[log]` section in the config
+   */
+  enabled: boolean;
+  /**
+   * The files' names, oldest first
+   */
+  files: Array<string>;
+};
+
+/**
  * An audio file, and what plays it
  */
 export type MediaDetails = {
@@ -1709,11 +1723,11 @@ export type GetLogData = {
 
 export type GetLogErrors = {
   /**
-   * Logging is disabled
+   * The name isn't a file's name
    */
   400: Status;
   /**
-   * There's no such log
+   * There's no such log, or the log isn't written to files
    */
   404: Status;
   /**
@@ -1751,9 +1765,9 @@ export type ListLogsError = ListLogsErrors[keyof ListLogsErrors];
 
 export type ListLogsResponses = {
   /**
-   * List of log filenames
+   * The log files, if the log is written to files
    */
-  200: Array<string>;
+  200: LogList;
 };
 
 export type ListLogsResponse = ListLogsResponses[keyof ListLogsResponses];

@@ -364,6 +364,8 @@ pub fn set_project_playlist(
             .into_iter()
             .filter(|name| !entries.iter().any(|e| &e.sequence == name))
             .collect();
+        // A sequence that was in it twice is only listed once
+        dropped.sort();
         dropped.dedup();
 
         set_entries(conn, playlist.id, entries)?;
@@ -1050,6 +1052,40 @@ mod tests {
             schedules_with_playlist(&mut conn, "Christmas").unwrap(),
             ["Evenings"]
         );
+    }
+
+    #[test]
+    fn a_sequence_dropped_from_two_places_is_listed_once() {
+        let mut conn = conn();
+        for name in [
+            "Start - Intro.fseq",
+            "Start - Loop.fseq",
+            "Start - Outro.fseq",
+        ] {
+            sequence(&mut conn, name);
+        }
+        // The intro plays at the start and after the outro
+        set_project_playlist(
+            &mut conn,
+            "Start",
+            entries(&[
+                ("Start - Intro.fseq", true),
+                ("Start - Outro.fseq", true),
+                ("Start - Intro.fseq", true),
+                ("Start - Loop.fseq", true),
+            ]),
+            true,
+        )
+        .unwrap();
+
+        let again = set_project_playlist(
+            &mut conn,
+            "Start",
+            entries(&[("Start - Loop.fseq", true)]),
+            false,
+        )
+        .unwrap();
+        assert_eq!(again.dropped, ["Start - Intro.fseq", "Start - Outro.fseq"]);
     }
 
     #[test]

@@ -88,8 +88,9 @@ See [When it doesn't work](Sync.md#when-it-doesnt-work).
 ## Audio and Bluetooth
 
 - **No sound:** check the output and its volume in the Settings page's Audio panel.
-  The volume and mute button there are the system's own, as `alsamixer` shows them. The user LEDPlayr runs as needs to be able to use the sound card, usually
-  by being in the `audio` group. If a show still plays silently, the log says why.
+  The volume and mute button there are the system's own, as `alsamixer` shows them.
+  The user LEDPlayr runs as needs to be able to use the sound card, usually by being in
+  the `audio` group. If a show still plays silently, the log says why.
 - **Bluetooth speakers aren't found:** Bluetooth uses BlueZ, so `bluetoothd` must be
   running. Connect speakers on the Settings page. **Scan for devices** looks for 5
   seconds, so put the speaker in pairing mode first, then scan again if it isn't listed.

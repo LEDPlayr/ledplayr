@@ -75,6 +75,10 @@ Draft
 - In the sequence editor, trimming an audio clip twice quickly can't leave the Music
   effects following the first trim. The analysis of the older trim could finish last
   and replace the newer one.
+- With the log not written to files, the Logs page says so, rather than showing an
+  error each time it opens. `GET /api/logs` answers with `enabled` and `files`.
+- A sequence that was in a baked playlist twice, and is dropped from it, is named once
+  in the message about it.
 - Scanning for Bluetooth speakers finishes after 5 seconds. With none nearby, it never
   finished, and Bluetooth kept looking.
 
