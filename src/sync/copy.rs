@@ -43,13 +43,12 @@ pub const COPYABLE: [SyncKind; 10] = [
 
 /// This LEDPlayr, as its own API sees it
 pub fn local_server(cfg: &Config) -> Result<Server> {
-    let web = cfg.web.as_ref();
-    let ip = match web.and_then(|w| w.bind) {
-        Some(ip) if !ip.is_unspecified() => ip,
-        _ => Ipv4Addr::LOCALHOST,
+    let address = cfg.web_address();
+    let ip = match *address.ip() {
+        ip if ip.is_unspecified() => Ipv4Addr::LOCALHOST,
+        ip => ip,
     };
-    let port = web.and_then(|w| w.port).unwrap_or(3000);
-    Server::new(&format!("http://{ip}:{port}"))
+    Server::new(&format!("http://{ip}:{}", address.port()))
 }
 
 /// The version of LEDPlayr a server runs

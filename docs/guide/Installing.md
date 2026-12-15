@@ -116,7 +116,8 @@ sudo systemctl enable --now ledplayr
 ```
 
 The web interface is then at `http://<the machine's address>:3000`, or whichever port
-you chose.
+you chose. If something else is using that port, such as another LEDPlayr, LEDPlayr
+stops as it starts, and says "Port 3000 is already in use".
 
 ## Permissions
 

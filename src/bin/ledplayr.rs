@@ -90,10 +90,11 @@ async fn main() -> Result<()> {
         auto_start = scheduler_config.auto_start.unwrap_or(true);
     }
 
+    let listener = router::listen(&cfg).await?;
     let state = Arc::new(State::new(cfg, db_conn, player_ctrl_tx));
 
     tracker.spawn(button::listen(state.clone(), cancel.clone()));
-    tracker.spawn(router::run_server(state.clone(), cancel.clone()));
+    tracker.spawn(router::run_server(state.clone(), cancel.clone(), listener));
     tracker.spawn(player::controller(
         cancel.clone(),
         player_ctrl_rx,

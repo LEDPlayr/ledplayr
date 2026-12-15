@@ -1,11 +1,12 @@
-use std::{net::Ipv4Addr, sync::Arc};
+use std::{io::ErrorKind, sync::Arc};
 
-use anyhow::Context;
+use anyhow::anyhow;
 use axum::{
     extract::DefaultBodyLimit,
     routing::{get, post, put, MethodRouter},
     Router,
 };
+use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
 use tower_http::trace::{self, TraceLayer};
 use tracing::Level;
@@ -197,32 +198,22 @@ fn api_routes() -> Vec<(&'static str, MethodRouter<Shared>)> {
     ]
 }
 
-pub async fn run_server(state: Shared, cancel: CancellationToken) {
-    let mut ip = Ipv4Addr::new(0, 0, 0, 0);
-    let mut port = 3000;
+/// Starts listening on the web app's address, before anything else starts, so a port
+/// that's in use stops LEDPlayr with an error rather than leaving it with no web app
+pub async fn listen(cfg: &crate::config::Config) -> anyhow::Result<TcpListener> {
+    let address = cfg.web_address();
+    let listener = TcpListener::bind(address).await.map_err(|e| match e.kind() {
+        ErrorKind::AddrInUse => anyhow!(
+            "Port {} is already in use. Is LEDPlayr already running? Another port can be set with `port` in the config's [web] section.",
+            address.port()
+        ),
+        _ => anyhow!(e).context(format!("Couldn't listen on {address}")),
+    })?;
+    tracing::info!("Listening on {address}");
+    Ok(listener)
+}
 
-    if let Some(web) = &state.cfg.web {
-        if let Some(bind) = web.bind {
-            ip = bind;
-        }
-        if let Some(p) = web.port {
-            port = p;
-        }
-    }
-
-    let listener = tokio::net::TcpListener::bind(format!("{ip}:{port}"))
-        .await
-        .context("Web listener failed")
-        .unwrap();
-
-    tracing::info!(
-        "Listening on {}",
-        listener
-            .local_addr()
-            .context("Failed to get local address")
-            .unwrap()
-    );
-
+pub async fn run_server(state: Shared, cancel: CancellationToken, listener: TcpListener) {
     let app = api_routes()
         .into_iter()
         .fold(Router::new(), |router, (path, methods)| {
@@ -244,11 +235,18 @@ pub async fn run_server(state: Shared, cancel: CancellationToken) {
         .with_state(state.clone());
 
     match axum::serve(listener, app)
-        .with_graceful_shutdown(async move { cancel.cancelled().await })
+        .with_graceful_shutdown({
+            let cancel = cancel.clone();
+            async move { cancel.cancelled().await }
+        })
         .await
     {
         Ok(_) => {}
-        Err(e) => tracing::error!("Axum exited with an error: {}", e),
+        Err(e) => {
+            tracing::error!("The web app stopped: {e}");
+            // Without it, LEDPlayr can't be used, so stop
+            cancel.cancel();
+        }
     }
 }
 

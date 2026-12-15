@@ -70,6 +70,8 @@ Draft
   zone chosen. Both clocks are shown as a date and time. `PUT /api/config/time` takes
   the time without a zone, such as `2026-12-14T17:00:00`, and reads it in the zone sent
   with it.
+- If the web app's port is already in use, LEDPlayr stops as it starts and says so. It
+  used to carry on playing shows with no web app.
 - Scanning for Bluetooth speakers finishes after 5 seconds. With none nearby, it never
   finished, and Bluetooth kept looking.
 

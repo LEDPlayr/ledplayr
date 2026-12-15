@@ -1,4 +1,4 @@
-use std::net::Ipv4Addr;
+use std::net::{Ipv4Addr, SocketAddrV4};
 
 use serde::Deserialize;
 use time::format_description;
@@ -46,6 +46,17 @@ pub struct Config {
     /// Replaced by `receivers`. Only read to say so.
     pub buttons: Option<toml::Value>,
     pub bluetooth: Option<BluetoothConfig>,
+}
+
+impl Config {
+    /// The address the web app listens on: `[web]`'s `bind` and `port`, or 0.0.0.0:3000
+    pub fn web_address(&self) -> SocketAddrV4 {
+        let web = self.web.as_ref();
+        SocketAddrV4::new(
+            web.and_then(|w| w.bind).unwrap_or(Ipv4Addr::UNSPECIFIED),
+            web.and_then(|w| w.port).unwrap_or(3000),
+        )
+    }
 }
 
 #[derive(Debug, Deserialize)]
