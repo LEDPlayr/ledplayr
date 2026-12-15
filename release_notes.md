@@ -72,6 +72,9 @@ Draft
   with it.
 - If the web app's port is already in use, LEDPlayr stops as it starts and says so. It
   used to carry on playing shows with no web app.
+- In the sequence editor, trimming an audio clip twice quickly can't leave the Music
+  effects following the first trim. The analysis of the older trim could finish last
+  and replace the newer one.
 - Scanning for Bluetooth speakers finishes after 5 seconds. With none nearby, it never
   finished, and Bluetooth kept looking.
 

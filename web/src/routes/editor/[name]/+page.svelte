@@ -1,5 +1,4 @@
 <script lang="ts">
-  import type { AudioEnvelope } from "#lib/audioEnvelope.js";
   import type { Layout, Mesh, Scene } from "#lib/client/index.js";
   import type { ClipModalTarget } from "#lib/components/sequence/ClipModal.svelte";
   import type { Tool } from "#lib/components/sequence/Timeline.svelte";
@@ -10,10 +9,9 @@
   import PhArrowSquareOutDuotone from "~icons/ph/arrow-square-out-duotone";
 
   import { Canvas } from "@threlte/core";
-  import { onMount, untrack } from "svelte";
+  import { onMount } from "svelte";
 
   import { guardLeaving } from "#lib/ask.svelte.js";
-  import { emptyAudioEnvelope, loadProjectAudioEnvelope } from "#lib/audioEnvelope.js";
   import { chapters, frameDifference, LOOP_JUMP } from "#lib/chapters.js";
   import { listMedia, listMeshes, listScenes } from "#lib/client/index.js";
   import Panel from "#lib/components/Panel.svelte";
@@ -30,10 +28,9 @@
   import { picturesLoaded } from "#lib/pictureEffect.js";
   import { PopoutLink } from "#lib/popoutLink.svelte.js";
   import * as prefs from "#lib/prefs.svelte.js";
-  import { loadPreviewData } from "#lib/previewLoaders.svelte.js";
+  import { loadAudioEnvelope, loadPreviewData } from "#lib/previewLoaders.svelte.js";
   import { MIN_PREVIEW_PX, PreviewSize } from "#lib/previewSize.svelte.js";
   import { composite } from "#lib/sequenceCompositor.js";
-  import { totalFrames } from "#lib/sequenceProject.js";
   import { historyKey, isPlayKey, isTyping } from "#lib/shortcuts.js";
   import { createPreviewChannel, patterns } from "#lib/stores.js";
   import { newId, notify } from "#lib/utils.js";
@@ -151,37 +148,8 @@
     if (sceneRef && selectedScene) sceneRef.restoreCamera(selectedScene);
   });
 
-  // The audio-reactive effects read how loud the audio is on each frame from here, worked
-  // out when the audio clips or the frame rate change, rather than on every edit. Gaps
-  // between clips are silent.
-  let audioEnvelope: AudioEnvelope = $state(emptyAudioEnvelope(1));
-  const audioKey = $derived(
-    doc.project &&
-      JSON.stringify([
-        doc.project.step_time_ms,
-        doc.project.audio_clips.map((c) => [
-          c.file,
-          c.start_frame,
-          c.length_frames,
-          c.source_offset_seconds,
-        ]),
-      ]),
-  );
-  $effect(() => {
-    void audioKey;
-    const project = untrack(() => doc.project && $state.snapshot(doc.project));
-    if (!project || project.audio_clips.length === 0) {
-      audioEnvelope = emptyAudioEnvelope(project ? totalFrames(project) : 1);
-      return;
-    }
-    const frames = totalFrames(project);
-    loadProjectAudioEnvelope(project.audio_clips, project.step_time_ms, frames)
-      .then((env) => (audioEnvelope = env))
-      .catch((err) => {
-        notify(`Failed to analyze audio: ${err}`, "error");
-        audioEnvelope = emptyAudioEnvelope(frames);
-      });
-  });
+  // How loud the audio is on each frame, for the audio-reactive effects
+  const audio = loadAudioEnvelope(() => doc.project);
 
   loadPreviewData(
     () => doc.project,
@@ -278,7 +246,7 @@
     const project = doc.project;
     if (!project || !index) return [];
     const at = (frame: number) =>
-      composite(project, index, scenesByName, $patterns, frame, audioEnvelope);
+      composite(project, index, scenesByName, $patterns, frame, audio.current);
     return chapters(project)
       .filter((c) => c.markerId && c.end - c.start > 1)
       .filter((c) => frameDifference(at(c.start), at(c.end - 1)) > LOOP_JUMP)
@@ -297,7 +265,7 @@
           scenesByName,
           $patterns,
           transport.currentFrame,
-          audioEnvelope,
+          audio.current,
         )
       : [];
   });

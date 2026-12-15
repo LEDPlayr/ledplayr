@@ -1,5 +1,4 @@
 <script lang="ts">
-  import type { AudioEnvelope } from "#lib/audioEnvelope.js";
   import type { Layout, Mesh, Scene } from "#lib/client/index.js";
   import type { SequenceProject } from "#lib/sequenceProject.js";
 
@@ -7,18 +6,17 @@
   import PhXBold from "~icons/ph/x-bold";
 
   import { Canvas } from "@threlte/core";
-  import { onDestroy, onMount, untrack } from "svelte";
+  import { onDestroy, onMount } from "svelte";
 
-  import { emptyAudioEnvelope, loadProjectAudioEnvelope } from "#lib/audioEnvelope.js";
   import { getProject, listMeshes, listScenes } from "#lib/client/index.js";
   import VirtualDisplay from "#lib/components/VirtualDisplay.svelte";
   import { importedFrames } from "#lib/importedFrames.js";
   import { indexLayout, loadLayout } from "#lib/layout.js";
   import { picturesLoaded } from "#lib/pictureEffect.js";
   import { HEARTBEAT_MS, isOpen, popoutChannel } from "#lib/popout.js";
-  import { loadPreviewData } from "#lib/previewLoaders.svelte.js";
+  import { loadAudioEnvelope, loadPreviewData } from "#lib/previewLoaders.svelte.js";
   import { composite } from "#lib/sequenceCompositor.js";
-  import { normalizeProject, totalFrames } from "#lib/sequenceProject.js";
+  import { normalizeProject } from "#lib/sequenceProject.js";
   import { createPreviewChannel, patterns } from "#lib/stores.js";
   import { notify } from "#lib/utils.js";
   import { page } from "$app/state";
@@ -78,41 +76,9 @@
     Object.fromEntries(scenes.map((s) => [s.name, s])) as Record<string, Scene>,
   );
 
-  // Mirrors the main editor window's audio-envelope computation (see
-  // `+page.svelte`) so audio-reactive effects render identically in the
-  // popout - each window analyzes the track independently rather than
-  // trying to share state across windows.
-  let audioEnvelope: AudioEnvelope = $state(emptyAudioEnvelope(1));
-
-  $effect(() => {
-    const stepTimeMs = project?.step_time_ms;
-    const frameCount = project ? untrack(() => totalFrames(project!)) : 1;
-
-    // See the main editor's identical comment: this synchronous read is
-    // what makes the effect re-run on a trim/move/file-swap, since the
-    // decode/analysis itself happens in a promise, outside reactive
-    // tracking.
-    const clipsSignature = project?.audio_clips
-      .map(
-        (c) =>
-          `${c.id}:${c.file}:${c.start_frame}:${c.length_frames}:${c.source_offset_seconds}`,
-      )
-      .join("|");
-
-    if (!project || !stepTimeMs || !clipsSignature) {
-      audioEnvelope = emptyAudioEnvelope(frameCount);
-      return;
-    }
-
-    loadProjectAudioEnvelope(project.audio_clips, stepTimeMs, frameCount)
-      .then((env) => {
-        audioEnvelope = env;
-      })
-      .catch((err) => {
-        notify(`Failed to analyze audio: ${err}`, "error");
-        audioEnvelope = emptyAudioEnvelope(frameCount);
-      });
-  });
+  // How loud the audio is on each frame, worked out in this window as in the editor's,
+  // so audio-reactive effects look the same in both
+  const audio = loadAudioEnvelope(() => project);
 
   const selectedScene = $derived(
     selectedSceneName ? scenesByName[selectedSceneName] : undefined,
@@ -175,7 +141,7 @@
     void $importedFrames;
     void $picturesLoaded;
     return project && index
-      ? composite(project, index, scenesByName, $patterns, $channel.frame, audioEnvelope)
+      ? composite(project, index, scenesByName, $patterns, $channel.frame, audio.current)
       : [];
   });
 </script>

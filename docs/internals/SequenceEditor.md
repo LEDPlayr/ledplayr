@@ -178,7 +178,10 @@ is never more than one playing.
   middle and treble are, from 0 to 1, and whether there's a beat. The bands are band-pass
   filters with an RMS over each frame's samples, and a beat is a rise in energy well above
   the average rise around it. The Music effects read the envelope, so they don't analyse
-  audio themselves, and it's worked out once, not every frame.
+  audio themselves, and it's worked out once, not every frame. The editor and the pop-out
+  each keep theirs with `loadAudioEnvelope` (`previewLoaders.svelte.ts`). It's worked out
+  again when the audio clips or frame rate change, and only the latest run's result is
+  kept, so a slow analysis of an old trim can't replace a newer one.
 - **Mixing down:** the player plays one audio file per sequence, so baking renders every
   clip into one WAV for the whole sequence, with silence between clips
   (`audioMixdown.ts`). It's uploaded as `<project>.mixdown.wav`, so baking again replaces
