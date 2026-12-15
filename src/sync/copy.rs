@@ -15,7 +15,7 @@ use tempfile::NamedTempFile;
 use utoipa::ToSchema;
 
 use super::{SyncKind, SyncRef};
-use crate::config::Config;
+use crate::{config::Config, storage};
 
 /// Which way to copy
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, ToSchema)]
@@ -46,16 +46,17 @@ pub fn version_of(server: &Server) -> Result<String> {
         .ok_or_else(|| anyhow!("{} didn't say its version", server.address()))
 }
 
-/// Copies one thing, replacing it on `to` if it's there
-pub fn copy(from: &Server, to: &Server, item: &SyncRef) -> Result<()> {
+/// Copies one thing, replacing it on `to` if it's there. Files are downloaded to the
+/// storage folder in `cfg` on the way.
+pub fn copy(cfg: &Config, from: &Server, to: &Server, item: &SyncRef) -> Result<()> {
     match item.kind {
         SyncKind::Layout => copy_layout(from, to),
-        SyncKind::Mesh => copy_mesh(from, to, &item.name),
+        SyncKind::Mesh => copy_mesh(cfg, from, to, &item.name),
         SyncKind::Scene => copy_scene(from, to, &item.name),
-        SyncKind::Audio => copy_audio(from, to, &item.name),
-        SyncKind::Picture => copy_picture(from, to, &item.name),
+        SyncKind::Audio => copy_audio(cfg, from, to, &item.name),
+        SyncKind::Picture => copy_picture(cfg, from, to, &item.name),
         SyncKind::Project => copy_project(from, to, &item.name),
-        SyncKind::Sequence => copy_sequence(from, to, &item.name),
+        SyncKind::Sequence => copy_sequence(cfg, from, to, &item.name),
         SyncKind::Playlist => copy_playlist(from, to, &item.name),
         SyncKind::Schedule => copy_schedule(from, to, &item.name),
         SyncKind::Button => copy_button(from, to, &item.name),
@@ -73,14 +74,14 @@ fn copy_layout(from: &Server, to: &Server) -> Result<()> {
     Ok(())
 }
 
-fn copy_mesh(from: &Server, to: &Server, name: &str) -> Result<()> {
+fn copy_mesh(cfg: &Config, from: &Server, to: &Server, name: &str) -> Result<()> {
     let meshes: Vec<Value> = from.get("/api/meshes")?.expect("list the meshes")?;
     let row = meshes
         .into_iter()
         .find(|m| m["name"] == name)
         .with_context(|| format!("There's no mesh called {name}"))?;
 
-    let temp = download(from, &format!("/api/mesh/{}", escape(name)))?;
+    let temp = download(cfg, from, &format!("/api/mesh/{}", escape(name)))?;
     to.upload(temp.path(), name)?.expect::<Value>("upload it")?;
     to.put_json(&format!("/api/mesh/{}", escape(name)), &row)?
         .expect::<Value>("save where it goes")?;
@@ -94,10 +95,11 @@ fn copy_scene(from: &Server, to: &Server, name: &str) -> Result<()> {
     Ok(())
 }
 
-/// Downloads a file to a temporary one, which is deleted when it's dropped. It's never
-/// all in memory, as a sequence can be hundreds of MB.
-fn download(from: &Server, path: &str) -> Result<NamedTempFile> {
-    let mut temp = NamedTempFile::new().context("Couldn't save the download")?;
+/// Downloads a file to a temporary one in the storage folder, which is deleted when it's
+/// dropped. It's never all in memory, as a sequence can be hundreds of MB, and the
+/// system's temporary folder can be in memory too, as on Raspberry Pi OS.
+fn download(cfg: &Config, from: &Server, path: &str) -> Result<NamedTempFile> {
+    let mut temp = storage::new_file(cfg).context("Couldn't save the download")?;
     let mut file = BufWriter::new(temp.as_file_mut());
     from.download(path, &mut file)?;
     file.flush().context("Couldn't save the download")?;
@@ -105,14 +107,14 @@ fn download(from: &Server, path: &str) -> Result<NamedTempFile> {
     Ok(temp)
 }
 
-fn copy_audio(from: &Server, to: &Server, name: &str) -> Result<()> {
-    let temp = download(from, &format!("/api/media/{}", escape(name)))?;
+fn copy_audio(cfg: &Config, from: &Server, to: &Server, name: &str) -> Result<()> {
+    let temp = download(cfg, from, &format!("/api/media/{}", escape(name)))?;
     to.upload(temp.path(), name)?.expect::<Value>("upload it")?;
     Ok(())
 }
 
 /// A picture is copied whole: its description, its frames and its original
-fn copy_picture(from: &Server, to: &Server, name: &str) -> Result<()> {
+fn copy_picture(cfg: &Config, from: &Server, to: &Server, name: &str) -> Result<()> {
     let path = format!("/api/picture/{}", escape(name));
     let files: Vec<String> = from
         .get(&format!("{path}/files"))?
@@ -120,7 +122,7 @@ fn copy_picture(from: &Server, to: &Server, name: &str) -> Result<()> {
     // Kept until they're sent
     let mut downloads = Vec::new();
     for file in files {
-        let temp = download(from, &format!("{path}/{}", escape(&file)))
+        let temp = download(cfg, from, &format!("{path}/{}", escape(&file)))
             .with_context(|| format!("Couldn't download its {file}"))?;
         downloads.push((file, temp));
     }
@@ -142,12 +144,12 @@ fn copy_project(from: &Server, to: &Server, name: &str) -> Result<()> {
 
 /// A sequence goes with its channel map, so it plays the same even if the layouts
 /// differ, and with its audio and the project it was baked from
-fn copy_sequence(from: &Server, to: &Server, name: &str) -> Result<()> {
+fn copy_sequence(cfg: &Config, from: &Server, to: &Server, name: &str) -> Result<()> {
     let path = format!("/api/sequence/{}", escape(name));
     let sync: Value = from
         .get(&format!("{path}/sync"))?
         .expect("read what it needs")?;
-    let temp = download(from, &path)?;
+    let temp = download(cfg, from, &path)?;
     to.multipart(
         "POST",
         "/api/upload",

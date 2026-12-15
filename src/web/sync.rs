@@ -159,6 +159,7 @@ pub async fn copy(
     request.items.dedup();
 
     let result = tokio::task::spawn_blocking(move || -> Result<CopyResult, APIError> {
+        let cfg = &state.cfg;
         let there =
             ledplayr_client::Server::new(&url).map_err(|e| APIError::BadRequest(e.to_string()))?;
         let address = there.address().to_string();
@@ -174,7 +175,7 @@ pub async fn copy(
             failed: Vec::new(),
         };
         for item in request.items {
-            match copy::copy(from, to, &item) {
+            match copy::copy(cfg, from, to, &item) {
                 Ok(()) => {
                     tracing::info!(
                         "Sync: copied {:?} {} ({:?} {address})",

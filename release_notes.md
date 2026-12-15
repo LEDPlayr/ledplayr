@@ -83,6 +83,8 @@ Draft
 - The Logs page opens a large log at once. It shows the last 256 KB, then fetches only
   the lines added, and nothing while the tab is hidden. It used to fetch the whole log
   every second. The whole log can be downloaded.
+- Syncing downloads into the storage folder rather than the system's temporary folder,
+  which is in memory on recent Raspberry Pi OS, so a large sequence doesn't fill memory.
 - Scanning for Bluetooth speakers finishes after 5 seconds. With none nearby, it never
   finished, and Bluetooth kept looking.
 
