@@ -78,13 +78,25 @@ pub fn upcoming(schedules: &[Schedule], now: NaiveDateTime) -> Vec<Showing> {
     Vec::new()
 }
 
-/// The schedule that's on at `now`, if any
+/// The schedule that's on at `now`, if any. If more than one is, the one that started
+/// first, or the first by name if they started together.
 pub fn on_now(schedules: &[Schedule], now: NaiveDateTime) -> Option<Showing> {
     schedules
         .iter()
         .filter_map(|s| showing_on(s, now.date()))
         .filter(|s| s.start <= now && now <= s.end)
-        .min_by(|a, b| a.start.cmp(&b.start))
+        .min_by(|a, b| a.start.cmp(&b.start).then(a.schedule.cmp(&b.schedule)))
+}
+
+/// The showing for the scheduler to start at `now`: the one that's on, unless it's the
+/// one it `played` last. So a playlist that doesn't repeat plays once a showing, rather
+/// than starting again when it ends.
+pub fn to_start(
+    schedules: &[Schedule],
+    now: NaiveDateTime,
+    played: Option<&Showing>,
+) -> Option<Showing> {
+    on_now(schedules, now).filter(|s| Some(s) != played)
 }
 
 #[cfg(test)]
@@ -190,5 +202,43 @@ mod tests {
         off.enabled = false;
         let backwards = schedule("Backwards", (22, 0), (2, 0), EVERY_DAY);
         assert!(upcoming(&[off, backwards], at(2026, 12, 12, 9, 0)).is_empty());
+    }
+
+    #[test]
+    fn a_showing_starts_once() {
+        let s = [schedule("Evening", (17, 0), (18, 0), EVERY_DAY)];
+        // The scheduler starts it, and its playlist plays once and ends at 17:05
+        let first = to_start(&s, at(2026, 12, 12, 17, 0), None).unwrap();
+        assert_eq!(first.start, at(2026, 12, 12, 17, 0));
+        // Checks for the rest of the hour don't start it again
+        assert_eq!(to_start(&s, at(2026, 12, 12, 17, 5), Some(&first)), None);
+        assert_eq!(to_start(&s, at(2026, 12, 12, 18, 0), Some(&first)), None);
+        // The next day's showing is another one
+        let next = to_start(&s, at(2026, 12, 13, 17, 0), Some(&first)).unwrap();
+        assert_eq!(next.start, at(2026, 12, 13, 17, 0));
+    }
+
+    #[test]
+    fn a_later_schedule_starts_after_an_earlier_one_has_played() {
+        let s = [
+            schedule("Early", (17, 0), (19, 0), EVERY_DAY),
+            schedule("Late", (18, 0), (20, 0), EVERY_DAY),
+        ];
+        let early = to_start(&s, at(2026, 12, 12, 17, 0), None).unwrap();
+        assert_eq!(early.schedule, "Early");
+        // While Early is still on, it's the one on, and it's played
+        assert_eq!(to_start(&s, at(2026, 12, 12, 18, 30), Some(&early)), None);
+        // Once it's over, Late is on
+        let late = to_start(&s, at(2026, 12, 12, 19, 30), Some(&early)).unwrap();
+        assert_eq!(late.schedule, "Late");
+    }
+
+    #[test]
+    fn schedules_starting_together_choose_by_name() {
+        let one = |name| schedule(name, (17, 0), (18, 0), EVERY_DAY);
+        // The same one, whichever order they're in, so the player and the Dashboard agree
+        let now = at(2026, 12, 12, 17, 30);
+        assert_eq!(on_now(&[one("A"), one("B")], now).unwrap().schedule, "A");
+        assert_eq!(on_now(&[one("B"), one("A")], now).unwrap().schedule, "A");
     }
 }

@@ -1,5 +1,4 @@
 use anyhow::{bail, Context, Result};
-use chrono::{Datelike, Timelike};
 use diesel::{
     sqlite::Sqlite, BelongingToDsl, Connection, ExpressionMethods, GroupedBy, Insertable,
     OptionalExtension, QueryDsl, RunQueryDsl, SelectableHelper, SqliteConnection,
@@ -176,15 +175,26 @@ pub fn get_playlists(conn: &mut SqliteConnection) -> Result<Vec<Playlist>> {
 }
 
 pub fn get_playlist(conn: &mut SqliteConnection, name: &str) -> Result<Option<PlaylistAndSeq>> {
-    let Some(playlist) = playlists::table
+    let playlist = playlists::table
         .filter(playlists::name.eq(name))
         .select(Playlist::as_select())
         .first(conn)
-        .optional()?
-    else {
-        return Ok(None);
-    };
+        .optional()?;
+    playlist.map(|p| with_entries(conn, p)).transpose()
+}
 
+/// The playlist with the id `id`, as a schedule names it, and its entries
+pub fn get_playlist_by_id(conn: &mut SqliteConnection, id: i32) -> Result<Option<PlaylistAndSeq>> {
+    let playlist = playlists::table
+        .filter(playlists::id.eq(id))
+        .select(Playlist::as_select())
+        .first(conn)
+        .optional()?;
+    playlist.map(|p| with_entries(conn, p)).transpose()
+}
+
+/// `playlist` with its entries, in order
+fn with_entries(conn: &mut SqliteConnection, playlist: Playlist) -> Result<PlaylistAndSeq> {
     let sequences = playlists_sequences::table
         .filter(playlists_sequences::playlist_id.eq(playlist.id))
         .order_by(playlists_sequences::sort_by.asc())
@@ -205,7 +215,7 @@ pub fn get_playlist(conn: &mut SqliteConnection, name: &str) -> Result<Option<Pl
         })
         .collect();
 
-    Ok(Some((playlist, sequences)))
+    Ok((playlist, sequences))
 }
 
 /// Create a playlist, or replace the one of the same name, with its entries. Fails with
@@ -437,64 +447,6 @@ pub fn schedules_with_playlist(conn: &mut SqliteConnection, name: &str) -> Resul
         .select(schedules::name)
         .order(schedules::name)
         .load(conn)?)
-}
-
-pub fn get_current_schedule(conn: &mut SqliteConnection) -> Result<Option<NextSchedule>> {
-    let now = chrono::offset::Local::now().naive_local();
-
-    let mut q = schedules::table.into_boxed();
-
-    // Add today into filter
-    q = match now.weekday() {
-        chrono::Weekday::Mon => q.filter(schedules::monday.eq(true)),
-        chrono::Weekday::Tue => q.filter(schedules::tuesday.eq(true)),
-        chrono::Weekday::Wed => q.filter(schedules::wednesday.eq(true)),
-        chrono::Weekday::Thu => q.filter(schedules::thursday.eq(true)),
-        chrono::Weekday::Fri => q.filter(schedules::friday.eq(true)),
-        chrono::Weekday::Sat => q.filter(schedules::saturday.eq(true)),
-        chrono::Weekday::Sun => q.filter(schedules::sunday.eq(true)),
-    };
-
-    let Some(schedule) = q
-        .filter(schedules::enabled.eq(true))
-        .filter(schedules::start_date.le(now.date().num_days_from_ce()))
-        .filter(schedules::end_date.ge(now.date().num_days_from_ce()))
-        .filter(schedules::start_time.le(now.time().num_seconds_from_midnight() as i64))
-        .filter(schedules::end_time.ge(now.time().num_seconds_from_midnight() as i64))
-        .order(schedules::start_date.asc())
-        .order(schedules::start_time.asc())
-        .select(Schedule::as_select())
-        .first(conn)
-        .optional()?
-    else {
-        return Ok(None);
-    };
-
-    let Some(playlist) = playlists::table
-        .filter(playlists::id.eq(schedule.playlist_id))
-        .select(Playlist::as_select())
-        .first(conn)
-        .optional()?
-    else {
-        return Ok(None);
-    };
-
-    let sequences = playlists_sequences::table
-        .filter(playlists_sequences::playlist_id.eq(playlist.id))
-        .filter(playlists_sequences::enabled.eq(true))
-        .inner_join(sequences::table)
-        .select((
-            playlists_sequences::play_once,
-            playlists_sequences::times,
-            Sequence::as_select(),
-        ))
-        .order_by(playlists_sequences::sort_by.asc())
-        .load::<(bool, i32, Sequence)>(conn)?
-        .into_iter()
-        .map(|(play_once, times, sequence)| (plays(play_once, times), sequence))
-        .collect();
-
-    Ok(Some((schedule, playlist, sequences)))
 }
 
 pub fn get_schedules(conn: &mut SqliteConnection) -> Result<Vec<Schedule>> {

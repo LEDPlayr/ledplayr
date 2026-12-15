@@ -362,4 +362,3 @@ pub fn plays(play_once: bool, times: i32) -> Plays {
 
 pub type PlaylistAndSeq = (Playlist, Vec<SequencePlus>);
 pub type NewPlaylistAndSeq = (NewPlaylist, Vec<NewSequencePlus>);
-pub type NextSchedule = (Schedule, Playlist, Vec<(Plays, Sequence)>);

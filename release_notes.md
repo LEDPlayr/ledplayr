@@ -60,6 +60,11 @@ Draft
 - Saving a playlist that names a sequence that isn't there changes nothing, and says
   which sequence is missing. It used to leave the playlist with only the sequences
   before the missing one, and renamed if it was being renamed.
+- A scheduled playlist that doesn't repeat plays once, then the lights stay dark until
+  the schedule's next showing. It used to start again each time it ended, until the
+  schedule's end time. Set the playlist to repeat to fill the whole time.
+- When two schedules start at the same time, the first by name plays, and the Dashboard
+  says the same one.
 
 ### Security
 

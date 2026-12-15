@@ -313,7 +313,11 @@ two dates. At its end time the show stops, even part way through a sequence. The
 time must be after the start on the same day: a schedule can't run past midnight. To
 play from 17:00 to 01:00, use two schedules.
 
-When schedules overlap, the one that started first plays. Times are on the clock of the
+A playlist plays once in each showing, then the lights stay dark until the next one,
+unless the playlist is set to repeat. To fill the whole time, make it repeat.
+
+When schedules overlap, the one that started first plays, or the first by name if they
+start together. Times are on the clock of the
 computer LEDPlayr runs on, so check its time zone on the Settings page.
 
 The scheduler checks for a show every 10 seconds, and follows the schedules from when

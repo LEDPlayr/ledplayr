@@ -29,10 +29,15 @@ Dashboard says so if a show should be on (see [What needs attention](#what-needs
 While following the schedules, the player checks every 10 seconds for a schedule that's
 on now: enabled, on today's day of the week, between its dates, and between its start and
 end time. The end must be after the start on the same day, so a schedule can't run past
-midnight. If more than one is on, the one that started first plays.
+midnight. If more than one is on, the one that started first plays, or the first by name
+if they started together. `schedule::on_now` has these rules, and the Dashboard uses it
+too, so they always agree.
 
 It plays the schedule's playlist until the playlist ends, or the schedule's end time,
 which stops it part way through a sequence if need be. Then it goes back to checking.
+Each showing (a schedule on one day) starts once: `schedule::to_start` skips the one the
+player last started. So a playlist that doesn't repeat plays once, and the lights stay
+dark until the next showing.
 
 Times are on the machine's own clock, in its time zone, so a show at 17:00 is at 17:00
 whether or not the clocks have changed. `schedule::upcoming` uses the same rules to say

@@ -5,7 +5,6 @@ use std::{
 };
 
 use anyhow::{anyhow, bail, Context, Result};
-use chrono::NaiveTime;
 use ddp_rs::{connection::DDPConnection, protocol};
 use ledplayr_layout::{ChannelMap, Controller, ControllerPlan, GroupMember, Layout, Model};
 use tokio::{
@@ -18,11 +17,12 @@ use crate::{
     audio,
     db::{
         self,
-        models::{Plays, Sequence},
+        models::{Playlist, Plays, Sequence, SequencePlus},
     },
     fseq::parser::FSeq,
     models::{PlayerState, PlayerStatus},
     patterns,
+    schedule::{self, Showing},
     state::{Playing, State, Unreachable},
     storage,
 };
@@ -134,6 +134,8 @@ async fn run_schedules(
 ) {
     let mut interval = tokio::time::interval(Duration::from_secs(10));
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    // The showing last started, so it isn't started again when its playlist ends
+    let mut played: Option<Showing> = None;
 
     loop {
         tokio::select! {
@@ -144,7 +146,7 @@ async fn run_schedules(
                 }
             }
             _ = interval.tick() => {
-                if let Err(e) = check_for_schedules(state, cancel, player_state, outputs).await {
+                if let Err(e) = check_for_schedules(state, cancel, player_state, outputs, &mut played).await {
                     tracing::error!("Error playing schedule: {e:#}");
                 }
             }
@@ -157,38 +159,39 @@ async fn check_for_schedules(
     cancel: &CancellationToken,
     player_state: &mut Receiver<PlayerState>,
     outputs: &Outputs,
+    played: &mut Option<Showing>,
 ) -> Result<()> {
     tracing::debug!("Checking for schedules");
 
-    let next = db::get_current_schedule(&mut state.db.lock())?;
-    let Some((schedule, playlist, sequences)) = next else {
-        tracing::debug!("No upcoming schedule");
+    let now = chrono::Local::now();
+    let schedules = db::get_schedules(&mut state.db.lock())?;
+    let Some(showing) = schedule::to_start(&schedules, now.naive_local(), played.as_ref()) else {
+        tracing::debug!("No schedule to start");
         return Ok(());
     };
+    // Once started, a showing isn't started again, even if it fails part way
+    *played = Some(showing.clone());
 
-    let end_time = NaiveTime::from_num_seconds_from_midnight_opt(schedule.end_time as u32, 0)
-        .context("Cannot set end_time")?;
-    let now = chrono::Local::now();
+    let (playlist, sequences) = db::get_playlist_by_id(&mut state.db.lock(), showing.playlist_id)?
+        .with_context(|| format!("The schedule {} has no playlist", showing.schedule))?;
     let end_time = now
-        .with_time(end_time)
+        .with_time(showing.end.time())
         .single()
         .context("Cannot set end_time")?;
     let remaining = (end_time - now).to_std().unwrap_or_default();
 
     tracing::info!(
-        "Starting playlist {}, ending at {}",
+        "Starting the schedule {}: playlist {}, ending at {}",
+        showing.schedule,
         playlist.name,
         end_time
     );
-    let end_time = end_time.with_timezone(&chrono::Local);
-    let show = Show {
-        playlist: Some(playlist.name),
+    let show = Show::of_playlist(
+        playlist,
         sequences,
-        repeat: playlist.repeat,
-        loop_count: playlist.loop_count,
-        end: Some(Instant::now() + remaining),
-        until: Some(end_time),
-    };
+        Some(Instant::now() + remaining),
+        Some(end_time),
+    );
     show.play(state, cancel, player_state, outputs).await
 }
 
@@ -201,19 +204,7 @@ async fn run_playlist(
 ) -> Result<()> {
     let (playlist, sequences) = db::get_playlist(&mut state.db.lock(), &name)?
         .with_context(|| format!("There's no playlist called '{name}'"))?;
-
-    let show = Show {
-        playlist: Some(playlist.name),
-        sequences: sequences
-            .into_iter()
-            .filter(|s| s.enabled)
-            .map(|s| (db::models::plays(s.play_once, s.times), s.sequence))
-            .collect(),
-        repeat: playlist.repeat,
-        loop_count: playlist.loop_count,
-        end: None,
-        until: None,
-    };
+    let show = Show::of_playlist(playlist, sequences, None, None);
     show.play(state, cancel, player_state, outputs).await
 }
 
@@ -251,6 +242,27 @@ struct Show {
 }
 
 impl Show {
+    /// A playlist's enabled entries, until `end`, if it's scheduled
+    fn of_playlist(
+        playlist: Playlist,
+        sequences: Vec<SequencePlus>,
+        end: Option<Instant>,
+        until: Option<chrono::DateTime<chrono::Local>>,
+    ) -> Self {
+        Show {
+            playlist: Some(playlist.name),
+            sequences: sequences
+                .into_iter()
+                .filter(|s| s.enabled)
+                .map(|s| (db::models::plays(s.play_once, s.times), s.sequence))
+                .collect(),
+            repeat: playlist.repeat,
+            loop_count: playlist.loop_count,
+            end,
+            until,
+        }
+    }
+
     async fn play(
         &self,
         state: &Arc<State>,
