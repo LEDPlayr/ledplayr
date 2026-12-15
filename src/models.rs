@@ -356,6 +356,17 @@ pub struct Schedule {
     pub sunday: bool,
 }
 
+/// What to set the clock to
+#[derive(Serialize, Deserialize, utoipa::ToSchema)]
+pub struct SetTime {
+    /// The time on the clock in `timezone`, without a zone
+    #[schema(example = "2026-12-14T17:00:00")]
+    pub time: String,
+    /// The time zone to use from now on, which `time` is in
+    #[schema(example = "Europe/London")]
+    pub timezone: String,
+}
+
 #[derive(Serialize, Deserialize, utoipa::ToSchema)]
 pub struct TimeAndTimezone {
     /// Current server time in RFC3339 format

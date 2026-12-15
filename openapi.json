@@ -803,7 +803,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TimeAndTimezone"
+                "$ref": "#/components/schemas/SetTime"
               }
             }
           },
@@ -6258,6 +6258,26 @@
           "device_name": {
             "type": "string",
             "description": "Name of the device shows play on"
+          }
+        }
+      },
+      "SetTime": {
+        "type": "object",
+        "description": "What to set the clock to",
+        "required": [
+          "time",
+          "timezone"
+        ],
+        "properties": {
+          "time": {
+            "type": "string",
+            "description": "The time on the clock in `timezone`, without a zone",
+            "example": "2026-12-14T17:00:00"
+          },
+          "timezone": {
+            "type": "string",
+            "description": "The time zone to use from now on, which `time` is in",
+            "example": "Europe/London"
           }
         }
       },

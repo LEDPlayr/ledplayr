@@ -1696,6 +1696,7 @@ dependencies = [
  "flate2",
  "futures-util",
  "image",
+ "jiff",
  "ledplayr-client",
  "ledplayr-fseq",
  "ledplayr-layout",

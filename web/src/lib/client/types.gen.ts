@@ -862,6 +862,20 @@ export type SetDefaultAudio = {
   device_name: string;
 };
 
+/**
+ * What to set the clock to
+ */
+export type SetTime = {
+  /**
+   * The time on the clock in `timezone`, without a zone
+   */
+  time: string;
+  /**
+   * The time zone to use from now on, which `time` is in
+   */
+  timezone: string;
+};
+
 export type SetVolume = {
   /**
    * From 0 to 1, or left as it is if it's not given
@@ -1566,7 +1580,7 @@ export type GetTimeResponses = {
 export type GetTimeResponse = GetTimeResponses[keyof GetTimeResponses];
 
 export type SetTimeData = {
-  body: TimeAndTimezone;
+  body: SetTime;
   path?: never;
   query?: never;
   url: "/api/config/time";

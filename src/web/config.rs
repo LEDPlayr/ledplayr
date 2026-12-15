@@ -33,7 +33,7 @@ pub async fn list_timezones() -> Reply<Vec<String>> {
 #[utoipa::path(
     put,
     path = "/api/config/time",
-    request_body(content = TimeAndTimezone),
+    request_body(content = SetTime),
     responses(
         (status = 200, description = "Time and timezone set successfully", body = Status),
         (status = 403, description = "Insufficient privileges", body = Status),
@@ -42,10 +42,14 @@ pub async fn list_timezones() -> Reply<Vec<String>> {
     ),
     tag = "Config"
 )]
-pub async fn set_time(Json(config): Json<TimeAndTimezone>) -> Reply<Status> {
-    let time = chrono::DateTime::parse_from_rfc3339(&config.time)
-        .map_err(|_| APIError::BadRequest("Invalid time format".into()))?
-        .with_timezone(&chrono::Utc);
+pub async fn set_time(Json(config): Json<SetTime>) -> Reply<Status> {
+    let time = chrono::NaiveDateTime::parse_from_str(&config.time, "%Y-%m-%dT%H:%M:%S")
+        .or_else(|_| chrono::NaiveDateTime::parse_from_str(&config.time, "%Y-%m-%dT%H:%M"))
+        .map_err(|_| {
+            APIError::BadRequest(
+                "The time should be like 2026-12-14T17:00:00, without a zone".into(),
+            )
+        })?;
     clock::set(time, &config.timezone).map_err(|e| match e.downcast_ref() {
         Some(clock::ClockError::NotAllowed) => APIError::Forbidden(e.to_string()),
         Some(clock::ClockError::NotAZone(_)) => APIError::BadRequest(e.to_string()),

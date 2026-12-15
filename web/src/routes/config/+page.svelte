@@ -20,6 +20,7 @@
     setTime,
     setVolume,
   } from "#lib/client/index.js";
+  import { showClock, wallClock } from "#lib/clock.js";
   import Panel from "#lib/components/Panel.svelte";
   import { sysInfo } from "#lib/stores.js";
   import { notify } from "#lib/utils.js";
@@ -49,15 +50,13 @@
   let pollInterval: ReturnType<typeof setInterval>;
 
   async function updateTime() {
-    const now = new Date();
-    browserTime = now.toISOString().slice(0, 19);
+    browserTime = showClock(new Date().toISOString());
 
     const { data: serverData, error: serverError } = await getTime();
 
     if (serverData) {
-      let t = serverData.time;
-      serverTime = t.slice(0, 19);
       serverTimezone = serverData.timezone;
+      serverTime = showClock(serverData.time, serverTimezone);
     } else if (serverError) {
       notify(`Error loading server time: ${serverError.error || "Unknown error"}`, "error");
     }
@@ -65,12 +64,13 @@
 
   onMount(async () => {
     browserTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    timezone = browserTimezone;
     await updateTime();
 
     const { data, error } = await listTimezones();
     if (data) {
       timezones = data;
+      // Start on LEDPlayr's own zone, so setting the time doesn't change it by mistake
+      timezone = data.includes(serverTimezone) ? serverTimezone : browserTimezone;
     } else if (error) {
       notify(`Error loading timezones: ${error.error}`, "error");
     }
@@ -87,25 +87,20 @@
   });
 
   const handleSubmit = async () => {
-    let isoTime = time;
-    let tz = timezone;
-
-    if (useCurrentTime) {
-      const date = new Date();
-      isoTime = date.toISOString();
-      tz = browserTimezone;
-    } else {
-      if (time.length === 16) {
-        // datetime-local format YYYY-MM-DDTHH:MM
-        isoTime = `${time}:00`;
-      }
-
-      const date = new Date(isoTime);
-      isoTime = date.toISOString();
+    if (!timezone) {
+      notify("Choose a time zone", "error");
+      return;
     }
+    if (!useCurrentTime && !time) {
+      notify("Type a time, or use this browser's clock", "error");
+      return;
+    }
+    // The time on the clock in the zone chosen, without a zone, which LEDPlayr reads in
+    // that zone. So it's the time typed, whatever zone this browser is in.
+    const onTheClock = useCurrentTime ? wallClock(new Date(), timezone) : time;
 
     const { error } = await setTime({
-      body: { time: isoTime, timezone: tz },
+      body: { time: onTheClock, timezone },
     });
     if (error) {
       notify(`Error: ${error.error}`, "error");
@@ -242,18 +237,20 @@
 
   <Panel title="Time & Timezone">
     <div class="mb-4">
-      <p class="text-base-content/70 text-sm">Server Time: {serverTime} ({serverTimezone})</p>
+      <p class="text-base-content/70 text-sm">
+        LEDPlayr's clock: {serverTime} ({serverTimezone})
+      </p>
     </div>
 
     <div class="mb-4">
       <p class="text-base-content/70 text-sm">
-        Browser Time: {browserTime} ({browserTimezone})
+        This browser's clock: {browserTime} ({browserTimezone})
       </p>
     </div>
 
     <div class="mt-2 w-full max-w-xs">
       <label class="label cursor-pointer" for="current-time-checkbox">
-        <span>Use current browser time</span>
+        <span>Use this browser's clock</span>
         <input
           id="current-time-checkbox"
           type="checkbox"
@@ -278,11 +275,7 @@
       <label class="label" for="timezone-select">
         <span>Timezone</span>
       </label>
-      <select
-        id="timezone-select"
-        class="select w-full max-w-xs"
-        bind:value={timezone}
-        disabled={useCurrentTime}>
+      <select id="timezone-select" class="select w-full max-w-xs" bind:value={timezone}>
         {#each timezones as tz (tz)}
           <option value={tz}>{tz}</option>
         {/each}

@@ -65,6 +65,11 @@ Draft
   schedule's end time. Set the playlist to repeat to fill the whole time.
 - When two schedules start at the same time, the first by name plays, and the Dashboard
   says the same one.
+- A time typed on the Settings page is read in the time zone chosen beside it, not the
+  browser's. The zone starts on LEDPlayr's own, and using the browser's clock keeps the
+  zone chosen. Both clocks are shown as a date and time. `PUT /api/config/time` takes
+  the time without a zone, such as `2026-12-14T17:00:00`, and reads it in the zone sent
+  with it.
 - Scanning for Bluetooth speakers finishes after 5 seconds. With none nearby, it never
   finished, and Bluetooth kept looking.
 

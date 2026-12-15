@@ -6,7 +6,7 @@ use std::{
 };
 
 use anyhow::{Context, Result};
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Datelike, NaiveDateTime, Timelike, Utc};
 use thiserror::Error;
 
 const ZONEINFO_DIRS: [&str; 5] = [
@@ -90,9 +90,9 @@ pub fn current_zone() -> Option<String> {
     Some(name.to_string_lossy().into_owned())
 }
 
-/// Set the system's time zone, then its clock. The zone goes first, so nothing reads
-/// the new time in the old zone.
-pub fn set(time: DateTime<Utc>, zone: &str) -> Result<()> {
+/// Set the system's time zone, and its clock to `time` on the clock in that zone. The
+/// zone goes first, so nothing reads the new time in the old zone.
+pub fn set(time: NaiveDateTime, zone: &str) -> Result<()> {
     let caps = caps::has_cap(
         None,
         caps::CapSet::Effective,
@@ -105,10 +105,30 @@ pub fn set(time: DateTime<Utc>, zone: &str) -> Result<()> {
 
     let base = zoneinfo().ok_or(ClockError::NoZoneinfo)?;
     let file = zone_file(base, zone).ok_or_else(|| ClockError::NotAZone(zone.into()))?;
+    let time = in_zone(time, zone, &file)?;
 
     set_zone(&file, Path::new(LOCALTIME)).context("Couldn't set the time zone")?;
     set_time(time).context("The time zone was set, but the time couldn't be")?;
     Ok(())
+}
+
+/// When it's `time` on the clock in the zone `name`, read from its zoneinfo `file`. A
+/// time the clocks skip, or pass twice, is read as it was before they changed.
+fn in_zone(time: NaiveDateTime, name: &str, file: &Path) -> Result<DateTime<Utc>> {
+    let data = std::fs::read(file).with_context(|| format!("Couldn't read the zone {name}"))?;
+    let zone =
+        jiff::tz::TimeZone::tzif(name, &data).map_err(|_| ClockError::NotAZone(name.into()))?;
+    let civil = jiff::civil::DateTime::new(
+        time.year().try_into()?,
+        time.month().try_into()?,
+        time.day().try_into()?,
+        time.hour().try_into()?,
+        time.minute().try_into()?,
+        time.second().try_into()?,
+        0,
+    )?;
+    let instant = zone.to_ambiguous_timestamp(civil).compatible()?;
+    DateTime::from_timestamp(instant.as_second(), 0).context("That time is out of range")
 }
 
 /// Point `localtime` at a zone's file. A new link is made beside it, then moved over
@@ -188,5 +208,30 @@ mod tests {
         assert_eq!(std::fs::read_link(&localtime).unwrap(), tokyo);
         // Nothing's left beside it
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 3);
+    }
+
+    #[test]
+    fn a_time_is_read_in_the_zone_chosen() {
+        let base = zoneinfo().expect("tests need the system's time zones");
+        let at = |zone: &str, time: &str| {
+            let file = zone_file(base, zone).unwrap();
+            in_zone(time.parse().unwrap(), zone, &file)
+                .unwrap()
+                .to_rfc3339()
+        };
+        // Whatever this machine's own zone is
+        assert_eq!(
+            at("America/New_York", "2026-12-14T17:00:00"),
+            "2026-12-14T22:00:00+00:00"
+        );
+        assert_eq!(
+            at("Europe/London", "2026-07-01T17:00:00"),
+            "2026-07-01T16:00:00+00:00"
+        );
+        // 01:30 on the morning the clocks go back is read as the first one
+        assert_eq!(
+            at("Europe/London", "2026-10-25T01:30:00"),
+            "2026-10-25T00:30:00+00:00"
+        );
     }
 }

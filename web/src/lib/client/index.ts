@@ -501,6 +501,7 @@ export {
   type SetProjectPlaylistErrors,
   type SetProjectPlaylistResponse,
   type SetProjectPlaylistResponses,
+  type SetTime,
   type SetTimeData,
   type SetTimeError,
   type SetTimeErrors,

@@ -114,8 +114,9 @@ name was refused.
 ## The time is wrong
 
 Schedules follow the clock of the machine LEDPlayr runs on. Check its time and time zone
-on the Settings page. Changing them there needs LEDPlayr to run as root, or with
-`CAP_SYS_TIME`. Most machines set their own time from the network.
+on the Settings page. To change them, choose the zone, then type the time as a clock
+there should read, or use this browser's clock. Changing them needs LEDPlayr to run as
+root, or with `CAP_SYS_TIME`. Most machines set their own time from the network.
 
 ## The log
 
