@@ -61,3 +61,8 @@ export function decodeAudio(file: string): Promise<DecodedAudio> {
 export function decodeAudioOnce(file: string): Promise<DecodedAudio> {
   return cache.get(file) ?? decode(file);
 }
+
+/** Forgets a file, so it's decoded again. For when it's been replaced. */
+export function forgetAudio(file: string) {
+  cache.delete(file);
+}
