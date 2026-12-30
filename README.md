@@ -29,6 +29,9 @@ interface, on a computer or a phone.
 - **Sync between LEDPlayrs,** so a show can be built on a laptop and played on a Raspberry Pi.
 - **Buttons** that speak a [written-down protocol](docs/internals/ButtonProtocol.md), over
   serial or HTTP, and are set up in the web interface.
+- **Shows built with an AI,** such as Claude, through an
+  [MCP server](docs/guide/MCP.md) that can make layouts and sequences, look at what it's
+  made, and bake it.
 - **A Dashboard** that says what's playing, what's next, and what needs attention.
 - **Playlists and schedules,** by date, day of the week and time, with audio through the
   chosen output, including Bluetooth speakers.

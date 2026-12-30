@@ -122,6 +122,7 @@ rendering.
 | `web/src/lib/shapes/` | Shapes, and making them into lights. See [The layout model](Layout.md). |
 | `web/src/lib/effects*.ts` and friends | Effects, and the compositor. See [The sequence editor](SequenceEditor.md). |
 | `web/src/lib/components/` | Svelte components, including the 3D views |
+| `web/src/mcp/` | The MCP server, a program of its own that runs in Node. See [The MCP server](MCP.md). |
 | `web/static/` | Files served as they are, such as the pronouncing dictionary |
 
 What the browser remembers for the person, such as the theme, Snap and the ruler's units, is

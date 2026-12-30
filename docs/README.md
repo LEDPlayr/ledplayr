@@ -18,6 +18,8 @@ isn't right.
 - [Sequences](guide/Sequences.md): the sequence editor, effects, pictures, lip sync,
   baking, playlists and schedules.
 - [Syncing](guide/Sync.md): building on one LEDPlayr and playing on another.
+- [Building shows with an AI](guide/MCP.md): connecting one, such as Claude, and the
+  programs that help it with songs.
 - [Buttons](guide/Buttons.md): receivers, adding buttons, and what they do.
 - [Troubleshooting](guide/Troubleshooting.md): what each "needs attention" message
   means, and what to do when the lights don't do what you expect.
@@ -34,6 +36,7 @@ For anyone changing LEDPlayr, or wanting to know why it works the way it does.
 - [Pictures](internals/Pictures.md): converting, storing and drawing pictures.
 - [Lip sync](internals/LipSync.md): words into mouth shapes, and faces.
 - [Syncing](internals/Sync.md): manifests, comparing and copying.
+- [The MCP server](internals/MCP.md): how an AI's tools draw and bake without a browser.
 - [The player](internals/Player.md): the scheduler, playing sequences, sending to
   controllers, and what needs attention.
 - [The button protocol](internals/ButtonProtocol.md): what button firmware sends and

@@ -16,6 +16,7 @@ export default [
       "**/.DS_Store",
       "**/node_modules",
       "build",
+      "build-mcp",
       // A copy of three's Draco decoder, kept as it is
       "static/draco",
       ".svelte-kit",

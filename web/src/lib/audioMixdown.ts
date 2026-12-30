@@ -71,7 +71,7 @@ async function mixAudio(
 
 /** Encodes mono samples as 16-bit PCM WAV - a plain header plus raw samples, no
  * third-party encoder needed. */
-function encodeWav(samples: Float32Array, sampleRate: number): Blob {
+export function encodeWav(samples: Float32Array, sampleRate: number): Blob {
   const numChannels = 1;
   const numFrames = samples.length;
   const bytesPerSample = 2;
