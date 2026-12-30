@@ -1,6 +1,6 @@
-use std::{env, sync::Arc};
+use std::sync::Arc;
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result};
 
 use dotenvy::dotenv;
 use ledplayr::{
@@ -17,10 +17,10 @@ use tracing_subscriber::{fmt::writer::MakeWriterExt, EnvFilter};
 async fn main() -> Result<()> {
     dotenv().ok();
 
-    let cfg_file = env::var("CONFIG").map_err(|_| anyhow!("CONFIG envvar is required"))?;
-    let cfg =
-        std::fs::read_to_string(cfg_file).map_err(|e| AppError::ConfigError(e.to_string()))?;
-    let cfg: Config = toml::from_str(&cfg).map_err(|e| AppError::ConfigError(e.to_string()))?;
+    let cfg_file = Config::find()?;
+    let config_error = |e: String| AppError::ConfigError(format!("{}: {e}", cfg_file.display()));
+    let cfg = std::fs::read_to_string(&cfg_file).map_err(|e| config_error(e.to_string()))?;
+    let cfg: Config = toml::from_str(&cfg).map_err(|e| config_error(e.to_string()))?;
 
     let env_filter = EnvFilter::builder()
         .with_default_directive(LevelFilter::INFO.into())
@@ -71,6 +71,8 @@ async fn main() -> Result<()> {
         version,
         built_time
     );
+
+    tracing::info!("Using config {}", cfg_file.display());
 
     tracing::info!("Setting up database");
     let mut db_conn = db::get(&cfg)?;

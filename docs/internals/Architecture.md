@@ -22,8 +22,8 @@ plays them.
 
 ## The server
 
-`src/bin/ledplayr.rs` reads the config named by `CONFIG`, sets up logging, runs any
-database migrations, and starts four tasks:
+`src/bin/ledplayr.rs` reads the config named by `CONFIG`, or the one in the XDG config
+directories, sets up logging, runs any database migrations, and starts four tasks:
 
 | Task | |
 |---|---|
