@@ -84,6 +84,7 @@ utoipa = { version = "6.0.0", features = ["axum_extras"] }
 utoipa-rapidoc = { version = "7.0.0", features = ["axum"] }
 utoipauto = "0.3.1"
 rand = "0.10"
+xdg = "3.0.0"
 
 [build-dependencies]
 built = { version = "0.9.0", features = ["jiff", "git2"] }

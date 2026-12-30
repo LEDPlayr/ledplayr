@@ -18,11 +18,18 @@ To build it yourself, see "How to build" in the [README](../../README.md).
 
 ## Configuration
 
-LEDPlayr reads a TOML file, named by the `CONFIG` environment variable:
+LEDPlayr reads a TOML file. It can be anywhere if the `CONFIG` environment variable names
+it:
 
 ```bash
 CONFIG=/usr/local/etc/ledplayr.toml ledplayr
 ```
+
+Without `CONFIG`, LEDPlayr uses the first of these that exists:
+
+1. `~/.config/ledplayr/config.toml`, or `$XDG_CONFIG_HOME/ledplayr/config.toml` if that's set
+2. `/etc/xdg/ledplayr/config.toml`, or `ledplayr/config.toml` in each of `$XDG_CONFIG_DIRS`
+   if that's set
 
 Only `database_url` and `storage` are required. Everything else has a sensible default.
 

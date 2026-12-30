@@ -1,7 +1,13 @@
-use std::net::{Ipv4Addr, SocketAddrV4};
+use std::{
+    env,
+    net::{Ipv4Addr, SocketAddrV4},
+    path::PathBuf,
+};
 
 use serde::Deserialize;
 use time::format_description;
+
+use crate::error::AppError;
 
 #[derive(Debug, Deserialize)]
 pub enum LogPeriod {
@@ -49,6 +55,25 @@ pub struct Config {
 }
 
 impl Config {
+    /// The config file to read: the one named by `CONFIG`, or else the first
+    /// `ledplayr/config.toml` in the XDG config directories, which are `~/.config` and then
+    /// `/etc/xdg` by default
+    pub fn find() -> Result<PathBuf, AppError> {
+        if let Some(path) = env::var_os("CONFIG") {
+            return Ok(path.into());
+        }
+        xdg::BaseDirectories::with_prefix("ledplayr")
+            .find_config_file("config.toml")
+            .ok_or_else(|| {
+                AppError::ConfigError(
+                    "no config file found. Save one as ~/.config/ledplayr/config.toml or \
+                     /etc/xdg/ledplayr/config.toml, or name one with the CONFIG environment \
+                     variable"
+                        .to_string(),
+                )
+            })
+    }
+
     /// The address the web app listens on: `[web]`'s `bind` and `port`, or 0.0.0.0:3000
     pub fn web_address(&self) -> SocketAddrV4 {
         let web = self.web.as_ref();
